@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any, ClassVar, TypeVar
 
 from botocore.client import BaseClient
@@ -48,6 +48,11 @@ class Collector:
         self, method: str, result_key: str, *, service: str | None = None, **kwargs: Any
     ) -> list[Any]:
         return aws_helpers.paginate(self.client(service), method, result_key, **kwargs)
+
+    def pages(
+        self, method: str, *, service: str | None = None, **kwargs: Any
+    ) -> Iterator[dict[str, Any]]:
+        return aws_helpers.iter_pages(self.client(service), method, **kwargs)
 
     def memo(self, key: Any, fn: Callable[[], T]) -> T:
         """Compute ``fn()`` once per key. API failures are cached and re-raised."""

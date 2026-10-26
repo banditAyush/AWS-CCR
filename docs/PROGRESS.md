@@ -7,8 +7,8 @@
 | 1 Scaffold and catalog | done |
 | 2 Core framework | done |
 | 3 EC2 | done |
-| 4 IAM | todo |
-| 5 Real-account trial run (stop and ask) | todo |
+| 4 IAM | done |
+| 5 Real-account trial run (stop and ask) | blocked |
 | 6 Excel reporter and IAM policy generator | todo |
 | 7 Remaining services | todo |
 
@@ -27,13 +27,31 @@
 | EC2-09 | security_group_allows_unrestricted_access_to_service_ports | done | moto | owner EC2-08 |
 | EC2-10 | instance_termination_protection_disabled | done | moto |  |
 | EC2-11 | unverified_ami_in_use | done | moto |  |
+| IAM-01 | root_account_usage_within_last_90_days | done | moto/fixtures |  |
+| IAM-02 | root_account_hardware_mfa_absent | done | moto/fixtures |  |
+| IAM-03 | root_account_access_keys_present | done | moto/fixtures |  |
+| IAM-04 | console_user_mfa_absent | done | moto/fixtures |  |
+| IAM-05 | overly_permissive_iam_policies_for_iam_user | done | moto/fixtures | overlap owner; shared/iam_policy.py |
+| IAM-06 | multiple_iam_identities_with_admin_privileges | done | moto/fixtures |  |
+| IAM-07 | weak_password_policy_configured | done | moto/fixtures |  |
+| IAM-08 | iam_access_keys_not_rotated | done | moto/fixtures |  |
+| IAM-09 | account_with_unused_credentials_enabled | done | moto/fixtures |  |
+| IAM-10 | cross_account_role_setup_without_externalid_or_mfa | done | moto/fixtures | partial |
+| IAM-11 | iam_access_analyzer_disabled | done | moto/fixtures | regional |
+| IAM-12 | iam_ssh_public_keys_not_rotated | done | moto/fixtures |  |
+| IAM-13 | unused_access_keys_enabled | done | moto/fixtures |  |
+| IAM-14 | unused_iam_groups | done | moto/fixtures |  |
+| IAM-15 | iam_identities_with_inline_policies | done | moto/fixtures |  |
+| IAM-16 | permissions_not_assigned_through_groups | done | moto/fixtures |  |
+| IAM-17 | cloudtrail_logging_is_disabled | done | moto/fixtures | regional; owner CT-04; shared/cloudtrail.py |
 
 ## Last session summary
 
-- Phases 1 (5587aef) and 2 (c641845) done.
-- Phase 3 done: `services/ec2/collector.py`, 11 checks, `shared/security_groups.py`, `shared/user_data_secrets.py`, `CheckContext.add_evidence/arn/partition`.
-- 132 tests passing (vulnerable / not vulnerable / no resources / AccessDenied for every check). Decisions D-026..D-029.
+- Phases 1-4 done (commits 5587aef, c641845, 9d2dc6f, and Phase 4).
+- Phase 4: IAM collector (authorization details, credential report with polling, summary, MFA, password policy, keys), Access Analyzer and CloudTrail collectors, `shared/iam_policy.py`, `shared/cloudtrail.py`, 17 IAM checks.
+- 215 tests passing; ruff, format, mypy clean; `awsccr validate` clean (28 registered). Decisions D-030..D-034.
+- Phase 5 is a planned stop: waiting for the user to name an AWS profile and region(s) and grant (or not) standing read-only authorization.
 
 ## Next action
 
-Phase 4: IAM. Create `services/iam/collector.py` (credential report, account summary, users/groups/roles/policies), `shared/iam_policy.py`, `shared/cloudtrail.py`, then IAM-01..IAM-17 with tests.
+Phase 5 (blocked on user): ask for the AWS profile, region(s), and standing authorization; then run `sts get-caller-identity` through the tool and ask the user to confirm the account before running EC2 and IAM.

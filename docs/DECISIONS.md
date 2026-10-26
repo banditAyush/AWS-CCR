@@ -192,3 +192,43 @@ Judgment calls made during the autonomous build. Review in one batch at the end.
 - Snapshots and AMIs are re-filtered client-side to `OwnerId == account` (moto ignores the `self` filter; harmless on AWS).
 - How to change it: the respective modules under `services/ec2/checks/`.
 - Affects: EC2-01..EC2-11.
+
+### D-030 "Overly permissive" policy definition (IAM-05 owner; reused by LAMBDA-02, EKS-05, CFN-01)
+- Context: the runbook suggests Action `*` or `service:*` with Resource `*`.
+- Chosen (conservative): an Allow statement is permissive when it applies to all resources (`Resource: "*"` or any `NotResource`) and grants `*`/`*:*` (full_admin), `service:*` (service_wildcard), or uses `NotAction` (not_action). Conditions do not exempt a statement; `has_condition` is recorded. IAM-05 includes group-inherited inline and managed policies ("for IAM User" covers effective permissions). Managed policy documents come from `GetAccountAuthorizationDetails` (default version); a document that cannot be read is listed as `unreadable_managed_policies`.
+- How to change it: `shared/iam_policy.py permissive_findings`.
+- Affects: IAM-05, IAM-06, and the overlap members.
+
+### D-031 CloudTrail logging coverage (CT-04 owner; IAM-17 member)
+- Chosen: per region, one `cloudtrail-region-coverage` resource is compliant when at least one trail applying to the region (homed there or multi-region) is logging and records management events (basic selector `IncludeManagementEvents` or advanced selector `eventCategory = Management`). Each trail homed in the region is also a resource, vulnerable if logging is stopped or management events are off. Multi-region trails are reported once, in their home region. Per-trail calls (`GetTrailStatus`, `GetEventSelectors`) go to the trail's home region. If a trail's status cannot be read, the region is reported uncovered and the error is kept (conservative).
+- How to change it: `shared/cloudtrail.py`, `shared/cloudtrail_check.py`.
+- Affects: IAM-17, later CT-04.
+
+### D-032 Access key IDs are masked in output
+- Context: access key IDs are identifiers, not secrets, but the repo treats AKIA strings as sensitive (pre-commit) and output may be shared.
+- Chosen: IAM-08 and IAM-13 resources use `<user>/****<last 4>` as ID and name; the full key ID never reaches output.
+- How to change it: `services/iam/common.py mask_key_id`.
+- Affects: IAM-08, IAM-13.
+
+### D-033 Empty CloudTrail event selectors mean the default
+- Context: moto returns empty `EventSelectors` and `AdvancedEventSelectors`; real CloudTrail always returns at least the default selector and cannot store an empty list.
+- Chosen: when both lists are empty, management events are treated as recorded (the AWS default). Any explicit selector set is evaluated as returned.
+- How to change it: `shared/cloudtrail.py records_management_events`.
+- Affects: IAM-17, CT checks.
+
+### D-034 IAM check definitions
+- IAM-01: root usage = credential report `password_last_used` or either key's `last_used_date` within `root_usage_days` (90). No `<root_account>` row is a `MissingData` error, never clean.
+- IAM-02: vulnerable when root has no MFA, or only a virtual MFA device (tracker: hardware absent; report as "No MFA for Root Account"); `mfa_type` records none / virtual / hardware_or_security_key. A root device is a virtual device whose user ARN ends `:root` or serial ends `root-account-mfa-device`.
+- IAM-03: decided by `AccountAccessKeysPresent`; credential-report key usage is evidence only.
+- IAM-04: console users (`password_enabled`) without MFA in the report are confirmed with live `ListMFADevices` (the report can be 4 hours old). If the live call fails the user stays vulnerable and the error is recorded.
+- IAM-06: admin = AdministratorAccess attached or any policy allowing `*` on `*`. Counted identities: users (including admin inherited from groups) and roles; service-linked roles excluded; admin groups listed as evidence. More than `max_admin_identities` (1) makes every admin identity vulnerable.
+- IAM-07: requirement from the tracker remark (D-010); `ExpirePasswords` must be on with `MaxPasswordAge` <= 90. No policy is vulnerable.
+- IAM-08 / IAM-12: active keys older than 90 days (`CreateDate` / `UploadDate`); unknown dates are vulnerable.
+- IAM-09: password or active key not used within 90 days, or never used, regardless of user age (runbook wording).
+- IAM-10: a role is cross-account when an Allow trust statement for `sts:AssumeRole` (or `sts:*`/`*`) names an AWS principal in another account or `*`. Protected when the statement has `sts:ExternalId` or `aws:MultiFactorAuthPresent`/`aws:MultiFactorAuthAge` under any operator. Service-linked roles skipped. Identities allowed `iam:UpdateAssumeRolePolicy` are attached as evidence (partial check, D-007).
+- IAM-11: requires an ACTIVE analyzer of type ACCOUNT or ORGANIZATION in the region; unused-access or internal-access analyzers alone do not count.
+- IAM-13: any active key not used within 90 days or never used is vulnerable, regardless of how many keys the user has (count recorded for the rating condition).
+- IAM-15: users, groups and roles; service-linked roles skipped; other AWS-created roles (e.g. SSO reserved roles) are included with their path.
+- Test note: moto lacks the credential report root row and `ListAnalyzers`; those paths are tested with fixtures and a botocore Stubber.
+- How to change it: modules under `services/iam/checks/`.
+- Affects: IAM-01..IAM-17.
