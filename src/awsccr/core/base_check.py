@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, ClassVar, TypeVar
 
@@ -75,8 +76,30 @@ class CheckContext:
             details=details or {},
         )
 
+    @property
+    def partition(self) -> str:
+        return self.session.boto_session.get_partition_for_region(self.api_region)
+
+    def arn(self, service: str, resource: str, *, account: bool = True) -> str:
+        """Build an ARN in this task's partition and API region."""
+        acct = self.account_id if account else ""
+        return f"arn:{self.partition}:{service}:{self.api_region}:{acct}:{resource}"
+
     def record_error(self, result: CheckResult, exc: AwsCallError) -> None:
         result.errors.append(exc.to_check_error(self.account_id, self.region))
+
+    def add_evidence(self, result: CheckResult, key: str, fn: Callable[[], Any]) -> None:
+        """Attach supporting evidence that does not decide the outcome.
+
+        A failed evidence call is recorded as unavailable with a note rather
+        than an error, because the check's decision does not depend on it
+        (D-026). Calls that decide the outcome must not use this helper.
+        """
+        try:
+            result.evidence[key] = fn()
+        except AwsCallError as exc:
+            result.evidence[key] = {"unavailable": exc.error_type, "operation": exc.operation}
+            result.note(f"Evidence '{key}' unavailable ({exc.error_type} on {exc.operation}).")
 
 
 class Check(ABC):

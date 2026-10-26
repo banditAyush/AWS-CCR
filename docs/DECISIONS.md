@@ -162,3 +162,33 @@ Judgment calls made during the autonomous build. Review in one batch at the end.
 - Chosen: an autouse fixture sets fake credentials, empty AWS config/credentials files, and unsets `AWS_PROFILE`, so no test can reach a real account. moto's default account `123456789012` is the only account ID in tests.
 - How to change it: `tests/conftest.py`.
 - Affects: tests.
+
+### D-026 Evidence-only calls do not decide status
+- Context: some calls only add context (snapshot/image block public access state, instance metadata defaults). Failing them must not hide a result, but must not read as clean either.
+- Chosen: `CheckContext.add_evidence` records a failed evidence call as `{"unavailable": <error type>}` plus a note; it does not add an error, so the check status still comes from the deciding calls. Calls that decide the outcome always raise or record errors.
+- How to change it: `core/base_check.py add_evidence`.
+- Affects: EC2-01, EC2-03, EC2-04 (and any later evidence call).
+
+### D-027 Security-group exposure definition (EC2-08 / EC2-09, shared owner)
+- Chosen: an ingress rule is exposed when its source is `0.0.0.0/0` or `::/0` and it covers a listed port with protocol tcp, udp, or all (`-1`); port ranges are expanded (a 0-65535 rule matches every listed port). One resource per security group. Groups not attached to any network interface are still reported as vulnerable (they can be attached at any time), with "Not currently attached" in the reason. Details include the network interfaces and instances using the group and any public IPs on them, as context for the tracker's "public-facing vs private" rating rows. Limitation: rules that reference managed prefix lists are not resolved (a prefix list containing 0.0.0.0/0 would be missed); noted for Phase 5.
+- How to change it: `shared/security_groups.py`, `config/checks.yaml` port lists.
+- Affects: EC2-08, EC2-09, and later RDS-02, EKS-02, ELB-02, REDSHIFT-03.
+
+### D-028 EC2-07 "Default unchanged Sec Group in Use"
+- Context: "unchanged" alone would miss a default group modified to be more permissive.
+- Chosen (conservative): vulnerable when the default group is attached to at least one network interface (any type, not only instances) and still has any ingress or egress rule. `unchanged_from_default` (exactly the AWS default self-referencing ingress plus all-traffic egress) is recorded in details and the reason. A default group with all rules removed is compliant even if in use; an unused default group is compliant.
+- How to change it: EC2-07 module.
+- Affects: EC2-07.
+
+### D-029 EC2 per-resource conventions
+- EC2-01: a snapshot is public when `createVolumePermission` includes group `all`; snapshots shared with specific accounts are compliant but listed in details. Reported even when account-level snapshot block public access is on (the reason says so).
+- EC2-02: the region's EBS encryption-by-default setting is a resource of type `ebs-encryption-by-default`; unencrypted volumes are separate resources. Either makes the check vulnerable, each with its own reason.
+- EC2-03: AMI `encrypted` means every EBS mapping is encrypted.
+- EC2-04: vulnerable whenever `HttpTokens != required`, including when the metadata endpoint is disabled (the reason says so). Only non-terminated instances.
+- EC2-05: user data is base64-decoded, gzip-decompressed and split into MIME parts before scanning; only finding type, line location and masked preview are stored.
+- EC2-06: a key pair counts as used only by non-terminated instances; launch templates and ASGs are not inspected (note in output).
+- EC2-10: spot and Auto Scaling instances without protection are still reported, with that fact in the reason.
+- EC2-11: one resource per AMI in use (instance IDs in details). Verified = owned by the account, or owner alias `amazon` / `aws-marketplace`. Third-party publishers without those aliases (e.g. vendor AMIs) are reported for review. AMIs that can no longer be described are unverified.
+- Snapshots and AMIs are re-filtered client-side to `OwnerId == account` (moto ignores the `self` filter; harmless on AWS).
+- How to change it: the respective modules under `services/ec2/checks/`.
+- Affects: EC2-01..EC2-11.
