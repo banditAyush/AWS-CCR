@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from awsccr.core.aws_helpers import AwsCallError
 from awsccr.core.base_check import Check, CheckContext
 from awsccr.core.models import CheckResult
 from awsccr.services.ec2.collector import Ec2Collector
@@ -31,14 +32,30 @@ class EbsVolumeNotEncryptedDefaultEbsEncryptionIsDisabled(Check):
             )
         )
 
-        for vol in ec2.volumes():
+        volumes = ec2.volumes()
+        instance_names: dict[str, str] = {}
+        if any(vol.get("Attachments") for vol in volumes):
+            # Readability only: name volumes after their instance. A failure is not an error.
+            try:
+                instance_names = {
+                    i["InstanceId"]: name_from_tags(i.get("Tags"), i["InstanceId"])
+                    for i in ec2.instances()
+                }
+            except AwsCallError as exc:
+                result.note(f"Instance names unavailable ({exc.code}); volumes show IDs only.")
+        for vol in volumes:
             vid = vol["VolumeId"]
             encrypted = bool(vol.get("Encrypted"))
             attachments = vol.get("Attachments", [])
+            instance_ids = sorted(a["InstanceId"] for a in attachments if a.get("InstanceId"))
+            attached = [instance_names.get(i, i) for i in instance_ids]
+            name = name_from_tags(vol.get("Tags"), vid)
+            if name == vid and attached:
+                name = f"{vid} ({', '.join(attached)})"
             result.add(
                 ctx.resource(
                     "ebs-volume",
-                    name=name_from_tags(vol.get("Tags"), vid),
+                    name=name,
                     id=vid,
                     arn=ctx.arn("ec2", f"volume/{vid}"),
                     compliant=encrypted,
@@ -49,9 +66,8 @@ class EbsVolumeNotEncryptedDefaultEbsEncryptionIsDisabled(Check):
                         "state": vol.get("State"),
                         "size_gib": vol.get("Size"),
                         "volume_type": vol.get("VolumeType"),
-                        "attached_instance_ids": sorted(
-                            a["InstanceId"] for a in attachments if a.get("InstanceId")
-                        ),
+                        "attached_instance_ids": instance_ids,
+                        "attached_instances": attached,
                     },
                 )
             )

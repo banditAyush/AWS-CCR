@@ -243,3 +243,12 @@ Judgment calls made during the autonomous build. Review in one batch at the end.
   - New `awsccr whoami` command (read-only `sts:GetCallerIdentity`) for the account confirmation step.
 - Observed and kept: EC2-03 reported the deliberately public AMI as not public because the account's image block public access state is `block-new-sharing` (AWS refused to share it); the state is recorded as evidence.
 - Affects: EC2-07, EC2-08, EC2-09, IAM-09, IAM-10, IAM-13, CLI.
+
+### D-036 Testbed comparison follow-ups (IAM-06 admin groups, EC2-02 volume names)
+- Context: the user's testbed README expected an empty group with AdministratorAccess to be reported under IAM-06; unnamed root volumes in EC2-02 could not be tied to an instance from the output.
+- Chosen (approved by the user):
+  - IAM-06: every group granting admin is listed as an `iam-group` resource. An admin group with no members counts toward `max_admin_identities` (anyone added to it becomes admin). A group with members is not counted again because its members are already counted; it is listed with its members and is vulnerable only when the total exceeds the limit.
+  - EC2-02: a volume with no Name tag is named `<volume-id> (<instance name>)` when attached; details include `attached_instances`. A failed instance lookup is a note, never an error.
+- Verified against the live testbed: IAM-06 now reports 3 admin identities (two users and the empty admin group); EC2-02 names both unencrypted root volumes after their instances.
+- How to change it: `services/iam/checks/multiple_iam_identities_with_admin_privileges.py`, `services/ec2/checks/ebs_volume_not_encrypted_default_ebs_encryption_is_disabled.py`.
+- Affects: IAM-06, EC2-02.

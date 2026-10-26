@@ -50,7 +50,7 @@
 - Phase 5 done. User named a personal, deliberately vulnerable test account, region ap-south-1, and granted standing authorization for read-only runs. Account confirmed via `awsccr whoami`; its ID is kept out of tracked files.
 - Trial run: 28 checks (EC2 + IAM), 0 errors, about 20 seconds. 22 VULNERABLE, 5 NOT_VULNERABLE, 1 MANUAL_REVIEW (IAM-10). Output files, CSV columns, TBD `rating_options` and redaction verified against real data.
 - Fixes from the trial in D-035 (progress status, default SG naming, never-used credential wording, IAM-10 evidence, `whoami` command). `docs/ADDING_A_SERVICE.md` written.
-- The user will compare the findings against what they deployed later; adjust checks if they report gaps.
+- Compared against the user's testbed README: every deployed resource caught. Public AMI not created (account AMI block public access); cross-account roles, weak password policy and unverified AMI not deployed (IAM-10, EC2-11 untested on real data). Follow-ups in D-036.
 - Full test suite takes about 4 minutes (run pytest in the background).
 
 ## Next action

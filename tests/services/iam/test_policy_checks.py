@@ -160,6 +160,35 @@ def test_single_admin_ok_and_threshold(session: AccountSession, iam: Any) -> Non
     assert status is Status.NOT_VULNERABLE
 
 
+def test_empty_admin_group_counts(session: AccountSession, iam: Any) -> None:
+    admin_arn = local_policy(iam, "AdministratorAccess", ADMIN_DOC)
+    iam.create_user(UserName="a1")
+    iam.attach_user_policy(UserName="a1", PolicyArn=admin_arn)
+    iam.create_group(GroupName="empty-admins")
+    iam.attach_group_policy(GroupName="empty-admins", PolicyArn=admin_arn)
+    result, status = run_check(MultipleAdmins(), session, region=None)
+    assert status is Status.VULNERABLE
+    assert result.evidence["admin_identity_count"] == 2
+    res = {r.name: r for r in result.resources}
+    assert not res["a1"].compliant
+    group = res["empty-admins"]
+    assert group.resource_type == "iam-group" and not group.compliant
+    assert "no members" in group.reason
+
+
+def test_admin_group_with_members_not_double_counted(session: AccountSession, iam: Any) -> None:
+    admin_arn = local_policy(iam, "AdministratorAccess", ADMIN_DOC)
+    iam.create_group(GroupName="admins")
+    iam.attach_group_policy(GroupName="admins", PolicyArn=admin_arn)
+    iam.create_user(UserName="a1")
+    iam.add_user_to_group(GroupName="admins", UserName="a1")
+    result, status = run_check(MultipleAdmins(), session, region=None)
+    assert status is Status.NOT_VULNERABLE
+    assert result.evidence["admin_identity_count"] == 1
+    res = {r.name: r for r in result.resources}
+    assert res["admins"].compliant and res["admins"].details["members"] == ["a1"]
+
+
 # ---------------------------------------------------------------- IAM-10
 
 
