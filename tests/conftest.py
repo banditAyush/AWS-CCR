@@ -1,10 +1,66 @@
-"""Shared pytest configuration."""
+"""Shared pytest configuration.
+
+Every test runs with fake credentials and empty AWS config files so nothing
+can reach a real AWS account.
+"""
 
 from __future__ import annotations
 
 import sys
+from collections.abc import Iterator
 from pathlib import Path
+
+import boto3
+import pytest
+from moto import mock_aws
 
 SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
+
+from awsccr.core.aws_helpers import RECORDER  # noqa: E402
+from awsccr.core.session import AccountSession  # noqa: E402
+
+FAKE_ACCOUNT = "123456789012"
+
+
+@pytest.fixture(autouse=True)
+def _isolated_aws(
+    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    empty = tmp_path_factory.mktemp("awscfg")
+    for var in (
+        "AWS_PROFILE",
+        "AWS_DEFAULT_PROFILE",
+        "AWS_ROLE_ARN",
+        "AWS_WEB_IDENTITY_TOKEN_FILE",
+    ):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
+    monkeypatch.setenv("AWS_SESSION_TOKEN", "testing")
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
+    monkeypatch.setenv("AWS_CONFIG_FILE", str(empty / "config"))
+    monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", str(empty / "credentials"))
+    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
+
+
+@pytest.fixture
+def aws() -> Iterator[None]:
+    with mock_aws():
+        yield
+
+
+@pytest.fixture
+def session(aws: None) -> AccountSession:
+    """An AccountSession backed by moto (account 123456789012)."""
+    return AccountSession(
+        boto3.Session(region_name="us-east-1"), name="test", home_region="us-east-1", max_attempts=2
+    )
+
+
+@pytest.fixture(autouse=True)
+def _clear_recorder() -> Iterator[None]:
+    RECORDER.clear()
+    yield
+    RECORDER.clear()

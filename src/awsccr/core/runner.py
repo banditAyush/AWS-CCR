@@ -1,0 +1,218 @@
+"""Plans and executes (check, account, region) tasks and aggregates the results."""
+
+from __future__ import annotations
+
+import logging
+from collections import defaultdict
+from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+
+from awsccr.core.aws_helpers import AwsCallError
+from awsccr.core.base_check import CheckContext
+from awsccr.core.catalog import CatalogEntry
+from awsccr.core.collector import CollectorCache
+from awsccr.core.config import ChecksConfig
+from awsccr.core.models import CheckError, CheckResult, Scope, Status
+from awsccr.core.redact import scrub_text
+from awsccr.core.registry import RegisteredCheck
+from awsccr.core.session import AccountSession
+from awsccr.core.status import aggregate
+from awsccr.rating import Rating, resolve
+
+log = logging.getLogger(__name__)
+MAX_EXCEPTION_MESSAGE = 200
+
+
+@dataclass(frozen=True)
+class AccountTarget:
+    """A session plus the regions resolved for it."""
+
+    session: AccountSession
+    regions: list[str]
+    skipped_regions: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class Task:
+    registered: RegisteredCheck
+    target: AccountTarget
+    region: str | None
+
+
+@dataclass
+class CheckOutcome:
+    entry: CatalogEntry
+    rating: Rating
+    status: Status
+    reason: str
+    results: list[CheckResult]
+    started_at: str
+    ended_at: str
+
+    @property
+    def resources(self) -> list[Any]:
+        return [r for res in self.results for r in res.resources]
+
+    @property
+    def vulnerable_resources(self) -> list[Any]:
+        return [r for res in self.results for r in res.vulnerable_resources]
+
+    @property
+    def errors(self) -> list[CheckError]:
+        return [e for res in self.results for e in res.errors]
+
+
+@dataclass
+class RunInfo:
+    client: str
+    accounts: list[dict[str, Any]]
+    regions: list[str]
+    global_home_region: str
+    started_at: str
+    ended_at: str = ""
+    disabled_checks: list[str] = field(default_factory=list)
+
+
+@dataclass
+class RunResult:
+    info: RunInfo
+    outcomes: list[CheckOutcome]
+
+
+def now() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def plan(checks: Sequence[RegisteredCheck], targets: Sequence[AccountTarget]) -> list[Task]:
+    """Global checks run once per account; regional checks once per region.
+
+    A regional check with ``global_pass`` also gets one ``region=None`` task
+    per account (D-005).
+    """
+    tasks: list[Task] = []
+    for reg in checks:
+        scope = reg.check.effective_scope(reg.entry)
+        for target in targets:
+            if scope is Scope.GLOBAL:
+                tasks.append(Task(reg, target, None))
+                continue
+            tasks.extend(Task(reg, target, region) for region in target.regions)
+            if reg.check.global_pass:
+                tasks.append(Task(reg, target, None))
+    return tasks
+
+
+def _safe_account_id(session: AccountSession) -> str:
+    try:
+        return session.account_id
+    except AwsCallError:
+        return ""
+
+
+def run_task(task: Task, config: ChecksConfig, collectors: CollectorCache) -> CheckResult:
+    """Run one task. Never raises: failures become ERROR results."""
+    entry = task.registered.entry
+    session = task.target.session
+    ctx = CheckContext(
+        session=session, entry=entry, region=task.region, config=config, collectors=collectors
+    )
+    try:
+        result = task.registered.check.run(ctx)
+    except AwsCallError as exc:
+        account_id = _safe_account_id(session)
+        result = CheckResult(check_id=entry.check_id, status=Status.ERROR)
+        result.errors.append(exc.to_check_error(account_id, task.region))
+    except Exception as exc:
+        log.exception("check %s failed", entry.check_id)
+        message = scrub_text(f"{type(exc).__name__}: {exc}")[:MAX_EXCEPTION_MESSAGE]
+        result = CheckResult(check_id=entry.check_id, status=Status.ERROR)
+        result.errors.append(
+            CheckError(
+                error_type="CheckException",
+                message=message,
+                account_id=_safe_account_id(session),
+                region=task.region,
+            )
+        )
+    result.check_id = entry.check_id
+    result.account_id = result.account_id or _safe_account_id(session)
+    result.region = task.region
+    return result
+
+
+def execute(
+    checks: Sequence[RegisteredCheck],
+    targets: Sequence[AccountTarget],
+    *,
+    client: str,
+    config: ChecksConfig | None = None,
+    concurrency: int = 8,
+    global_home_region: str = "us-east-1",
+    progress: Callable[[Task, CheckResult], None] | None = None,
+) -> RunResult:
+    config = config or ChecksConfig()
+    enabled = [c for c in checks if c.entry.check_id not in config.disabled]
+    disabled = [c.entry.check_id for c in checks if c.entry.check_id in config.disabled]
+    info = RunInfo(
+        client=client,
+        accounts=[
+            {
+                "name": t.session.name,
+                "account_id": _safe_account_id(t.session),
+                "regions": t.regions,
+                "skipped_regions": t.skipped_regions,
+            }
+            for t in targets
+        ],
+        regions=sorted({r for t in targets for r in t.regions}),
+        global_home_region=global_home_region,
+        started_at=now(),
+        disabled_checks=disabled,
+    )
+    tasks = plan(enabled, targets)
+    collectors = CollectorCache()
+    by_check: dict[str, list[CheckResult]] = defaultdict(list)
+    started: dict[str, str] = {}
+    ended: dict[str, str] = {}
+
+    def work(task: Task) -> tuple[Task, CheckResult, str, str]:
+        t0 = now()
+        res = run_task(task, config, collectors)
+        return task, res, t0, now()
+
+    with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
+        for task, res, t0, t1 in pool.map(work, tasks):
+            cid = task.registered.entry.check_id
+            by_check[cid].append(res)
+            started[cid] = min(started.get(cid, t0), t0)
+            ended[cid] = max(ended.get(cid, t1), t1)
+            if progress:
+                progress(task, res)
+
+    outcomes: list[CheckOutcome] = []
+    for reg in enabled:
+        cid = reg.entry.check_id
+        results = by_check.get(cid, [])
+        if not results:
+            status, reason = (
+                Status.NOT_APPLICABLE,
+                ("No tasks were planned (no regions selected for a regional check)."),
+            )
+        else:
+            status, reason = aggregate(results, reg.entry.automation)
+        outcomes.append(
+            CheckOutcome(
+                entry=reg.entry,
+                rating=resolve(reg.entry, config),
+                status=status,
+                reason=reason,
+                results=results,
+                started_at=started.get(cid, info.started_at),
+                ended_at=ended.get(cid, info.started_at),
+            )
+        )
+    info.ended_at = now()
+    return RunResult(info=info, outcomes=outcomes)

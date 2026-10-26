@@ -113,3 +113,52 @@ Judgment calls made during the autonomous build. Review in one batch at the end.
 - Chosen (`config/checks.yaml`): access key and SSH key age 90 days; unused credentials 90 days; root usage 90 days (from the IAM-01 title); more than 1 admin identity is vulnerable; password policy minimum length 14 with upper, lower, numbers, symbols and 90-day max age (D-010); admin ports 22, 3389; service ports 21, 23, 25, 135, 139, 445, 1433, 1521, 2049, 3306, 5432, 6379, 9200, 27017.
 - How to change it: `config/checks.yaml` `thresholds`.
 - Affects: EC2-08, EC2-09, IAM-01, IAM-06, IAM-07, IAM-08, IAM-09, IAM-12, IAM-13.
+
+### D-017 Read-only enforcement in the call wrapper
+- Context: checks must never call a mutating API, and evidence must never contain secrets.
+- Chosen: `core/aws_helpers.py` refuses, before sending, any operation whose API name does not start with Describe/Get/List/Lookup/Search (explicit exceptions: GenerateCredentialReport, AssumeRole, HeadBucket). It also refuses read operations that return secret values or customer data (GetSecretValue, GetObject, SSM GetParameter*, GetPasswordData, GetConsoleOutput, DynamoDB GetItem/Scan/BatchGetItem, GetLogEvents, Lambda GetFunction and others in `DATA_ACCESS_DENYLIST`). Operation names are verified against the installed botocore model at call time.
+- How to change it: `READ_ONLY_PREFIXES`, `READ_ONLY_EXCEPTIONS`, `DATA_ACCESS_DENYLIST`.
+- Affects: every collector.
+
+### D-018 Explicit region list is validated against enabled regions
+- Context: a configured region may not be enabled for an account.
+- Options considered: run it and let every call fail (many ERROR results); skip it silently; skip it and report it.
+- Chosen: `describe_regions(AllRegions=True)` decides which regions are enabled (`opt-in-not-required` or `opted-in`). Requested regions that are not enabled are skipped, printed as a note, and recorded per account as `skipped_regions` in every JSON output. `all` means every enabled region.
+- How to change it: `AccountSession.resolve_regions`.
+- Affects: runner, output run info.
+
+### D-019 Failure handling
+- Chosen: any `AwsCallError` that escapes a check makes that task `ERROR` with a typed error (AccessDenied, CredentialError, ServiceNotEnabled, Throttled after botocore adaptive retries, NotFound, or AwsCallError), operation name and a short message. Any other exception makes the task `ERROR` with type `CheckException` and a message passed through the secret scrubber and truncated to 200 characters. A check may return `NOT_APPLICABLE` only explicitly, with a note saying why (for example, the service is genuinely not available in that region). Collectors cache failures as well as successes, so a denied call is not repeated by every check.
+- How to change it: `core/runner.py run_task`, `core/collector.py memo`.
+- Affects: all checks.
+
+### D-020 CSV conventions
+- Context: CLAUDE.md fixes the CSV columns but not the values.
+- Chosen: resource `status` is `VULNERABLE` or `NOT_VULNERABLE` (resource-level compliance); `severity` is the check severity (or `TBD`); `region` is `global` for resources of global checks; cells starting with `= + - @` get a leading `'` to prevent spreadsheet formula injection (JSON keeps the raw value); newlines in cells become spaces. Rows sorted by account, region, resource type, ID, name.
+- How to change it: `reporting/csv_writer.py`.
+- Affects: all CSV output.
+
+### D-021 Run output details
+- Chosen: run folder `output/<client-slug>/<UTC yyyymmddThhmmssZ>/`; refuses to write into an existing non-empty run folder. `summary.csv` columns: check_id, check_title, service, status, severity, report, automation, resources_evaluated, resources_vulnerable, errors, status_reason, output_path. `summary.json` adds run info, status counts, disabled checks and full check metadata. Each check JSON has `check` (metadata including `rating_options`), `run`, `status`, `status_reason`, `report`, `counts`, `errors`, `notes`, `tasks` (per account/region status), `evidence` and `resources`. `vulnerable_resources.json` has the same shape with only non-compliant resources.
+- How to change it: `reporting/output.py`, `reporting/json_writer.py`.
+- Affects: output.
+
+### D-022 Status aggregation edge cases
+- Chosen: the runbook order is implemented exactly (vulnerable > error > non-automated > task MANUAL_REVIEW > no resources > clean). A `partial` check with no resources at all is `MANUAL_REVIEW`, not `NOT_APPLICABLE` (conservative). A check task can request `MANUAL_REVIEW` when it cannot decide. Selecting a regional check with no regions is a CLI error rather than a silent `NOT_APPLICABLE`.
+- How to change it: `core/status.py`.
+- Affects: all checks.
+
+### D-023 Severity output and overrides
+- Chosen: `rating_options` is always written to the JSON (not only for TBD) so the reviewer always sees the tracker's context rows. `config/checks.yaml` `severity_overrides` can replace a catalog severity per check ID; the JSON then says `severity_source: override`.
+- How to change it: `rating/severity.py`.
+- Affects: all checks.
+
+### D-024 Registry rules
+- Chosen: exactly one concrete `Check` subclass per module under `services/<slug>/checks/`; the folder must equal the catalog service slug (lowercase prefix) and the file name the catalog `module_name`; retired IDs cannot register. The catalog path defaults to `data/checks_catalog.csv` in the repo (editable install), overridable with `AWSCCR_CATALOG`.
+- How to change it: `core/registry.py`, `core/catalog.py`.
+- Affects: all checks.
+
+### D-025 Test isolation
+- Chosen: an autouse fixture sets fake credentials, empty AWS config/credentials files, and unsets `AWS_PROFILE`, so no test can reach a real account. moto's default account `123456789012` is the only account ID in tests.
+- How to change it: `tests/conftest.py`.
+- Affects: tests.
