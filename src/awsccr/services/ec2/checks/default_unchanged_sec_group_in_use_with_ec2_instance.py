@@ -7,7 +7,7 @@ from typing import Any
 from awsccr.core.base_check import Check, CheckContext
 from awsccr.core.models import CheckResult
 from awsccr.services.ec2.collector import Ec2Collector
-from awsccr.shared.security_groups import attachments_by_group, group_details
+from awsccr.shared.security_groups import attachments_by_group, display_name, group_details
 
 
 def _is_default_ingress(group: dict[str, Any]) -> bool:
@@ -72,7 +72,7 @@ class DefaultUnchangedSecGroupInUseWithEc2Instance(Check):
             result.add(
                 ctx.resource(
                     "security-group",
-                    name=f"default ({group.get('VpcId')})",
+                    name=display_name(group),
                     id=gid,
                     arn=group.get("SecurityGroupArn") or ctx.arn("ec2", f"security-group/{gid}"),
                     compliant=not vulnerable,

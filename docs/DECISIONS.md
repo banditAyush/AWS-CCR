@@ -232,3 +232,14 @@ Judgment calls made during the autonomous build. Review in one batch at the end.
 - Test note: moto lacks the credential report root row and `ListAnalyzers`; those paths are tested with fixtures and a botocore Stubber.
 - How to change it: modules under `services/iam/checks/`.
 - Affects: IAM-01..IAM-17.
+
+### D-035 Phase 5 trial run fixes
+- Context: first real-account run (EC2 + IAM, one region, own test account; account ID kept out of tracked files). All 28 checks completed with no errors; redaction verified (user-data findings show only masked previews; no access key or password value in any output file).
+- Fixes:
+  - Progress log printed "done" for every task: it now prints the task's own aggregated status.
+  - EC2-08/09: default groups appeared as `default` twice (one per VPC). Security groups are now named through `shared/security_groups.display_name`, which appends the VPC ID for groups named `default` (EC2-07 uses the same helper).
+  - IAM-09/IAM-13: never-used credentials (still flagged, D-034) read "unused for over 90 days (last used never)", which was false for credentials created today. The reason now says "not used in the last 90 days (never used; created N days ago)". IAM-13 details include the key's `created` date.
+  - IAM-10: evidence now records `roles_evaluated` (customer-managed roles checked) so a result with no cross-account roles shows what was examined.
+  - New `awsccr whoami` command (read-only `sts:GetCallerIdentity`) for the account confirmation step.
+- Observed and kept: EC2-03 reported the deliberately public AMI as not public because the account's image block public access state is `block-new-sharing` (AWS refused to share it); the state is recorded as evidence.
+- Affects: EC2-07, EC2-08, EC2-09, IAM-09, IAM-10, IAM-13, CLI.

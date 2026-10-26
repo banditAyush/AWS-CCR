@@ -142,3 +142,19 @@ def test_credential_report_polls_until_ready(
     monkeypatch.setattr(collector, "sleep", lambda s: None)
     assert collector.root_report_row() is not None
     assert calls == ["generate_credential_report", "get_credential_report", "get_credential_report"]
+
+
+def test_unused_credentials_reason_gives_age_of_never_used(
+    session: AccountSession, report: Report
+) -> None:
+    report(
+        [
+            row("new", console=True, user_creation_time=iso(3)),
+            row("old", access_key_1_active="true", access_key_1_last_rotated=iso(400)),
+        ]
+    )
+    result, status = run_check(AccountWithUnusedCredentialsEnabled(), session, region=None)
+    assert status is Status.VULNERABLE
+    res = by_id(result)
+    assert "password (never used; created 3 days ago)" in res["new"].reason
+    assert "access key 1 (never used; created 400 days ago)" in res["old"].reason

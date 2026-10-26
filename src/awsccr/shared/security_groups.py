@@ -151,6 +151,12 @@ def attachments_by_group(
     return dict(out)
 
 
+def display_name(group: dict[str, Any]) -> str:
+    """Group name, with the VPC for default groups (every VPC has one called 'default')."""
+    name = str(group.get("GroupName") or group["GroupId"])
+    return f"{name} ({group.get('VpcId')})" if name == "default" else name
+
+
 def group_details(group: dict[str, Any], attachments: list[Attachment]) -> dict[str, Any]:
     return {
         "group_name": group.get("GroupName"),

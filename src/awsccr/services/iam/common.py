@@ -43,6 +43,14 @@ def is_true(value: str | None) -> bool:
     return str(value).strip().lower() == "true"
 
 
+def unused_summary(last_used: str | None, created: Any) -> str:
+    """'last used <date>' or, for never-used credentials, how long they have existed."""
+    if parse_timestamp(last_used) is not None:
+        return f"last used {last_used_summary(last_used)}"
+    days = age_days(created)
+    return "never used" + (f"; created {int(days)} days ago" if days is not None else "")
+
+
 def last_used_summary(value: str | None) -> str:
     ts = parse_timestamp(value)
     if ts is None:

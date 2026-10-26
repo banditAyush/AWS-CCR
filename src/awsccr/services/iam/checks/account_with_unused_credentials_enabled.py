@@ -6,7 +6,7 @@ from awsccr.core.base_check import Check, CheckContext
 from awsccr.core.clock import age_days
 from awsccr.core.models import CheckResult
 from awsccr.services.iam.collector import IamCollector
-from awsccr.services.iam.common import is_true, last_used_summary, threshold
+from awsccr.services.iam.common import is_true, threshold, unused_summary
 
 
 class AccountWithUnusedCredentialsEnabled(Check):
@@ -23,27 +23,30 @@ class AccountWithUnusedCredentialsEnabled(Check):
         for row in rows:
             name = row["user"]
             unused: list[str] = []
+            created = row.get("user_creation_time")
             if is_true(row.get("password_enabled")):
                 days = age_days(row.get("password_last_used"))
                 if days is None or days > limit:
-                    unused.append(
-                        f"password (last used {last_used_summary(row.get('password_last_used'))})"
-                    )
+                    since = unused_summary(row.get("password_last_used"), created)
+                    unused.append(f"password ({since})")
             for n in (1, 2):
                 if is_true(row.get(f"access_key_{n}_active")):
                     field = f"access_key_{n}_last_used_date"
                     days = age_days(row.get(field))
                     if days is None or days > limit:
-                        unused.append(
-                            f"access key {n} (last used {last_used_summary(row.get(field))})"
+                        since = unused_summary(
+                            row.get(field), row.get(f"access_key_{n}_last_rotated")
                         )
+                        unused.append(f"access key {n} ({since})")
             enabled = is_true(row.get("password_enabled")) or any(
                 is_true(row.get(f"access_key_{n}_active")) for n in (1, 2)
             )
             if not enabled:
                 reason = "No enabled credentials."
             elif unused:
-                reason = f"Enabled but unused for over {limit:g} days: " + "; ".join(unused) + "."
+                reason = (
+                    f"Enabled but not used in the last {limit:g} days: " + "; ".join(unused) + "."
+                )
             else:
                 reason = "All enabled credentials used recently."
             result.add(

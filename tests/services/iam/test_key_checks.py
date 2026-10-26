@@ -76,7 +76,7 @@ def test_unused_key_never_used(session: AccountSession, iam: Any) -> None:
     user_with_key(iam)
     result, status = run_check(UnusedAccessKeysEnabled(), session, region=None)
     assert status is Status.VULNERABLE
-    assert "never" in result.resources[0].reason
+    assert "(never used; created 0 days ago)" in result.resources[0].reason
 
 
 def test_unused_key_recently_used(

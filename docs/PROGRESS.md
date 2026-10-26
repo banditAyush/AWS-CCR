@@ -8,7 +8,7 @@
 | 2 Core framework | done |
 | 3 EC2 | done |
 | 4 IAM | done |
-| 5 Real-account trial run (stop and ask) | blocked |
+| 5 Real-account trial run (stop and ask) | done |
 | 6 Excel reporter and IAM policy generator | todo |
 | 7 Remaining services | todo |
 
@@ -47,11 +47,12 @@
 
 ## Last session summary
 
-- Phases 1-4 done (commits 5587aef, c641845, 9d2dc6f, and Phase 4).
-- Phase 4: IAM collector (authorization details, credential report with polling, summary, MFA, password policy, keys), Access Analyzer and CloudTrail collectors, `shared/iam_policy.py`, `shared/cloudtrail.py`, 17 IAM checks.
-- 215 tests passing; ruff, format, mypy clean; `awsccr validate` clean (28 registered). Decisions D-030..D-034.
-- Phase 5 is a planned stop: waiting for the user to name an AWS profile and region(s) and grant (or not) standing read-only authorization.
+- Phase 5 done. User named a personal, deliberately vulnerable test account, region ap-south-1, and granted standing authorization for read-only runs. Account confirmed via `awsccr whoami`; its ID is kept out of tracked files.
+- Trial run: 28 checks (EC2 + IAM), 0 errors, about 20 seconds. 22 VULNERABLE, 5 NOT_VULNERABLE, 1 MANUAL_REVIEW (IAM-10). Output files, CSV columns, TBD `rating_options` and redaction verified against real data.
+- Fixes from the trial in D-035 (progress status, default SG naming, never-used credential wording, IAM-10 evidence, `whoami` command). `docs/ADDING_A_SERVICE.md` written.
+- The user will compare the findings against what they deployed later; adjust checks if they report gaps.
+- Full test suite takes about 4 minutes (run pytest in the background).
 
 ## Next action
 
-Phase 5 (blocked on user): ask for the AWS profile, region(s), and standing authorization; then run `sts get-caller-identity` through the tool and ask the user to confirm the account before running EC2 and IAM.
+Phase 6: Excel reporter (`awsccr report-excel --run <run dir>`), then the IAM audit policy generator (`awsccr gen-policy`).

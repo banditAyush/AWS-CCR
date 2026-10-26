@@ -1,4 +1,4 @@
-"""Command line interface: ``awsccr run | list | validate``."""
+"""Command line interface: ``awsccr run | list | validate | whoami``."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from awsccr.core.models import CheckResult, Scope
 from awsccr.core.registry import RegisteredCheck, RegistryError, discover
 from awsccr.core.runner import AccountTarget, Task, execute
 from awsccr.core.session import open_session
+from awsccr.core.status import aggregate
 
 log = logging.getLogger("awsccr")
 
@@ -108,7 +109,7 @@ def build_targets(args: argparse.Namespace, settings: Settings) -> list[Target]:
 
 def _progress(task: Task, result: CheckResult) -> None:
     where = task.region or "global"
-    status = result.status.value if result.status else "done"
+    status = (result.status or aggregate([result], task.registered.entry.automation)[0]).value
     log.info(
         "%s %s %s: %s", task.registered.entry.check_id, task.target.session.name, where, status
     )
@@ -212,6 +213,19 @@ def cmd_validate(args: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
+def cmd_whoami(args: argparse.Namespace) -> int:
+    """Show the caller identity for a profile (read-only ``sts:GetCallerIdentity``)."""
+    settings = load_settings(Path(args.config) if args.config else None)
+    for target in build_targets(args, settings):
+        session = open_session(target, home_region=settings.global_home_region)
+        ident = session.caller_identity()
+        print(f"target:  {target.name}")
+        print(f"account: {ident.get('Account')}")
+        print(f"arn:     {ident.get('Arn')}")
+        print(f"user_id: {ident.get('UserId')}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="awsccr", description="Read-only AWS configuration review"
@@ -237,6 +251,11 @@ def build_parser() -> argparse.ArgumentParser:
     val = sub.add_parser("validate", help="check catalog vs registry consistency")
     val.add_argument("--strict", action="store_true", help="fail if any ID is unimplemented")
     val.set_defaults(func=cmd_validate)
+
+    who = sub.add_parser("whoami", help="show the AWS identity a profile resolves to")
+    who.add_argument("--profile", help="named AWS profile (overrides config targets)")
+    who.add_argument("--config", help="settings YAML (default: none)")
+    who.set_defaults(func=cmd_whoami)
 
     for register in EXTRA_COMMANDS:
         register(sub)

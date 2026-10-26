@@ -7,7 +7,12 @@ from awsccr.core.base_check import Check, CheckContext
 from awsccr.core.clock import age_days
 from awsccr.core.models import CheckResult
 from awsccr.services.iam.collector import IamCollector
-from awsccr.services.iam.common import last_used_summary, mask_key_id, threshold
+from awsccr.services.iam.common import (
+    last_used_summary,
+    mask_key_id,
+    threshold,
+    unused_summary,
+)
 
 
 class UnusedAccessKeysEnabled(Check):
@@ -41,8 +46,8 @@ class UnusedAccessKeysEnabled(Check):
                         arn=user.get("Arn", ""),
                         compliant=not unused,
                         reason=(
-                            f"Active key unused for over {limit:g} days (last used "
-                            f"{last_used_summary(last.get('LastUsedDate'))})."
+                            f"Active key not used in the last {limit:g} days ("
+                            f"{unused_summary(last.get('LastUsedDate'), key.get('CreateDate'))})."
                             if unused
                             else f"Last used {last_used_summary(last.get('LastUsedDate'))}."
                         ),
@@ -51,6 +56,7 @@ class UnusedAccessKeysEnabled(Check):
                             "access_key_id_masked": masked,
                             "last_used_date": last.get("LastUsedDate"),
                             "last_used_service": last.get("ServiceName"),
+                            "created": key.get("CreateDate"),
                             "active_keys_for_user": len(active),
                         },
                     )

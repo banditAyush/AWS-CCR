@@ -8,6 +8,7 @@ from awsccr.services.ec2.collector import Ec2Collector
 from awsccr.shared.security_groups import (
     attachments_by_group,
     describe_exposures,
+    display_name,
     exposed_ports,
     group_details,
 )
@@ -39,7 +40,7 @@ def evaluate_port_exposure(ctx: CheckContext, ports: list[int], label: str) -> C
         result.add(
             ctx.resource(
                 "security-group",
-                name=group.get("GroupName") or gid,
+                name=display_name(group),
                 id=gid,
                 arn=group.get("SecurityGroupArn") or ctx.arn("ec2", f"security-group/{gid}"),
                 compliant=not exposures,

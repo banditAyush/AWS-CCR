@@ -114,9 +114,9 @@ class CrossAccountRoleSetupWithoutExternalidOrMfa(Check):
         )
 
         cross_roles = 0
-        for role in details.roles:
-            if is_service_linked(role):
-                continue
+        customer_roles = [r for r in details.roles if not is_service_linked(r)]
+        result.evidence["roles_evaluated"] = len(customer_roles)
+        for role in customer_roles:
             stmts = cross_account_statements(role.get("AssumeRolePolicyDocument"), own)
             if not stmts:
                 continue

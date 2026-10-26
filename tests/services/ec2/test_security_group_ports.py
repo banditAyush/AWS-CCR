@@ -16,7 +16,7 @@ from awsccr.services.ec2.checks.security_groups_with_unrestricted_access_to_comm
     SecurityGroupsWithUnrestrictedAccessToCommonAdminPorts as AdminPorts,
 )
 from awsccr.services.ec2.collector import Ec2Collector
-from awsccr.shared.security_groups import exposed_ports, open_ingress
+from awsccr.shared.security_groups import display_name, exposed_ports, open_ingress
 from tests.helpers import by_id, deny, run_check
 
 
@@ -130,3 +130,11 @@ def test_exposure_logic() -> None:
         "IpRanges": [{"CidrIp": "0.0.0.0/0"}],
     }
     assert [e.port for e in exposed_ports(group(proto6), [21, 22, 3389])] == [21, 22]
+
+
+def test_display_name_disambiguates_default_groups() -> None:
+    assert display_name({"GroupId": "sg-1", "GroupName": "web", "VpcId": "vpc-a"}) == "web"
+    assert display_name({"GroupId": "sg-2", "GroupName": "default", "VpcId": "vpc-a"}) == (
+        "default (vpc-a)"
+    )
+    assert display_name({"GroupId": "sg-3"}) == "sg-3"
