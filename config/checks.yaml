@@ -1,0 +1,28 @@
+# Check configuration. Applies to every run unless overridden.
+
+# Disable checks by ID (they are skipped and listed as skipped in the summary).
+disabled: []
+#  - EC2-06
+
+# Severity overrides by ID (replace the catalog severity, including TBD).
+severity_overrides: {}
+#  EC2-01: High
+
+thresholds:
+  # IAM (docs/DECISIONS.md)
+  access_key_max_age_days: 90
+  ssh_key_max_age_days: 90
+  unused_credentials_days: 90
+  root_usage_days: 90
+  max_admin_identities: 1
+  password_policy:
+    minimum_length: 14
+    require_uppercase: true
+    require_lowercase: true
+    require_numbers: true
+    require_symbols: true
+    max_password_age_days: 90
+
+  # EC2 / security groups
+  admin_ports: [22, 3389]
+  service_ports: [21, 23, 25, 135, 139, 445, 1433, 1521, 2049, 3306, 5432, 6379, 9200, 27017]

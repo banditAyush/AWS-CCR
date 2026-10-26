@@ -1,0 +1,29 @@
+# Client output and real configuration
+output/
+config/settings.yaml
+*.local.yaml
+.env
+.env.*
+
+# Credentials
+credentials
+*.pem
+*.key
+.aws/
+
+# Environments and tooling (repo-local Python 3.12 + uv live in .tools/)
+.venv/
+.tools/
+
+# Caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# Office lock files
+~$*.xlsx

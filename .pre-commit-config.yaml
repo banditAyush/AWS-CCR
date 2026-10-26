@@ -1,0 +1,26 @@
+# Hooks run the tools installed in the project venv (.venv), so no hook
+# environments are downloaded. Set up with: .venv/bin/pre-commit install
+repos:
+  - repo: local
+    hooks:
+      - id: block-aws-identifiers
+        name: block AWS keys, account IDs and account ARNs
+        entry: .venv/bin/python scripts/check_no_aws_identifiers.py
+        language: system
+        types: [text]
+      - id: detect-secrets
+        name: detect-secrets
+        entry: .venv/bin/detect-secrets-hook --baseline .secrets.baseline
+        language: system
+        types: [text]
+        exclude: ^\.secrets\.baseline$
+      - id: ruff-check
+        name: ruff check
+        entry: .venv/bin/ruff check --force-exclude
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff format --check
+        entry: .venv/bin/ruff format --check --force-exclude
+        language: system
+        types: [python]

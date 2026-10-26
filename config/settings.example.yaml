@@ -1,0 +1,35 @@
+# Example settings. Copy to config/settings.yaml (gitignored) and edit.
+# Fake values only in this file.
+
+client: example-client
+
+# One or more targets. Each target uses either a named profile, or a role to
+# assume (optionally from a source profile) with ExternalID and MFA.
+targets:
+  - name: dev
+    profile: example-audit-profile
+  - name: prod
+    source_profile: example-audit-profile
+    role_arn: arn:aws:iam::<ACCOUNT_ID>:role/ExampleSecurityAudit
+    external_id: example-external-id
+    # The MFA token is prompted for at runtime and never stored.
+    mfa_serial: arn:aws:iam::<ACCOUNT_ID>:mfa/example-user
+    session_duration_seconds: 3600
+
+# Regions for regional checks: an explicit list, or "all" (every region
+# enabled for the account; opt-in regions that are not enabled are skipped).
+regions:
+  - us-east-1
+  - eu-west-1
+
+# Region used for global service endpoints (IAM, CloudFront, Route 53, S3 listing).
+global_home_region: us-east-1
+
+output_dir: output
+
+# Parallel (check, account, region) tasks.
+concurrency: 8
+
+# botocore retry settings (adaptive mode).
+retries:
+  max_attempts: 10
