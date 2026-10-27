@@ -84,11 +84,11 @@ def test_recorded_operations_merged(tmp_path: Path) -> None:
     run = tmp_path / "run"
     run.mkdir()
     (run / "operations.json").write_text(
-        json.dumps({"operations": [{"service": "kms", "method": "list_keys"}]})
+        json.dumps({"operations": [{"service": "kms", "method": "list_aliases"}]})
     )
     build = generate([run])
-    assert "kms:ListKeys" in build.actions
-    assert any("kms.list_keys" in w for w in build.warnings)
+    assert "kms:ListAliases" in build.actions
+    assert any("kms.list_aliases" in w for w in build.warnings)
 
 
 def test_cli_check_and_write(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
