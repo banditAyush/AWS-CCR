@@ -19,6 +19,9 @@ actions:
   # API Gateway management permissions are HTTP verbs on resource paths.
   apigateway:GetRestApis: [apigateway:GET]
   apigateway:GetStages: [apigateway:GET]
+  apigateway:GetClientCertificates: [apigateway:GET]
+  apigatewayv2:GetApis: [apigateway:GET]
+  apigatewayv2:GetStages: [apigateway:GET]
   # Known mismatches to add when a collector starts calling them:
   # s3:HeadBucket: [s3:ListBucket]
   # s3:GetBucketLifecycleConfiguration: [s3:GetLifecycleConfiguration]

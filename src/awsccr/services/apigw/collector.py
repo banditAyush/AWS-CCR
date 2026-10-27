@@ -18,3 +18,17 @@ class ApiGatewayCollector(Collector):
             ("stages", api_id),
             lambda: list(self.call("get_stages", restApiId=api_id).get("item", [])),
         )
+
+    def client_certificates(self) -> list[dict[str, Any]]:
+        return self.memo("client_certs", lambda: self.paginate("get_client_certificates", "items"))
+
+    def v2_apis(self) -> list[dict[str, Any]]:
+        return self.memo(
+            "v2_apis", lambda: self.paginate("get_apis", "Items", service="apigatewayv2")
+        )
+
+    def v2_stages(self, api_id: str) -> list[dict[str, Any]]:
+        return self.memo(
+            ("v2_stages", api_id),
+            lambda: self.paginate("get_stages", "Items", service="apigatewayv2", ApiId=api_id),
+        )

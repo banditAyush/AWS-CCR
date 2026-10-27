@@ -379,3 +379,26 @@ Judgment calls made during the autonomous build. Review in one batch at the end.
 - IAM policy: API Gateway management reads map to `apigateway:GET` (its permissions are HTTP verbs), listed as a read-only exception in `action_overrides.yaml`.
 - Trial: no ALBs, REST APIs, distributions or web ACLs; both tasks clean, no errors.
 - Affects: WAF-01, WAF-02, APIGW-01, CF-02.
+
+### D-048 CloudFront, KMS and API Gateway check definitions
+- CloudFront (global, once per account):
+  - CF-01: custom origins whose OriginSslProtocols include SSLv3, TLSv1 or TLSv1.1; distributions with only S3 origins are skipped.
+  - CF-02: WAF-01's `shared/waf.py` (distribution `WebACLId`).
+  - CF-03: logging enabled when legacy standard logging is on or a CloudWatch Logs delivery source (standard logging v2, us-east-1) names the distribution.
+  - CF-04: viewer minimum protocol below TLSv1.2 (SSLv3, TLSv1, TLSv1_2016, TLSv1.1_2016); the default `*.cloudfront.net` certificate always accepts TLSv1 and is flagged.
+  - CF-05: any cache behavior with ViewerProtocolPolicy `allow-all`.
+  - CF-06 (remark: S3 origins only): S3 REST origins need OAI or OAC; S3 website endpoints are vulnerable (they require a public bucket); distributions without S3 origins are skipped.
+  - CF-07 (partial; remark: only POST apps): a behavior allowing POST without a field-level encryption config is vulnerable; otherwise MANUAL_REVIEW.
+- KMS (customer managed keys, not pending deletion; AWS managed keys are excluded):
+  - KMS-01: automatic rotation off, for symmetric KMS-origin keys only; asymmetric, HMAC, imported and custom-store keys are skipped with a note.
+  - KMS-02: key policy allowing Principal `*` without conditions, or granting principals in other accounts (same evaluation as VPC-06).
+- API Gateway:
+  - APIGW-01: WAF-01's `shared/waf.py` (REST stage `webAclArn`).
+  - APIGW-02: REST stage execution logging (`*/*` loggingLevel INFO or ERROR).
+  - APIGW-03: REST stages with a cache cluster must set `cacheDataEncrypted`; stages without cache are skipped.
+  - APIGW-04 (partial): non-PRIVATE REST APIs with no resource policy, or a policy allowing Principal `*` without conditions; method authorizers and API keys are for the reviewer.
+  - APIGW-05: access logging on API Gateway v2 (HTTP/WebSocket) stages, as the title says, and on REST stages too; `rating_condition` public/private.
+  - APIGW-06: client certificates past their expiration date (unknown date counts as expired).
+- IAM policy: API Gateway v1/v2 reads map to `apigateway:GET`.
+- Trial: no distributions, customer managed keys or APIs in the account; no errors (AWS managed keys were read and excluded).
+- Affects: CF-01..07, KMS-01..02, APIGW-01..06.
