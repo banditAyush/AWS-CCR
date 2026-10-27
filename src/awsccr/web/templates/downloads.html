@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Downloads</h1>
+{% if request.query_params.get('closed') %}<p class="ok">Engagement closed: scan data, masked copies, token map and drafts were deleted. Exports are kept.</p>{% endif %}
+{% if request.query_params.get('close_error') %}<p class="alert">Type the client name exactly to close the engagement.</p>{% endif %}
+<section class="card">
+  <h2>Latest run</h2>
+  {% if latest %}
+  <p><code>{{ latest.name }}</code></p>
+  <div class="row">
+    <form method="post" action="/e/{{ slug }}/excel"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Generate Excel tracker</button></form>
+    <form method="post" action="/e/{{ slug }}/export"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary">Export zip</button></form>
+  </div>
+  <ul>
+    {% for x in excel %}<li><a href="/e/{{ slug }}/file?path={{ x }}">{{ x.split('/')[-1] }}</a></li>{% endfor %}
+    <li><a href="/e/{{ slug }}/file?path={{ latest.relative_to(eng.root) }}/summary.csv">summary.csv</a></li>
+  </ul>
+  {% else %}<p class="muted">No scans yet.</p>{% endif %}
+</section>
+<section class="card">
+  <h2>Exports</h2>
+  {% if exports %}<ul>{% for x in exports %}<li><a href="/e/{{ slug }}/file?path=exports/{{ x }}">{{ x }}</a></li>{% endfor %}</ul>
+  {% else %}<p class="muted">None yet.</p>{% endif %}
+</section>
+<section class="card danger">
+  <h2>Close engagement</h2>
+  <p>Deletes this engagement's scan output, masked copies, token map and drafts. Exports are kept so you can hand them over; delete the folder afterwards per your retention policy.</p>
+  <form method="post" action="/e/{{ slug }}/close" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input name="confirm_name" placeholder="Type the client name: {{ eng.client }}">
+    <button class="danger">Close engagement</button>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}aws-ccr{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">aws-ccr</a>
+  {% if eng %}
+  <span class="client">{{ eng.client }}</span>
+  <nav class="steps">
+    <a href="/e/{{ slug }}/access" class="{{ 'on' if step == 'access' }}">1. Access</a>
+    <a href="/e/{{ slug }}/scope" class="{{ 'on' if step == 'scope' }}">2. Scope</a>
+    <a href="/e/{{ slug }}/run" class="{{ 'on' if step == 'run' }}">3. Run</a>
+    <a href="/e/{{ slug }}/results" class="{{ 'on' if step == 'results' }}">4. Results</a>
+    <a href="/e/{{ slug }}/ai" class="{{ 'on' if step == 'ai' }}">5. AI review</a>
+    <a href="/e/{{ slug }}/downloads" class="{{ 'on' if step == 'downloads' }}">6. Downloads</a>
+  </nav>
+  {% endif %}
+  {% if access and access.confirmed %}
+  <span class="acct">Account {{ access.identity.Account }}</span>
+  {% endif %}
+</header>
+<main>
+{% block content %}{% endblock %}
+</main>
+<footer>Read-only scanner · runs on this machine only · credentials are kept in memory</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

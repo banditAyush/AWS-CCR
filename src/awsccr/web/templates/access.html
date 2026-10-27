@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Access</h1>
+{% if error %}<p class="alert">{{ error }}</p>{% endif %}
+{% if access %}
+<section class="card">
+  <h2>Connected</h2>
+  <dl>
+    <dt>Account</dt><dd class="big">{{ access.identity.Account }}</dd>
+    <dt>Identity</dt><dd><code>{{ access.identity.Arn }}</code></dd>
+    <dt>Method</dt><dd>{{ access.target.name }}</dd>
+  </dl>
+  {% if not access.confirmed %}
+  <p><strong>Is this the client's account you are authorised to review?</strong></p>
+  <form method="post" action="/e/{{ slug }}/access/confirm" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><button>Yes, this is the right account</button>
+  </form>
+  {% else %}<p class="ok">Confirmed. Continue to <a href="/e/{{ slug }}/scope">Scope</a>.</p>{% endif %}
+  <form method="post" action="/e/{{ slug }}/access/reset" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary">Disconnect</button>
+  </form>
+</section>
+{% endif %}
+<section class="card">
+  <h2>{{ 'Change connection' if access else 'Connect' }}</h2>
+  <form method="post" action="/e/{{ slug }}/access" class="grid" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <fieldset class="wide method">
+      <label><input type="radio" name="method" value="profile" checked> Named profile</label>
+      <label><input type="radio" name="method" value="role"> Assume role</label>
+      <label><input type="radio" name="method" value="keys"> Paste temporary keys</label>
+    </fieldset>
+    <label data-for="profile role">Profile
+      <select name="profile">
+        <option value="">(default credentials)</option>
+        {% for p in profiles %}<option>{{ p }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Home region <input name="home_region" value="us-east-1"></label>
+    <label data-for="role">Role ARN <input name="role_arn" placeholder="arn:aws:iam::<account>:role/AuditRole"></label>
+    <label data-for="role">External ID <input name="external_id"></label>
+    <label data-for="role">MFA serial <input name="mfa_serial" placeholder="optional"></label>
+    <label data-for="role">MFA code <input name="mfa_code" inputmode="numeric" placeholder="optional"></label>
+    <label data-for="keys">Access key ID <input name="access_key_id"></label>
+    <label data-for="keys">Secret access key <input name="secret_access_key" type="password"></label>
+    <label data-for="keys" class="wide">Session token <input name="session_token" type="password"></label>
+    <button>Connect and show account</button>
+  </form>
+  <p class="muted">Pasted keys and MFA codes are held in memory only and are never written to disk or shown again.</p>
+</section>
+{% endblock %}

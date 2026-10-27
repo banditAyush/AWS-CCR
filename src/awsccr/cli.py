@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -324,6 +325,21 @@ def cmd_unmask(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_serve(args: argparse.Namespace) -> int:
+    try:
+        import uvicorn
+
+        from awsccr.web.app import create_app
+    except ImportError as exc:
+        raise UsageError('the web UI needs the web extra: pip install -e ".[web]"') from exc
+    folder = Path(args.engagements).expanduser()
+    if args.host not in ("127.0.0.1", "localhost", "::1") and not args.allow_remote:
+        raise UsageError("refusing to listen beyond localhost (use --allow-remote in a container)")
+    print(f"aws-ccr UI: http://127.0.0.1:{args.port}  (engagements in {folder})")
+    uvicorn.run(create_app(folder), host=args.host, port=args.port, log_level="warning")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="awsccr", description="Read-only AWS configuration review"
@@ -375,6 +391,17 @@ def build_parser() -> argparse.ArgumentParser:
     eng_show = eng_sub.add_parser("show", help="show an engagement and its runs")
     eng_show.add_argument("folder")
     eng_show.set_defaults(func=cmd_engagement_show)
+
+    srv = sub.add_parser("serve", help="start the local web UI")
+    srv.add_argument("--host", default="127.0.0.1")
+    srv.add_argument("--port", type=int, default=8080)
+    srv.add_argument(
+        "--engagements",
+        default=os.environ.get("AWSCCR_ENGAGEMENTS", "~/engagements"),
+        help="folder holding engagement folders (default ~/engagements)",
+    )
+    srv.add_argument("--allow-remote", action="store_true", help=argparse.SUPPRESS)
+    srv.set_defaults(func=cmd_serve)
 
     msk = sub.add_parser("mask", help="pseudonymise a run for AI agents, then verify it")
     msk.add_argument("--engagement", required=True)

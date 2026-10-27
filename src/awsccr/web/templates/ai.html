@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>AI review</h1>
+<section class="card">
+  <h2>Masked data for agents</h2>
+  {% if masked %}
+  <p>Verified pseudonymised copies: {% for m in masked %}<code>{{ m }}</code> {% endfor %}</p>
+  <p class="muted">Agents read only <code>masked/</code>. Real identifiers stay in <code>runs/</code> and <code>vault/</code>.</p>
+  {% else %}<p class="muted">No masked copy yet. Runs are masked automatically when they finish.</p>{% endif %}
+</section>
+<section class="card">
+  <h2>Agent outputs</h2>
+  {% if files %}
+  <ul>{% for f in files %}<li><a href="/e/{{ slug }}/file?path={{ f }}">{{ f }}</a></li>{% endfor %}</ul>
+  {% else %}<p class="muted">The agent team (operator, analysts, writer, QA) is added in the next phase. Their triage decisions and report drafts will appear here for approval.</p>{% endif %}
+</section>
+{% endblock %}

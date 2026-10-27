@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Engagements</h1>
+<p class="muted">Folder: <code>{{ folder }}</code>. Each client engagement is one folder; nothing is shared between them.</p>
+<section class="card">
+  <h2>New engagement</h2>
+  <form method="post" action="/engagements" class="grid">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Client name <input name="client" required placeholder="Acme Corp"></label>
+    <label>Folder name <input name="folder" placeholder="acme-2026-11 (optional)"></label>
+    <label class="wide">Notes <input name="notes" placeholder="scope, contacts, dates"></label>
+    <button>Create</button>
+  </form>
+</section>
+<section class="card">
+  <h2>Existing</h2>
+  {% if engagements %}
+  <table>
+    <thead><tr><th>Client</th><th>Folder</th><th>Created</th><th>Runs</th><th></th></tr></thead>
+    <tbody>
+    {% for item in engagements %}
+      <tr><td>{{ item.eng.client }}</td><td><code>{{ item.slug }}</code></td>
+          <td>{{ item.eng.meta.created_at }}</td><td>{{ item.runs }}</td>
+          <td><a href="/e/{{ item.slug }}">Open</a></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">None yet.</p>{% endif %}
+</section>
+{% endblock %}

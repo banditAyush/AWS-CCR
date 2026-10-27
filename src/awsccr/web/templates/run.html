@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Run</h1>
+{% if not job %}
+<p class="muted">No scan started in this session. Choose regions and services on <a href="/e/{{ slug }}/scope">Scope</a>.</p>
+{% else %}
+<section class="card" id="job" data-events="/e/{{ slug }}/run/events">
+  <div class="progress"><div class="bar" style="width:0%"></div></div>
+  <p><span id="state">{{ job.status }}</span> · <span id="count">{{ job.done }} / {{ job.total }}</span> tasks</p>
+  <pre id="log" class="log"></pre>
+  <p id="next" class="{{ '' if job.status != 'running' else 'hidden' }}"><a href="/e/{{ slug }}/results">View results</a></p>
+</section>
+{% endif %}
+{% endblock %}
