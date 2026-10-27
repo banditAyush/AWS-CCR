@@ -53,15 +53,29 @@
 | S3-07 | bucket_encryption | done | moto |  |
 | S3-08 | secure_transport_disabled | done | moto |  |
 | S3-09 | object_lock_disabled | done | moto |  |
+| RDS-01 | rds_instance_publicly_accessible | done | moto |  |
+| RDS-02 | rds_sg_allowing_unrestricted_access | done | moto | owner EC2-08; shared/sg_resource_check.py |
+| RDS-03 | rds_snapshots_publicly_accessible | done | moto |  |
+| RDS-04 | rds_snapshot_encryption_disabled | done | moto |  |
+| RDS-05 | aurora_cluster_deletion_protection_disabled | done | moto |  |
+| RDS-06 | rds_instance_deletion_protection_disabled | done | moto |  |
+| RDS-07 | transport_encryption_disabled | done | moto | partial |
+| RDS-08 | rds_auto_minor_version_upgrade_disabled | done | moto |  |
+| RDS-09 | backups_disabled | done | moto | overlap owner (EFS-02, DDB-02); shared/backups.py |
+| RDS-10 | rds_instance_encryption | done | moto | partial |
+| RDS-11 | rds_instance_in_public_subnet | done | moto | shared/network.py |
+| RDS-12 | iam_database_authentication_disabled | done | moto |  |
+| RDS-13 | rds_log_exports_disabled | done | moto |  |
+| RDS-14 | rds_instances_are_using_default_ports | done | moto |  |
 
 ## Last session summary
 
 - Phases 1-6 done. Phase 7 in progress, sequential for the large services; subagents (3-4 at a time) allowed for the 28 small services at the end (user decision).
 - Phase 7 order: S3, RDS, VPC, CloudTrail, Lambda, EKS, ELB, ELBv2, WAF (moved up: owns APIGW-01 and CF-02), CloudFront, KMS, API Gateway, then the rest in catalog order (Redshift before EMR).
-- S3 done (D-039, D-040). The user asked for a check-in after S3 before continuing.
+- S3 done (D-039, D-040); user approved continuing after the S3 check-in. RDS done (D-041, D-042).
 - Real-account runs: profile `ayush-personal`, region `ap-south-1`, standing read-only authorization. The testbed is destroyed, so most new checks return NOT_APPLICABLE there.
 - Full test suite takes about 4-5 minutes (run pytest in the background).
 
 ## Next action
 
-Check in with the user about S3, then RDS (14 checks; RDS-02 uses EC2-08's shared/security_groups.py; RDS-09 owns the encryption logic reused by EFS-02 and DDB-02).
+VPC (7 checks), then CloudTrail (10; CT-06 and CT-09 use shared/s3.py, CT-04 owns shared/cloudtrail.py).

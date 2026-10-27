@@ -297,3 +297,24 @@ Judgment calls made during the autonomous build. Review in one batch at the end.
 - With no buckets every S3 check is NOT_APPLICABLE (account-level Block Public Access is evidence only; there is no bucket to be public).
 - Trial: the user's account has no buckets; all nine checks returned NOT_APPLICABLE with no errors, and the account-level S3 Control call succeeded. Per-bucket calls are verified by moto only.
 - Affects: S3-01..S3-09.
+
+### D-041 RDS check definitions
+- Scope: the RDS API also returns Neptune resources; they are excluded (NEPTUNE-* checks cover them). DocumentDB stays in (no catalog service of its own).
+- Settings that live on the cluster are evaluated once per cluster plus once per standalone instance, never per cluster member: backups (RDS-09), log exports (RDS-13), IAM authentication (RDS-12). RDS-05 covers every RDS DB cluster (Aurora and Multi-AZ); RDS-06 covers standalone instances.
+- RDS-02 (owner EC2-08, new `shared/sg_resource_check.py`, reused later by EKS-02, ELB-02, REDSHIFT-03): vulnerable when any attached security group has an ingress rule open to 0.0.0.0/0 or ::/0 on any port; a referenced group that cannot be found is vulnerable ("cannot be shown restricted").
+- RDS-03: manual instance and cluster snapshots whose `restore` attribute contains `all`; condition encrypted / not encrypted. RDS-04: every instance and cluster snapshot, manual and automated.
+- RDS-07 (partial): TLS from the parameter group (`rds.force_ssl=1` for PostgreSQL, Aurora PostgreSQL and SQL Server; `require_secure_transport` ON/1 for MySQL, MariaDB, Aurora MySQL; Aurora members use the cluster parameter group). A missing value counts as not enforced. Other engines (Oracle option groups, Db2) are compliant with `manual_verification_required`, so the check reads MANUAL_REVIEW.
+- RDS-10 (partial): unencrypted is "No encryption present"; AWS managed key is "Encryption present, not using CMK" (KMS DescribeKey `KeyManager`); an unreadable key is an error. "Instance type does not support CMK encryption" is left to the reviewer.
+- RDS-11 (owner of new `shared/network.py`): vulnerable when any subnet in the DB subnet group routes 0.0.0.0/0 or ::/0 to an internet gateway (explicit route table, else the VPC main table), because RDS may place the instance in any of them.
+- RDS-12: only engines that support IAM authentication (MySQL, MariaDB, PostgreSQL and the Aurora variants); others are listed in a note.
+- RDS-14: default ports per engine family (3306, 5432, 1521, 1433, 27017, 50000); `publicly_accessible` recorded for the rating condition.
+- Partial checks with no resources read MANUAL_REVIEW (existing status order), not NOT_APPLICABLE.
+- Trial: no RDS resources in the user's account in ap-south-1; no errors.
+- Affects: RDS-01..RDS-14.
+
+### D-042 Backup evaluation (shared/backups.py, owner RDS-09)
+- RDS automated backups (retention > 0) include point-in-time recovery and are compliant. With retention 0 the resource is vulnerable; `rating_condition` is "Either backups or PITR enabled" when AWS Backup holds recovery points for it (ListProtectedResources), otherwise "No backups or PITR".
+- If AWS Backup cannot be read the error is recorded (the check cannot read clean) and only native backups are used.
+- EFS-02 and DDB-02 will use the same AWS Backup lookup and conditions with their own native settings (EFS backup policy, DynamoDB PITR).
+- moto does not implement ListProtectedResources; tests stub it.
+- Affects: RDS-09, EFS-02, DDB-02.

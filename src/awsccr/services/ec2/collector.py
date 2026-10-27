@@ -147,6 +147,11 @@ class Ec2Collector(Collector):
             lambda: self.paginate("describe_network_interfaces", "NetworkInterfaces"),
         )
 
+    def route_tables(self) -> list[dict[str, Any]]:
+        return self.memo(
+            "route_tables", lambda: self.paginate("describe_route_tables", "RouteTables")
+        )
+
     # ------------------------------------------------------------ key pairs
 
     def key_pairs(self) -> list[dict[str, Any]]:
