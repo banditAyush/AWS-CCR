@@ -100,3 +100,19 @@ def region_coverage(collector: CloudTrailCollector, region: str) -> RegionCovera
             state.error = exc
         cov.trails.append(state)
     return cov
+
+
+def global_service_trails(collector: CloudTrailCollector) -> list[TrailState]:
+    """Every trail in the account that includes global service events, with its state."""
+    out = []
+    for trail in collector.all_trails():
+        if not trail.get("IncludeGlobalServiceEvents"):
+            continue
+        state = TrailState(trail=trail)
+        try:
+            state.is_logging = bool(collector.trail_status(trail).get("IsLogging"))
+            state.management_events = records_management_events(collector.event_selectors(trail))
+        except AwsCallError as exc:
+            state.error = exc
+        out.append(state)
+    return out

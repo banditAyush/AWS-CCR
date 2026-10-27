@@ -332,3 +332,15 @@ Judgment calls made during the autonomous build. Review in one batch at the end.
 - `principal_account` moved from the IAM-10 module to `shared/iam_policy.py` for reuse.
 - Trial (ap-south-1): both default NACLs vulnerable for VPC-05 and VPC-07, both VPCs lack flow logs; no custom NACLs, peering or endpoints. A `ccr-test-vpc` from the testbed still exists in the account.
 - Affects: VPC-01..VPC-07.
+
+### D-044 CloudTrail check definitions and scope
+- Per-trail checks (CT-01, CT-05, CT-06, CT-07, CT-08, CT-09, CT-10) override the catalog's regional scope to global: every trail in the account is listed once with ListTrails (all regions) and described in its home region. Regional tasks would repeat multi-region trails in every region and would miss trails homed outside the selected regions. Resources carry the trail's home region. Proposed catalog change for the user: mark these global (`scripts/build_catalog.py SCOPE_OVERRIDES`).
+- CT-04 stays regional and uses `shared/cloudtrail_check.py` (also IAM-17): the region is vulnerable when no trail applying to it logs management events; each trail homed in the region that is stopped or records no management events is also listed as vulnerable.
+- CT-02 (global): compliant when at least one trail with IncludeGlobalServiceEvents is logging and records management events. CT-03 (global): vulnerable when two or more logging trails include global service events (remark).
+- CT-05 (report=false) runs and is flagged; vulnerable when the trail has no CloudWatch Logs log group.
+- CT-06 / CT-09 use the trail's S3 bucket with the S3 owners (S3-06 MFA Delete; S3-01 verdict, so Block Public Access not fully on is vulnerable too). Per the CT-09 remark, missing server access logging on the trail bucket is also vulnerable. A bucket not in this account (central logging) cannot be evaluated: the trail is recorded as an error (`BucketNotInAccount`), never compliant.
+- CT-07: no KMS key means SSE-S3 only ("Encryption present, not using CMK"); CloudTrail accepts only customer managed keys, so any configured key is compliant.
+- CT-08: data events from basic `DataResources` or advanced selectors with `eventCategory = Data`. CT-10: management events per trail with the CT-04 selector reading; write-only is compliant, recorded in details.
+- moto: ListTrails is region-scoped (real AWS lists all regions), so tests keep trails in the home region.
+- Trial: no trails in the user's account; CT-02 and CT-04 (ap-south-1) vulnerable, per-trail checks NOT_APPLICABLE, no errors.
+- Affects: CT-01..CT-10.

@@ -74,15 +74,25 @@
 | VPC-05 | unrestricted_inbound_traffic_for_ssh_rdp_in_nacl | done | moto |  |
 | VPC-06 | vpc_endpoint_exposed | done | moto |  |
 | VPC-07 | default_nacls_in_use_as_it_is | done | moto |  |
+| CT-01 | log_file_validation_disabled | done | moto | global per trail (D-044) |
+| CT-02 | global_services_logging_disabled | done | moto |  |
+| CT-03 | global_services_logging_duplicated | done | moto |  |
+| CT-04 | trail_disabled | done | moto | overlap owner (IAM-17); shared/cloudtrail.py |
+| CT-05 | trail_not_integrated_with_cloudwatch | done | moto | report=false |
+| CT-06 | cloudtrail_bucket_mfa_delete_disabled | done | moto | owner S3-06 |
+| CT-07 | cloudtrail_logs_encryption | done | moto |  |
+| CT-08 | data_events_logging_disabled | done | moto |  |
+| CT-09 | cloudtrail_bucket_publicly_accessible | done | moto | owner S3-01 |
+| CT-10 | management_event_logging_disabled | done | moto |  |
 
 ## Last session summary
 
 - Phases 1-6 done. Phase 7 in progress, sequential for the large services; subagents (3-4 at a time) allowed for the 28 small services at the end (user decision).
 - Phase 7 order: S3, RDS, VPC, CloudTrail, Lambda, EKS, ELB, ELBv2, WAF (moved up: owns APIGW-01 and CF-02), CloudFront, KMS, API Gateway, then the rest in catalog order (Redshift before EMR).
-- S3 done (D-039, D-040); user approved continuing after the S3 check-in. RDS done (D-041, D-042). User approved running VPC through API Gateway without check-ins. VPC done (D-043).
+- S3 done (D-039, D-040); user approved continuing after the S3 check-in. RDS done (D-041, D-042). User approved running VPC through API Gateway without check-ins. VPC done (D-043). CloudTrail done (D-044).
 - Real-account runs: profile `ayush-personal`, region `ap-south-1`, standing read-only authorization. The testbed is destroyed, so most new checks return NOT_APPLICABLE there.
 - Full test suite takes about 4-5 minutes (run pytest in the background).
 
 ## Next action
 
-CloudTrail (10 checks; CT-06 and CT-09 use shared/s3.py, CT-04 owns shared/cloudtrail.py, CT-05 is report=false), then Lambda, EKS, ELB, ELBv2, WAF, CloudFront, KMS, API Gateway.
+Lambda (8; LAMBDA-02 uses IAM-05), then EKS, ELB, ELBv2, WAF, CloudFront, KMS, API Gateway.

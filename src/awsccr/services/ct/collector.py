@@ -20,6 +20,31 @@ class CloudTrailCollector(Collector):
             ),
         )
 
+    def all_trails(self) -> list[dict[str, Any]]:
+        """Every trail in the account, each described in its home region.
+
+        ListTrails returns the account's trails in all regions (D-044).
+        """
+
+        def fetch() -> list[dict[str, Any]]:
+            by_region: dict[str, list[str]] = {}
+            for t in self.paginate("list_trails", "Trails"):
+                by_region.setdefault(str(t.get("HomeRegion") or self.region), []).append(
+                    str(t["TrailARN"])
+                )
+            trails: list[dict[str, Any]] = []
+            for region, arns in sorted(by_region.items()):
+                resp = aws_helpers.call(
+                    self.client(region=region),
+                    "describe_trails",
+                    trailNameList=arns,
+                    includeShadowTrails=True,
+                )
+                trails.extend(resp.get("trailList", []))
+            return trails
+
+        return self.memo("all_trails", fetch)
+
     def _home_call(self, trail: dict[str, Any], method: str, **kwargs: Any) -> dict[str, Any]:
         """Per-trail calls go to the trail's home region (shadow trails live elsewhere)."""
         region = str(trail.get("HomeRegion") or self.region)

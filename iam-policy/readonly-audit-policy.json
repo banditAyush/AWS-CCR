@@ -10,6 +10,7 @@
         "cloudtrail:DescribeTrails",
         "cloudtrail:GetEventSelectors",
         "cloudtrail:GetTrailStatus",
+        "cloudtrail:ListTrails",
         "ec2:DescribeFlowLogs",
         "ec2:DescribeImages",
         "ec2:DescribeInstanceAttribute",
