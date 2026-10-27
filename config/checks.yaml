@@ -26,3 +26,6 @@ thresholds:
   # EC2 / security groups
   admin_ports: [22, 3389]
   service_ports: [21, 23, 25, 135, 139, 445, 1433, 1521, 2049, 3306, 5432, 6379, 9200, 27017]
+
+  # Lambda: flag runtimes deprecated or deprecating within this many days (LAMBDA-08)
+  runtime_deprecation_days: 180

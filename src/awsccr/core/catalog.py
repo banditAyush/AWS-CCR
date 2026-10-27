@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import keyword
 import os
 from dataclasses import dataclass
 from functools import lru_cache
@@ -52,8 +53,13 @@ class CatalogEntry:
 
     @property
     def service_slug(self) -> str:
-        """Folder name used for the service package and output (D-002)."""
-        return self.service_prefix.lower()
+        """Folder name used for the service package and output (D-002).
+
+        A prefix that is a Python keyword gets a trailing underscore ("lambda_"),
+        or the package could not be imported (D-045).
+        """
+        slug = self.service_prefix.lower()
+        return f"{slug}_" if keyword.iskeyword(slug) else slug
 
 
 def _bool(value: str) -> bool:

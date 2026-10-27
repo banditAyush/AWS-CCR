@@ -51,3 +51,10 @@ def test_duplicate_ids_rejected() -> None:
     e = default_catalog().get("EC2-01")
     with pytest.raises(ValueError):
         Catalog([e, e])
+
+
+def test_keyword_prefix_gets_importable_slug() -> None:
+    from tests.helpers import make_entry
+
+    assert make_entry("LAMBDA-01", prefix="LAMBDA").service_slug == "lambda_"
+    assert make_entry().service_slug == "ec2"
