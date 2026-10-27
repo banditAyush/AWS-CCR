@@ -153,7 +153,8 @@ class _Scanner(ast.NodeVisitor):
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         saved = (self.params, self.assigns)
-        self.params = {a.arg for a in [*node.args.args, *node.args.kwonlyargs]}
+        # Nested functions (closures) can forward an enclosing function's parameters.
+        self.params = saved[0] | {a.arg for a in [*node.args.args, *node.args.kwonlyargs]}
         self.assigns = {
             t.id: n.value
             for n in ast.walk(node)

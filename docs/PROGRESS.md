@@ -10,7 +10,7 @@
 | 4 IAM | done |
 | 5 Real-account trial run (stop and ask) | done |
 | 6 Excel reporter and IAM policy generator | done |
-| 7 Remaining services | todo |
+| 7 Remaining services | in progress |
 
 ## Checks
 
@@ -44,14 +44,24 @@
 | IAM-15 | iam_identities_with_inline_policies | done | moto/fixtures |  |
 | IAM-16 | permissions_not_assigned_through_groups | done | moto/fixtures |  |
 | IAM-17 | cloudtrail_logging_is_disabled | done | moto/fixtures | regional; owner CT-04; shared/cloudtrail.py |
+| S3-01 | s3_bucket_public_access | done | moto | overlap owner (CT-09); shared/s3.py |
+| S3-02 | s3_authenticated_users_bucket_access_enabled | done | moto |  |
+| S3-03 | s3_bucket_server_access_logging_disabled | done | moto |  |
+| S3-04 | s3_bucket_versioning_disabled | done | moto |  |
+| S3-05 | s3_bucket_public_full_control_access | done | moto |  |
+| S3-06 | mfa_delete_not_enabled | done | moto/stub | overlap owner (CT-06); moto cannot enable MFA Delete |
+| S3-07 | bucket_encryption | done | moto |  |
+| S3-08 | secure_transport_disabled | done | moto |  |
+| S3-09 | object_lock_disabled | done | moto |  |
 
 ## Last session summary
 
-- Phase 5 done (trial run on the user's own test account, ap-south-1; testbed comparison passed, D-035, D-036). The testbed is destroyed.
-- Phase 6 done: `awsccr report-excel` (D-037) and `awsccr gen-policy` (D-038). `iam-policy/readonly-audit-policy.json` holds 28 read-only actions for EC2 and IAM. Runs now write `operations.json`.
-- Open item: the user should open one generated report in Excel to confirm it renders (no spreadsheet app on this machine).
-- Full test suite takes about 4 minutes (run pytest in the background).
+- Phases 1-6 done. Phase 7 in progress, sequential for the large services; subagents (3-4 at a time) allowed for the 28 small services at the end (user decision).
+- Phase 7 order: S3, RDS, VPC, CloudTrail, Lambda, EKS, ELB, ELBv2, WAF (moved up: owns APIGW-01 and CF-02), CloudFront, KMS, API Gateway, then the rest in catalog order (Redshift before EMR).
+- S3 done (D-039, D-040). The user asked for a check-in after S3 before continuing.
+- Real-account runs: profile `ayush-personal`, region `ap-south-1`, standing read-only authorization. The testbed is destroyed, so most new checks return NOT_APPLICABLE there.
+- Full test suite takes about 4-5 minutes (run pytest in the background).
 
 ## Next action
 
-Phase 7: remaining services per `docs/ADDING_A_SERVICE.md`, in the runbook order: S3, RDS, VPC, CloudTrail, Lambda, EKS, ELB/ELBv2, CloudFront, KMS, API Gateway, then the rest in catalog order. Commit after each service; regenerate the policy each time.
+Check in with the user about S3, then RDS (14 checks; RDS-02 uses EC2-08's shared/security_groups.py; RDS-09 owns the encryption logic reused by EFS-02 and DDB-02).

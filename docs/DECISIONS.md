@@ -274,3 +274,26 @@ Judgment calls made during the autonomous build. Review in one batch at the end.
 - "Unmapped" means a call site whose operation cannot be determined statically; they are listed in the output (currently none).
 - Size: a warning when the compact policy exceeds the 6,144-character managed-policy limit (currently 904 for 28 actions). Splitting is deferred until Phase 7 needs it.
 - Affects: policy generation; `RunResult.operations`; run output gains `operations.json`.
+
+### D-039 S3 "not configured" responses and bucket regions
+- Context: S3 reports an unconfigured setting as an error (`NoSuchBucketPolicy`, `ServerSideEncryptionConfigurationNotFoundError`, `ObjectLockConfigurationNotFoundError`, `OwnershipControlsNotFoundError`, `NoSuchPublicAccessBlockConfiguration`). Some of these do not match the core `NotFound` classification.
+- Chosen: the S3 collector turns exactly these codes into `None` ("not configured") for the optional settings; any other failure (AccessDenied, throttling) still raises and makes the bucket an error. The core classifier is unchanged.
+- Bucket region: `BucketRegion` from ListBuckets when present, otherwise GetBucketLocation (`None` = us-east-1, `EU` = eu-west-1). Every per-bucket call goes to that region. Bucket resources carry their real region in the output although S3 checks are global.
+- Account-level Block Public Access comes from S3 Control in the home region; unreadable counts as off and is recorded as an error.
+- A minimal `services/kms/collector.py` (DescribeKey) was added now for S3-07; the KMS service will extend it.
+- Affects: S3-01..S3-09, CT-06, CT-09.
+
+### D-040 S3 check definitions
+- Public (S3-01 owner, `shared/s3.py`): effective Block Public Access is account OR bucket per flag. Public ACL grants (AllUsers or AuthenticatedUsers) count unless ACLs are disabled (BucketOwnerEnforced) or IgnorePublicAcls is in effect. A public policy (AWS's GetBucketPolicyStatus) counts unless RestrictPublicBuckets is in effect.
+- S3-01: vulnerable when public (condition "Block Public Access off, Public access allowed") and also when not public but Block Public Access is not fully on (condition "...but bucket ACLs prevent public access"), matching the tracker's two rating rows. `details.rating_condition` names the row. Account-level settings are evidence.
+- S3-02: an AuthenticatedUsers ACL grant of any permission that is in effect.
+- S3-03: no `LoggingEnabled`. `details.bucket_is_public` supports the rating choice (None if it could not be determined).
+- S3-04: versioning not `Enabled` (Suspended or never enabled).
+- S3-05 (remark: public write and ACL write): FULL_CONTROL, WRITE or WRITE_ACP to AllUsers/AuthenticatedUsers in effect, or a public policy statement (Principal `*`) allowing a write action (PutObject, DeleteObject, PutObjectAcl, PutBucketAcl, PutBucketPolicy, DeleteBucketPolicy, DeleteBucket; wildcards and NotAction count). The policy part applies only when AWS rates the policy public and RestrictPublicBuckets is off.
+- S3-06: MFA Delete not `Enabled`; versioning state recorded for the rating condition.
+- S3-07: compliant only with default encryption using a customer managed KMS key (DescribeKey `KeyManager = CUSTOMER`). SSE-S3 and the AWS managed key are vulnerable ("Encryption present, not using CMK"); no rule is "Default encryption is not enabled". If the key cannot be described the bucket is compliant-but-unverified and an error is recorded, so the check reads ERROR, never clean.
+- S3-08: compliant only when the bucket policy has a Deny for Principal `*` on `s3:*` or `*` with `aws:SecureTransport` false under Bool or BoolIfExists. A TLS-version condition alone does not count.
+- S3-09: Object Lock not `Enabled`.
+- With no buckets every S3 check is NOT_APPLICABLE (account-level Block Public Access is evidence only; there is no bucket to be public).
+- Trial: the user's account has no buckets; all nine checks returned NOT_APPLICABLE with no errors, and the account-level S3 Control call succeeded. Per-bucket calls are verified by moto only.
+- Affects: S3-01..S3-09.

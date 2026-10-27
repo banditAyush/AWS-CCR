@@ -10,15 +10,16 @@ service_prefixes:
 
 # Operations whose IAM action differs from the API name. Values are lists: an
 # operation may need several actions. Unused entries are reported as stale.
-actions: {}
-  # Known mismatches to add when the S3 collector is written (Phase 7):
-  # s3:ListBuckets: [s3:ListAllMyBuckets]
+actions:
+  s3:ListBuckets: [s3:ListAllMyBuckets]
+  s3:GetBucketEncryption: [s3:GetEncryptionConfiguration]
+  s3:GetObjectLockConfiguration: [s3:GetBucketObjectLockConfiguration]
+  s3:GetPublicAccessBlock: [s3:GetBucketPublicAccessBlock]
+  s3control:GetPublicAccessBlock: [s3:GetAccountPublicAccessBlock]
+  # Known mismatches to add when a collector starts calling them:
   # s3:HeadBucket: [s3:ListBucket]
-  # s3:GetBucketEncryption: [s3:GetEncryptionConfiguration]
   # s3:GetBucketLifecycleConfiguration: [s3:GetLifecycleConfiguration]
   # s3:GetBucketReplication: [s3:GetReplicationConfiguration]
-  # s3:GetPublicAccessBlock: [s3:GetBucketPublicAccessBlock]
-  # s3control:GetPublicAccessBlock: [s3:GetAccountPublicAccessBlock]
 
 # Operations the tool calls that this policy must not grant.
 exclude:

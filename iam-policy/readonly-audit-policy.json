@@ -32,7 +32,20 @@
         "iam:ListAccessKeys",
         "iam:ListMFADevices",
         "iam:ListSSHPublicKeys",
-        "iam:ListVirtualMFADevices"
+        "iam:ListVirtualMFADevices",
+        "kms:DescribeKey",
+        "s3:GetAccountPublicAccessBlock",
+        "s3:GetBucketAcl",
+        "s3:GetBucketLocation",
+        "s3:GetBucketLogging",
+        "s3:GetBucketObjectLockConfiguration",
+        "s3:GetBucketOwnershipControls",
+        "s3:GetBucketPolicy",
+        "s3:GetBucketPolicyStatus",
+        "s3:GetBucketPublicAccessBlock",
+        "s3:GetBucketVersioning",
+        "s3:GetEncryptionConfiguration",
+        "s3:ListAllMyBuckets"
       ],
       "Resource": "*"
     }
