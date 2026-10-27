@@ -17,6 +17,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=8",
+    "pytest-xdist>=3",
     "moto[all]>=5",
     "ruff>=0.5",
     "mypy>=1.10",
