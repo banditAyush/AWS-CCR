@@ -344,3 +344,18 @@ Judgment calls made during the autonomous build. Review in one batch at the end.
 - moto: ListTrails is region-scoped (real AWS lists all regions), so tests keep trails in the home region.
 - Trial: no trails in the user's account; CT-02 and CT-04 (ap-south-1) vulnerable, per-trail checks NOT_APPLICABLE, no errors.
 - Affects: CT-01..CT-10.
+
+### D-045 Lambda and EKS check definitions
+- Core: `CatalogEntry.service_slug` appends `_` when the prefix is a Python keyword, so Lambda lives in `services/lambda_/` and its output folder is `lambda_/`. No other slug changes.
+- Role permissions (`shared/iam_role_check.py`, owner IAM-05; LAMBDA-02, EKS-05, later CFN-01): a role is vulnerable when it is an administrator or has any IAM-05 permissive statement (service wildcard or NotAction on all resources). The IAM data comes from one home-region collector shared by all regional tasks. A role that is not in the account is an error.
+- LAMBDA-01: any function URL is a finding; `rating_condition` is "Auth type is set to 'none'" for NONE, otherwise the IAM row.
+- LAMBDA-03: functions without a code signing configuration; container-image functions skipped (not supported).
+- LAMBDA-04 (in transit, Trend Micro "encryption helpers"): every environment variable value must be KMS ciphertext (base64 with a KMS blob header). Values are tested in memory only; output carries variable names, never values. Any plaintext variable is vulnerable.
+- LAMBDA-05 (at rest): variables always encrypted; without `KMSKeyArn` it is the AWS managed key ("Encryption present, not using CMK"). Functions without variables are compliant.
+- LAMBDA-06 (partial): resource policy statement allowing Principal `*` without a condition; conditional public statements are listed for review.
+- LAMBDA-07 (partial): AWS principals in another account, or `aws:SourceAccount` naming another account. Bare account-ID principals are accepted as well as `{"AWS": arn}`.
+- LAMBDA-08: runtime deprecated, or deprecating within `thresholds.runtime_deprecation_days` (180, "next few months"). Dates live in `services/lambda_/runtimes.py` from the AWS runtimes page; runtimes not in the table are treated as supported. The table must be checked against AWS before client runs.
+- EKS-01: public endpoint (unset counts as public, the AWS default); open to 0.0.0.0/0 is "No access restrictions", otherwise the IAM/RBAC row. EKS-02: cluster security group and additional groups via `shared/sg_resource_check.py`. EKS-03: DescribeClusterVersions `versionStatus` other than STANDARD_SUPPORT is outdated. EKS-04: all five control-plane log types (api, audit, authenticator, controllerManager, scheduler) must be enabled. EKS-05: managed node group roles (Fargate profiles not covered). EKS-06: `encryptionConfig` covering `secrets` with a KMS key.
+- moto gaps: ListFunctionUrlConfigs, DescribeClusterVersions (stubbed); GetFunctionCodeSigningConfig has no attach (stubbed for the compliant case).
+- Trial: no functions or clusters in ap-south-1; no errors.
+- Affects: LAMBDA-01..08, EKS-01..06, IAM-05 overlap members.

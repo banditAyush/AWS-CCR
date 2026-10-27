@@ -84,15 +84,29 @@
 | CT-08 | data_events_logging_disabled | done | moto |  |
 | CT-09 | cloudtrail_bucket_publicly_accessible | done | moto | owner S3-01 |
 | CT-10 | management_event_logging_disabled | done | moto |  |
+| LAMBDA-01 | function_url_in_use | done | moto |  |
+| LAMBDA-02 | function_with_admin_privileges | done | moto | partial; owner IAM-05, shared/iam_role_check.py |
+| LAMBDA-03 | code_signing_not_enabled | done | moto |  |
+| LAMBDA-04 | environment_variable_encryption_in_transit_disabled | done | moto |  |
+| LAMBDA-05 | environment_variable_encryption_at_rest | done | moto |  |
+| LAMBDA-06 | lambda_function_unrestricted_access_exposed | done | moto | partial |
+| LAMBDA-07 | lambda_cross_account_access | done | moto | partial |
+| LAMBDA-08 | lambda_function_using_outdated_runtime | done | moto | dates in runtimes.py |
+| EKS-01 | cluster_api_endpoint_publicly_accessible | done | moto |  |
+| EKS-02 | eks_security_group_overly_permissive | done | moto | owner EC2-08 |
+| EKS-03 | outdated_kubernetes_version_in_use | done | moto |  |
+| EKS-04 | k8s_cluster_logging_disabled | done | moto |  |
+| EKS-05 | node_group_iam_policies_too_permissive | done | moto | owner IAM-05 |
+| EKS-06 | eks_secrets_not_encrypted_using_cmks | done | moto |  |
 
 ## Last session summary
 
 - Phases 1-6 done. Phase 7 in progress, sequential for the large services; subagents (3-4 at a time) allowed for the 28 small services at the end (user decision).
 - Phase 7 order: S3, RDS, VPC, CloudTrail, Lambda, EKS, ELB, ELBv2, WAF (moved up: owns APIGW-01 and CF-02), CloudFront, KMS, API Gateway, then the rest in catalog order (Redshift before EMR).
-- S3 done (D-039, D-040); user approved continuing after the S3 check-in. RDS done (D-041, D-042). User approved running VPC through API Gateway without check-ins. VPC done (D-043). CloudTrail done (D-044).
+- S3 done (D-039, D-040); user approved continuing after the S3 check-in. RDS done (D-041, D-042). User approved running VPC through API Gateway without check-ins. VPC done (D-043). CloudTrail done (D-044). Lambda and EKS done (D-045).
 - Real-account runs: profile `ayush-personal`, region `ap-south-1`, standing read-only authorization. The testbed is destroyed, so most new checks return NOT_APPLICABLE there.
 - Full test suite takes about 4-5 minutes (run pytest in the background).
 
 ## Next action
 
-Lambda (8; LAMBDA-02 uses IAM-05), then EKS, ELB, ELBv2, WAF, CloudFront, KMS, API Gateway.
+ELB (3; ELB-02 owner EC2-08, ELB-01 owns EB-01), ELBv2 (2), then WAF, CloudFront, KMS, API Gateway.
