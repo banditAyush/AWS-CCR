@@ -725,3 +725,15 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - Pasted temporary credentials: `StaticCredentials` on `Target`, held in memory only (excluded from repr, cannot be loaded from a settings file). They can also be the base for assume-role.
 - The dependency lock file moves to the container phase (it only matters for the image, and the UI phase adds dependencies first).
 - Affects: core config/session/runner, reporting output, CLI.
+
+### D-055 Pseudonymisation before AI agents (engagement kit, Phase B)
+- Context: AI agents run on the user's Claude Pro account (consumer terms: data goes to Anthropic tied to the account; training only if the setting is on). Client identifiers must not leave the laptop; masking is on by default.
+- `awsccr mask --engagement E [--run R]` writes `masked/<run>/`: JSON and CSV output with every client identifier replaced by a stable typed token (`ACCOUNT-1`, `IAM-USER-2`, `SG-3`, `S3-BUCKET-1`, `IP-4`). The token map lives in `vault/token_map.json` (0600, folder 0700) and is extended across runs, so tokens stay stable within an engagement.
+- Collected identifiers: resource names and IDs (synthetic account-level resources such as "AWS Config" or "Security Hub (<region>)" stay readable); name-like detail fields (user, role, group, members, bucket, description, alias, domain, endpoint, owner, trails, `*_name`); the resource part of customer ARNs; the client and profile names. Then patterns everywhere: account IDs, AWS resource IDs, IAM unique IDs, UUIDs, emails, IPv4 addresses (CIDR prefix kept), customer hostnames. JSON keys are masked too.
+- Kept: regions, service principals (`lambda.amazonaws.com`), AWS managed policies and roles, enum values, dates, generic words (`default`), already-masked key IDs (`****AAKL`), CIDRs `0.0.0.0/0` and `::/0`. Composite names are masked piecewise (`default (VPC-2)`, `IAM-USER-1 ****AAKL`). Catalog metadata (`check`) and provenance hashes are copied unchanged; tool metadata is never collected as client data.
+- Security-group descriptions are masked whole (they can contain client details), at some cost to readability.
+- Verification runs on every mask: the masked copy is scanned for any real value in the token map and for identifier patterns; any problem fails the command with a message that never echoes the value, and the copy must not be given to agents.
+- `awsccr unmask --engagement E <src> [--out]` re-identifies locally, into `exports/` by default.
+- Over-masking is preferred to leaks: a customer name that is also a common word is replaced wherever it appears.
+- Trial: the full 174-check run from the test account (699 files) masks with 38 tokens and zero verification problems; no account ID, user or profile name remains.
+- Affects: new `src/awsccr/privacy/`, CLI.

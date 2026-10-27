@@ -294,6 +294,36 @@ def cmd_engagement_show(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_mask(args: argparse.Namespace) -> int:
+    from awsccr.privacy.mask import mask_run
+
+    eng = engagement.load(Path(args.engagement))
+    run = Path(args.run) if args.run else eng.latest_run()
+    if run is None:
+        raise UsageError("the engagement has no runs to mask")
+    result = mask_run(run, eng.path("masked"), eng.path("vault") / "token_map.json")
+    print(f"masked {result.files} files ({result.tokens_added} new tokens): {result.masked_dir}")
+    if result.problems:
+        for problem in result.problems:
+            print(f"error: {problem}", file=sys.stderr)
+        print("masking verification FAILED: do not give this copy to AI agents", file=sys.stderr)
+        return 1
+    print("verification passed: no real identifiers in the masked copy")
+    return 0
+
+
+def cmd_unmask(args: argparse.Namespace) -> int:
+    from awsccr.privacy.mask import unmask_tree
+    from awsccr.privacy.tokens import TokenMap
+
+    eng = engagement.load(Path(args.engagement))
+    tokens = TokenMap.load(eng.path("vault") / "token_map.json")
+    out = Path(args.out) if args.out else eng.path("exports") / Path(args.src).name
+    count = unmask_tree(Path(args.src), out, tokens)
+    print(f"re-identified {count} file(s): {out}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="awsccr", description="Read-only AWS configuration review"
@@ -345,6 +375,16 @@ def build_parser() -> argparse.ArgumentParser:
     eng_show = eng_sub.add_parser("show", help="show an engagement and its runs")
     eng_show.add_argument("folder")
     eng_show.set_defaults(func=cmd_engagement_show)
+
+    msk = sub.add_parser("mask", help="pseudonymise a run for AI agents, then verify it")
+    msk.add_argument("--engagement", required=True)
+    msk.add_argument("--run", help="run directory (default: the engagement's latest run)")
+    msk.set_defaults(func=cmd_mask)
+    unm = sub.add_parser("unmask", help="restore real identifiers in a file or folder (local)")
+    unm.add_argument("--engagement", required=True)
+    unm.add_argument("src", help="masked file or folder, e.g. <engagement>/report")
+    unm.add_argument("--out", help="destination (default: <engagement>/exports/<name>)")
+    unm.set_defaults(func=cmd_unmask)
 
     pol = sub.add_parser("gen-policy", help="generate the read-only IAM audit policy")
     pol.add_argument(
