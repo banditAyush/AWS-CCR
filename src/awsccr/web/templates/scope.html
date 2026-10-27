@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Scope</h1>
+<p class="lede">Choose regions and services. Global services (IAM, S3, CloudFront, Route 53) run once regardless of regions.</p>
 {% if request.query_params.get('saved') %}<p class="ok">Check configuration saved.</p>{% endif %}
 {% if request.query_params.get('config_error') %}<p class="alert">Not saved: {{ request.query_params.get('config_error') }}</p>{% endif %}
 <form method="post" action="/e/{{ slug }}/run">
@@ -12,7 +13,6 @@
     <div class="chips" id="regions">
       {% for r in regions %}<label><input type="checkbox" name="regions" value="{{ r }}"> {{ r }}</label>{% endfor %}
     </div>
-    <p class="muted">Global services (IAM, S3, CloudFront, Route 53) run once regardless of regions.</p>
   </section>
   <section class="card">
     <h2>Services</h2>

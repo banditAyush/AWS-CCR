@@ -744,3 +744,11 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - Security: requests with a Host header other than localhost are refused (DNS rebinding); every POST carries a per-process CSRF token; credentials live only in server memory and are never rendered back; downloads are confined to `runs/`, `masked/`, `report/`, `exports/`, `work/` of the engagement (never `vault/` or `engagement.yaml`); engagement names are validated; `Cache-Control: no-store`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`.
 - This is the first version for the user's design iterations (user decision: finalise the UI on localhost before containerising).
 - Affects: new `src/awsccr/web/`, CLI, `pyproject.toml` (`web` extra; `httpx` for tests).
+
+### D-057 UI polish, results dashboard, engagement folders are never deleted
+- User feedback on the first UI: keep the functionality, polish the look (the dark theme was preferred), add service-wise filtering with a visual dashboard, add the user's branding, and do not delete client folders (they may be needed for future reference).
+- Dark theme is the default; a header toggle switches to light (remembered in the browser when storage is available). Branding: "aws-ccr by banditAyush" in the header and footer.
+- Results dashboard: KPI tiles (checks run, vulnerable checks, affected resources, manual review, errors; clickable filters), a status donut with a legend showing counts and percentages, and a per-service stacked bar (status mix per service, vulnerable/total, click to filter), plus service tabs above the checks table. Status colours use the fixed status palette (critical, serious, warning, good, neutral) and every status badge carries an icon and a label, so status is never colour-only; the table is the accessible view of the same data.
+- The close-engagement action (which deleted runs, masked copies, token map and drafts) is removed. Engagement folders are kept; deleting one is a manual decision outside the tool. This supersedes the "close = delete" principle in the engagement-kit plan.
+- Runs written before provenance existed render without the tool line (regression test added).
+- Affects: `src/awsccr/web/`, tests.

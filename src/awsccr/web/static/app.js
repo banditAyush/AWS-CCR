@@ -45,3 +45,13 @@ if (job) {
   });
   source.addEventListener('idle', () => source.close());
 }
+
+// Theme toggle (dark by default); remembered per browser when storage is available.
+const toggle = document.getElementById('theme-toggle');
+if (toggle) {
+  toggle.addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('ccr-theme', next); } catch (e) { /* storage unavailable */ }
+  });
+}

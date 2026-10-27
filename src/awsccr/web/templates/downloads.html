@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Downloads</h1>
-{% if request.query_params.get('closed') %}<p class="ok">Engagement closed: scan data, masked copies, token map and drafts were deleted. Exports are kept.</p>{% endif %}
-{% if request.query_params.get('close_error') %}<p class="alert">Type the client name exactly to close the engagement.</p>{% endif %}
+<p class="lede">Deliverables for {{ eng.client }}. This engagement folder is kept for future reference: <code>{{ eng.root }}</code></p>
+<div class="cols">
 <section class="card">
   <h2>Latest run</h2>
   {% if latest %}
@@ -20,15 +20,7 @@
 <section class="card">
   <h2>Exports</h2>
   {% if exports %}<ul>{% for x in exports %}<li><a href="/e/{{ slug }}/file?path=exports/{{ x }}">{{ x }}</a></li>{% endfor %}</ul>
-  {% else %}<p class="muted">None yet.</p>{% endif %}
+  {% else %}<p class="muted">None yet. Export a zip to hand over the scan output.</p>{% endif %}
 </section>
-<section class="card danger">
-  <h2>Close engagement</h2>
-  <p>Deletes this engagement's scan output, masked copies, token map and drafts. Exports are kept so you can hand them over; delete the folder afterwards per your retention policy.</p>
-  <form method="post" action="/e/{{ slug }}/close" class="inline">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <input name="confirm_name" placeholder="Type the client name: {{ eng.client }}">
-    <button class="danger">Close engagement</button>
-  </form>
-</section>
+</div>
 {% endblock %}

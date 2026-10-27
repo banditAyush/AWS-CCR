@@ -1,8 +1,9 @@
 {% extends "base.html" %}
+{% from "macros.html" import badge %}
 {% block content %}
 <p><a href="/e/{{ slug }}/results?run={{ run }}">← Results</a></p>
 <h1>{{ row.check_id }} · {{ row.check_title }}</h1>
-<p><span class="badge s-{{ row.status|lower }}">{{ row.status|replace('_',' ') }}</span> {{ row.status_reason }}</p>
+<p>{{ badge(row.status) }} <span class="muted">{{ row.status_reason }}</span></p>
 <dl class="meta">
   <dt>Severity</dt><dd>{{ doc.check.severity }}</dd>
   <dt>Automation</dt><dd>{{ doc.check.automation }}</dd>
@@ -10,16 +11,16 @@
 </dl>
 {% if doc.check.rating_options %}
 <h2>Rating options</h2>
-<table><thead><tr><th>Condition</th><th>Impact</th><th>Likelihood</th><th>Severity</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th>Condition</th><th>Impact</th><th>Likelihood</th><th>Severity</th></tr></thead><tbody>
 {% for o in doc.check.rating_options %}<tr><td>{{ o.condition }}</td><td>{{ o.impact }}</td><td>{{ o.likelihood }}</td><td>{{ o.severity }}</td></tr>{% endfor %}
-</tbody></table>
+</tbody></table></div>
 {% endif %}
 {% if doc.errors %}<h2>Errors</h2><ul class="alert">{% for e in doc.errors %}<li>{{ e.error_type }}: {{ e.message }} ({{ e.region or 'global' }})</li>{% endfor %}</ul>{% endif %}
 {% if doc.notes %}<h2>Notes</h2><ul>{% for n in doc.notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
 <h2>Resources ({{ resources|length }})</h2>
 {% for r in resources %}
 <details class="res {{ 'bad' if not r.compliant }}" {{ 'open' if not r.compliant and loop.index <= 5 }}>
-  <summary><span class="badge {{ 's-vulnerable' if not r.compliant else 's-not_vulnerable' }}">{{ 'Vulnerable' if not r.compliant else 'OK' }}</span>
+  <summary>{{ badge('VULNERABLE' if not r.compliant else 'NOT_VULNERABLE') }}
     <b>{{ r.resource_name }}</b> <span class="muted">{{ r.region or 'global' }}</span> · {{ r.reason }}
     {% if r.details.rating_condition %}<span class="tag">{{ r.details.rating_condition }}</span>{% endif %}</summary>
   <p class="muted"><code>{{ r.resource_arn or r.resource_id }}</code></p>

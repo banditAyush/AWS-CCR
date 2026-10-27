@@ -1,33 +1,38 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}aws-ccr{% endblock %}</title>
+  <title>{% block title %}aws-ccr · banditAyush{% endblock %}</title>
+  <script>try { const t = localStorage.getItem('ccr-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="/">aws-ccr</a>
+  <a class="brand" href="/" aria-label="aws-ccr home">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 4 7v8c0 7.2 5.1 13.4 12 15 6.9-1.6 12-7.8 12-15V7z" fill="var(--accent)"/><path d="m11 16 3.5 3.5L21.5 12" fill="none" stroke="var(--accent-ink)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span><span class="name">aws-ccr</span><span class="by">by <b>banditAyush</b></span></span>
+  </a>
   {% if eng %}
   <span class="client">{{ eng.client }}</span>
-  <nav class="steps">
-    <a href="/e/{{ slug }}/access" class="{{ 'on' if step == 'access' }}">1. Access</a>
-    <a href="/e/{{ slug }}/scope" class="{{ 'on' if step == 'scope' }}">2. Scope</a>
-    <a href="/e/{{ slug }}/run" class="{{ 'on' if step == 'run' }}">3. Run</a>
-    <a href="/e/{{ slug }}/results" class="{{ 'on' if step == 'results' }}">4. Results</a>
-    <a href="/e/{{ slug }}/ai" class="{{ 'on' if step == 'ai' }}">5. AI review</a>
-    <a href="/e/{{ slug }}/downloads" class="{{ 'on' if step == 'downloads' }}">6. Downloads</a>
+  <nav class="steps" aria-label="Engagement steps">
+    {% for key, label in [('access','Access'),('scope','Scope'),('run','Run'),('results','Results'),('ai','AI review'),('downloads','Downloads')] %}
+    <a href="/e/{{ slug }}/{{ key }}" class="{{ 'on' if step == key }}"><span class="n">{{ loop.index }}</span>{{ label }}</a>
+    {% endfor %}
   </nav>
   {% endif %}
-  {% if access and access.confirmed %}
-  <span class="acct">Account {{ access.identity.Account }}</span>
-  {% endif %}
+  <div class="right">
+    {% if access and access.confirmed %}<span class="acct num">Account {{ access.identity.Account }}</span>{% endif %}
+    <button class="theme" type="button" id="theme-toggle" aria-label="Switch theme">◐</button>
+  </div>
 </header>
 <main>
 {% block content %}{% endblock %}
 </main>
-<footer>Read-only scanner · runs on this machine only · credentials are kept in memory</footer>
+<footer>
+  <span>aws-ccr · read-only AWS configuration review · crafted by <b>banditAyush</b></span>
+  <span>Runs on this machine only · credentials stay in memory</span>
+</footer>
 <script src="/static/app.js"></script>
 </body>
 </html>

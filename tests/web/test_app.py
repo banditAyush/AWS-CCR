@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from pathlib import Path
 from typing import Any
@@ -76,15 +77,30 @@ def test_full_flow(client: TestClient, tmp_path: Path) -> None:
     assert ".xlsx" in downloads and ".zip" in downloads
 
     eng = engagement.load(tmp_path / "engagements" / slug)
-    assert (
-        post(client, f"/e/{slug}/close", confirm_name="wrong")
-        .headers["location"]
-        .endswith("close_error=1")
-    )
-    assert eng.runs()
-    post(client, f"/e/{slug}/close", confirm_name="Acme Corp")
-    assert eng.runs() == [] and not any(eng.path("vault").iterdir())
-    assert any(eng.path("exports").iterdir())
+    assert eng.runs()  # the folder is kept for future reference: no delete route
+    assert post(client, f"/e/{slug}/close", confirm_name="Acme Corp").status_code == 404
+    assert eng.runs() and any(eng.path("exports").iterdir())
+
+
+def test_dashboard_and_service_filter(client: TestClient) -> None:
+    boto3.client("iam", region_name="us-east-1").create_group(GroupName="empty-group")
+    slug = new_engagement(client)
+    connect(client, slug)
+    post(client, f"/e/{slug}/access/confirm")
+    post(client, f"/e/{slug}/run", services=["iam", "s3"], regions="us-east-1")
+    job = client.app.state.ccr.jobs[slug]  # type: ignore[attr-defined]
+    for _ in range(300):
+        if job.status != "running":
+            break
+        time.sleep(0.05)
+    assert job.status == "done", job.events
+    page = client.get(f"/e/{slug}/results").text
+    assert 'class="donut"' in page and "By service" in page
+    assert "banditAyush" in page
+    iam_only = client.get(f"/e/{slug}/results", params={"service": "IAM"}).text
+    assert "IAM-14" in iam_only and "S3-01" not in iam_only
+    vulnerable = client.get(f"/e/{slug}/results", params={"status": "VULNERABLE"}).text
+    assert "IAM-14" in vulnerable
 
 
 def test_pasted_keys_never_echoed_or_stored(client: TestClient, tmp_path: Path) -> None:
@@ -118,3 +134,16 @@ def test_bad_engagement_names(client: TestClient) -> None:
     assert post(client, "/engagements", client="X", folder="bad/name").status_code == 400
     new_engagement(client)
     assert post(client, "/engagements", client="Acme Corp", folder="acme").status_code == 400
+
+
+def test_results_for_runs_without_provenance(client: TestClient, tmp_path: Path) -> None:
+    """Runs written before provenance existed must still render (regression)."""
+    slug = new_engagement(client)
+    run = tmp_path / "engagements" / slug / "runs" / "Acme" / "20260101T000000Z"
+    run.mkdir(parents=True)
+    check = {"check_id": "EC2-01", "check_title": "t", "service": "EC2", "status": "VULNERABLE",
+             "severity": "High", "report": "true", "resources_vulnerable": 1,
+             "resources_evaluated": 2, "errors": 0, "output_path": "ec2/x"}  # fmt: skip
+    (run / "summary.json").write_text(json.dumps({"run": {"client": "Acme"}, "checks": [check]}))
+    page = client.get(f"/e/{slug}/results")
+    assert page.status_code == 200 and "EC2-01" in page.text

@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import re
 import secrets
-import shutil
 import zipfile
 from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -37,6 +37,47 @@ SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
 ALLOWED_HOSTS = {"localhost", "127.0.0.1", "[::1]", "testserver"}
 DOWNLOAD_DIRS = ("runs", "masked", "report", "exports", "work")
 STATUSES = ["VULNERABLE", "ERROR", "MANUAL_REVIEW", "NOT_VULNERABLE", "NOT_APPLICABLE"]
+DONUT_RADIUS = 70
+DONUT_GAP = 2.0  # px of surface between segments
+
+
+def donut(counts: Counter[str]) -> list[dict[str, Any]]:
+    """SVG stroke segments (status, count, share, dash, offset) for the status donut."""
+    total = sum(counts.values())
+    circumference = 2 * math.pi * DONUT_RADIUS
+    segments: list[dict[str, Any]] = []
+    start = 0.0
+    shown = [s for s in STATUSES if counts.get(s)]
+    for status in shown:
+        length = circumference * counts[status] / total if total else 0.0
+        gap = DONUT_GAP if len(shown) > 1 else 0.0
+        segments.append(
+            {
+                "status": status,
+                "count": counts[status],
+                "share": round(100 * counts[status] / total) if total else 0,
+                "dash": f"{max(length - gap, 0.5):.2f} {circumference:.2f}",
+                "offset": f"{-start:.2f}",
+            }
+        )
+        start += length
+    return segments
+
+
+def by_service(checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Per service: check counts by status, vulnerable resources; worst first."""
+    rows: dict[str, dict[str, Any]] = {}
+    for c in checks:
+        row = rows.setdefault(
+            c["service"], {"service": c["service"], "counts": Counter(), "total": 0, "resources": 0}
+        )
+        row["counts"][c["status"]] += 1
+        row["total"] += 1
+        row["resources"] += int(c.get("resources_vulnerable") or 0)
+    return sorted(
+        rows.values(),
+        key=lambda r: (-r["counts"]["VULNERABLE"], -r["counts"]["ERROR"], r["service"].lower()),
+    )
 
 
 def create_app(engagements_dir: Path) -> FastAPI:
@@ -326,6 +367,8 @@ def create_app(engagements_dir: Path) -> FastAPI:
             request, "results.html", slug,
             run=rdir.name, runs=[r.name for r in eng.runs()], data=data, checks=shown,
             counts=counts, services=services, status=status, service=service,
+            donut=donut(counts), donut_r=DONUT_RADIUS, service_rows=by_service(checks),
+            vulnerable_resources=sum(int(c.get("resources_vulnerable") or 0) for c in checks),
         )  # fmt: skip
 
     @app.get("/e/{slug}/check/{check_id}")
@@ -367,7 +410,7 @@ def create_app(engagements_dir: Path) -> FastAPI:
         masked = sorted(p.name for p in eng.path("masked").iterdir() if p.is_dir())
         return page(request, "ai.html", slug, files=files, masked=masked)
 
-    # ------------------------------------------------------------- downloads and close
+    # ------------------------------------------------------------- downloads
 
     @app.get("/e/{slug}/downloads")
     def downloads(request: Request, slug: str) -> Response:
@@ -410,18 +453,6 @@ def create_app(engagements_dir: Path) -> FastAPI:
                 if p.is_file():
                     zf.write(p, Path("report-masked") / p.relative_to(eng.path("report")))
         return go(f"/e/{slug}/downloads")
-
-    @app.post("/e/{slug}/close")
-    def close(request: Request, slug: str, confirm_name: str = Form("")) -> Response:
-        eng = load(slug)
-        if confirm_name.strip() != eng.client:
-            return go(f"/e/{slug}/downloads?close_error=1")
-        for name in ("runs", "masked", "vault", "work", "report"):
-            shutil.rmtree(eng.path(name))
-            eng.path(name).mkdir()
-        state.access.pop(slug, None)
-        state.jobs.pop(slug, None)
-        return go(f"/e/{slug}/downloads?closed=1")
 
     @app.get("/e/{slug}/file")
     def download(slug: str, path: str) -> FileResponse:

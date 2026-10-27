@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Run</h1>
+<p class="lede">Live progress of the scan. Output is written to this engagement and masked automatically for AI review.</p>
 {% if not job %}
 <p class="muted">No scan started in this session. Choose regions and services on <a href="/e/{{ slug }}/scope">Scope</a>.</p>
 {% else %}

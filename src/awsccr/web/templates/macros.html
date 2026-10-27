@@ -1,0 +1,4 @@
+{% macro badge(status) -%}
+{%- set icons = {'VULNERABLE': '✕', 'ERROR': '!', 'MANUAL_REVIEW': '?', 'NOT_VULNERABLE': '✓', 'NOT_APPLICABLE': '–'} -%}
+<span class="badge s-{{ status|lower }}"><i aria-hidden="true">{{ icons.get(status, '·') }}</i>{{ status|replace('_', ' ')|title }}</span>
+{%- endmacro %}
