@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import re
 import urllib.parse
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -249,3 +250,17 @@ def permissive_by_source(sources: Iterable[PolicySource]) -> list[dict[str, Any]
         if findings:
             out.append({**s.as_dict(), "findings": [f.as_dict() for f in findings]})
     return out
+
+
+ACCOUNT_IN_ARN = re.compile(r"^arn:[^:]+:(?:iam|sts)::(\d{12}):")
+BARE_ACCOUNT = re.compile(r"^\d{12}$")
+
+
+def principal_account(principal: str) -> str | None:
+    """Account of an AWS principal, '*' for everyone, or None if unrecognised."""
+    if principal == "*":
+        return "*"
+    if BARE_ACCOUNT.match(principal):
+        return principal
+    m = ACCOUNT_IN_ARN.match(principal)
+    return m.group(1) if m else None

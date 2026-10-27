@@ -318,3 +318,17 @@ Judgment calls made during the autonomous build. Review in one batch at the end.
 - EFS-02 and DDB-02 will use the same AWS Backup lookup and conditions with their own native settings (EFS backup policy, DynamoDB PITR).
 - moto does not implement ListProtectedResources; tests stub it.
 - Affects: RDS-09, EFS-02, DDB-02.
+
+### D-043 VPC check definitions
+- NACL evaluation (`services/vpc/nacl.py`): entries in ascending rule number per direction, first match wins, IPv4 and IPv6 evaluated separately.
+- VPC-01 (custom NACLs only): vulnerable when an allow-all rule (all protocols, 0.0.0.0/0 or ::/0) is reached before any world-wide deny-all, inbound or outbound. The security-group rating condition is left to the reviewer (note).
+- VPC-02: per VPC, an ACTIVE flow log whose resource is the VPC itself; subnet- or ENI-level flow logs do not count. The "external logging service" condition is noted for the reviewer.
+- VPC-03 (Trend Micro "least access"): a peering connection is over-permissive when any route table in the region routes the peer VPC's whole CIDR (or wider) through it. Connections with no routes are compliant with the status in the reason.
+- VPC-04 (custom NACLs only): a deny rule is ineffective when a lower-numbered allow rule matches all of its traffic (same direction, protocol, covering port range and CIDR).
+- VPC-05 (all NACLs, default and custom): for each admin port (`thresholds.admin_ports`, default 22 and 3389), the first world-wide rule matching TCP on that port decides; narrower earlier rules only restrict part of the internet. Per the remark, outbound is evaluated too, and either direction open makes the NACL vulnerable. Default NACLs therefore flag in every untouched VPC.
+- VPC-06: an endpoint policy statement allowing Principal `*` with no Condition is exposed (the AWS default full-access policy included); principals in another account are flagged as cross-account (remark). Endpoint types without a policy are compliant.
+- VPC-07: a default NACL associated with at least one subnet whose entries are still only the AWS defaults (100/101 allow all, 32767/32768 deny all).
+- NACLs/ACL resources unassociated with any subnet are still evaluated; the reason says they are not associated. Untagged NACLs are named `<acl-id> (default, <vpc-id>)`.
+- `principal_account` moved from the IAM-10 module to `shared/iam_policy.py` for reuse.
+- Trial (ap-south-1): both default NACLs vulnerable for VPC-05 and VPC-07, both VPCs lack flow logs; no custom NACLs, peering or endpoints. A `ccr-test-vpc` from the testbed still exists in the account.
+- Affects: VPC-01..VPC-07.

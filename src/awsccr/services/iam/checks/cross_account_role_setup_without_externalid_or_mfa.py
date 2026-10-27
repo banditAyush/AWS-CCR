@@ -7,7 +7,6 @@ manual follow-up.
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from awsccr.core.base_check import Check, CheckContext
@@ -18,23 +17,12 @@ from awsccr.shared.iam_policy import (
     allows_action,
     as_list,
     is_service_linked,
+    principal_account,
     statements,
 )
 
-ACCOUNT_IN_ARN = re.compile(r"^arn:[^:]+:(?:iam|sts)::(\d{12}):")
-BARE_ACCOUNT = re.compile(r"^\d{12}$")
 ASSUME_ACTIONS = ("sts:assumerole", "sts:*", "*")
 SAFE_CONDITION_KEYS = {"sts:externalid", "aws:multifactorauthpresent", "aws:multifactorauthage"}
-
-
-def principal_account(principal: str) -> str | None:
-    """Account of an AWS principal, '*' for everyone, or None if unrecognised."""
-    if principal == "*":
-        return "*"
-    if BARE_ACCOUNT.match(principal):
-        return principal
-    m = ACCOUNT_IN_ARN.match(principal)
-    return m.group(1) if m else None
 
 
 def condition_keys(stmt: dict[str, Any]) -> set[str]:
