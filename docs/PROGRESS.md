@@ -125,10 +125,10 @@
 
 - Phases 1-6 done. Phase 7 in progress, sequential for the large services; subagents (3-4 at a time) allowed for the 28 small services at the end (user decision).
 - Phase 7 order: S3, RDS, VPC, CloudTrail, Lambda, EKS, ELB, ELBv2, WAF (moved up: owns APIGW-01 and CF-02), CloudFront, KMS, API Gateway, then the rest in catalog order (Redshift before EMR).
-- S3 done (D-039, D-040); user approved continuing after the S3 check-in. RDS done (D-041, D-042). User approved running VPC through API Gateway without check-ins. VPC done (D-043). CloudTrail done (D-044). Lambda and EKS done (D-045). ELB and ELBv2 done (D-046). WAF done (D-047). CloudFront, KMS and API Gateway done (D-048): the sequential batch the user approved is complete; check in with the user before the remaining 28 services.
+- S3 done (D-039, D-040); user approved continuing after the S3 check-in. RDS done (D-041, D-042). User approved running VPC through API Gateway without check-ins. VPC done (D-043). CloudTrail done (D-044). Lambda and EKS done (D-045). ELB and ELBv2 done (D-046). WAF done (D-047). CloudFront, KMS and API Gateway done (D-048): the sequential batch the user approved is complete; check in with the user before the remaining 29 services.
 - Real-account runs: profile `ayush-personal`, region `ap-south-1`, standing read-only authorization. The testbed is destroyed, so most new checks return NOT_APPLICABLE there.
 - Run the full suite in parallel: `.venv/bin/pytest -q -n auto` (serial runs exceed 10 minutes).
 
 ## Next action
 
-Report the batch to the user. Remaining: 28 services / 66 checks in catalog order (CW, ACM, EB, CONFIG, R53, SNS, SQS, SES, SM, SECHUB, DDB, ECR, REDSHIFT (before EMR), GLUE, SSM, EFS, INSPECTOR, GUARDDUTY, NFW, SAGEMAKER, EMR, ASG, WORKSPACES, KINESIS, APPFLOW, BACKUP, MQ, NEPTUNE, CFN). User allowed subagents 3-4 at a time for these.
+Report the batch to the user. Remaining: 29 services / 70 checks in catalog order (CW, ACM, EB, CONFIG, R53, SNS, SQS, SES, SM, SECHUB, DDB, ECR, REDSHIFT (before EMR), GLUE, SSM, EFS, INSPECTOR, GUARDDUTY, NFW, SAGEMAKER, EMR, ASG, WORKSPACES, KINESIS, APPFLOW, BACKUP, MQ, NEPTUNE, CFN). User allowed subagents 3-4 at a time for these.
