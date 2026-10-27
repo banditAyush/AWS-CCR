@@ -103,9 +103,20 @@ def open_session(
     max_attempts: int = DEFAULT_MAX_ATTEMPTS,
     token_prompt: TokenPrompt = prompt_mfa_token,
 ) -> AccountSession:
-    """Create a session for a target (named profile, or assume-role)."""
-    base_profile = (target.source_profile or target.profile) if target.role_arn else target.profile
-    base = boto3.Session(profile_name=base_profile, region_name=home_region)
+    """Create a session for a target: named profile, pasted temporary keys, or assume-role."""
+    if target.credentials is not None:
+        creds = target.credentials
+        base = boto3.Session(
+            aws_access_key_id=creds.access_key_id,
+            aws_secret_access_key=creds.secret_access_key,
+            aws_session_token=creds.session_token,
+            region_name=home_region,
+        )
+    else:
+        base_profile = (
+            (target.source_profile or target.profile) if target.role_arn else target.profile
+        )
+        base = boto3.Session(profile_name=base_profile, region_name=home_region)
     if not target.role_arn:
         return AccountSession(
             base, name=target.name, home_region=home_region, max_attempts=max_attempts

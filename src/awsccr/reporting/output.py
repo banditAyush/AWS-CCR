@@ -91,6 +91,7 @@ def write_run(run: RunResult, output_dir: Path, timestamp: str | None = None) ->
             "started_at": run.info.started_at,
             "ended_at": run.info.ended_at,
             "disabled_checks": run.info.disabled_checks,
+            "provenance": run.info.provenance,
         },
         "status_counts": dict(sorted(counts.items())),
         "checks": [{**summary_row(run_dir, o), "check": check_metadata(o)} for o in run.outcomes],

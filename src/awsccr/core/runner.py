@@ -16,6 +16,7 @@ from awsccr.core.catalog import CatalogEntry
 from awsccr.core.collector import CollectorCache
 from awsccr.core.config import ChecksConfig
 from awsccr.core.models import CheckError, CheckResult, Scope, Status
+from awsccr.core.provenance import provenance
 from awsccr.core.redact import scrub_text
 from awsccr.core.registry import RegisteredCheck
 from awsccr.core.session import AccountSession
@@ -74,6 +75,7 @@ class RunInfo:
     started_at: str
     ended_at: str = ""
     disabled_checks: list[str] = field(default_factory=list)
+    provenance: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -172,6 +174,7 @@ def execute(
         global_home_region=global_home_region,
         started_at=now(),
         disabled_checks=disabled,
+        provenance=provenance(config),
     )
     tasks = plan(enabled, targets)
     collectors = CollectorCache()

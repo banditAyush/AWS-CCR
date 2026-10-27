@@ -717,3 +717,11 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - Trial (ap-south-1, all 23 subagent services): no errors. Vulnerable: CONFIG-01/02 (no recorder), CW-02/03 (no trail to CloudWatch Logs), SECHUB-01, GUARDDUTY-01, INSPECTOR-01 (not enabled), GLUE-01 (catalog not encrypted), NFW-01 (no firewall in either VPC).
 - Affects: all Phase 7 services from CW onwards.
 
+
+### D-054 Engagement folders, run provenance and in-memory credentials (engagement kit, Phase A)
+- Context: the tool becomes a per-engagement kit (approved plan: local web UI, AI agent team, Docker image last). Every engagement must start with no previous client data and be reproducible.
+- Engagement folder (`src/awsccr/engagement.py`): `engagement.yaml`, its own `checks.yaml` (copied from the defaults), and `runs/`, `masked/`, `vault/`, `work/`, `report/`, `exports/`. `runs/` and `vault/` are owner-only (0700). Creating into a non-empty folder is refused. `awsccr engagement new|show` and `awsccr run --engagement <dir>` (client, checks.yaml and output location come from the folder). Engagement folders live outside the repo; `engagements/` is gitignored as a safety net.
+- Provenance: every run records tool version, git commit (`AWSCCR_GIT_COMMIT` overrides, for the container), catalog SHA-256 and the effective checks-config SHA-256 in `summary.json`.
+- Pasted temporary credentials: `StaticCredentials` on `Target`, held in memory only (excluded from repr, cannot be loaded from a settings file). They can also be the base for assume-role.
+- The dependency lock file moves to the container phase (it only matters for the image, and the UI phase adds dependencies first).
+- Affects: core config/session/runner, reporting output, CLI.

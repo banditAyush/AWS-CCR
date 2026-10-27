@@ -1,5 +1,6 @@
 # Client output and real configuration
 output/
+engagements/
 config/settings.yaml
 *.local.yaml
 .env

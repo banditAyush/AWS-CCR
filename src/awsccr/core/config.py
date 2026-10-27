@@ -17,6 +17,15 @@ DEFAULT_MAX_ATTEMPTS = 10
 
 
 @dataclass(frozen=True)
+class StaticCredentials:
+    """Temporary credentials pasted by the operator. Held in memory only, never in files."""
+
+    access_key_id: str
+    secret_access_key: str = field(repr=False)
+    session_token: str | None = field(default=None, repr=False)
+
+
+@dataclass(frozen=True)
 class Target:
     name: str
     profile: str | None = None
@@ -25,6 +34,8 @@ class Target:
     external_id: str | None = None
     mfa_serial: str | None = None
     session_duration_seconds: int = 3600
+    # Never loaded from a settings file (from_dict does not accept it).
+    credentials: StaticCredentials | None = field(default=None, repr=False, compare=False)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Target:

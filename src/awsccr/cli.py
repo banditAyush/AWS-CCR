@@ -8,6 +8,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from awsccr import engagement
 from awsccr.core.catalog import Catalog, default_catalog
 from awsccr.core.config import ChecksConfig, Settings, Target, load_checks_config, load_settings
 from awsccr.core.coverage import coverage, load_deferred
@@ -116,9 +117,11 @@ def cmd_run(args: argparse.Namespace) -> int:
     from awsccr.reporting.output import write_run
 
     settings = load_settings(Path(args.config) if args.config else None)
-    checks_config: ChecksConfig = load_checks_config(
-        Path(args.checks_config) if args.checks_config else None
-    )
+    eng = engagement.load(Path(args.engagement)) if args.engagement else None
+    checks_path = Path(args.checks_config) if args.checks_config else None
+    if eng and not checks_path:
+        checks_path = eng.checks_path
+    checks_config: ChecksConfig = load_checks_config(checks_path)
     catalog = default_catalog()
     selected = select_checks(catalog, discover(catalog), _split(args.service), _split(args.check))
     region_request = resolve_region_request(selected, args.regions, settings)
@@ -134,7 +137,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
         targets.append(AccountTarget(session=session, regions=regions, skipped_regions=skipped))
-    client = args.client or settings.client
+    client = args.client or (eng.client if eng else None) or settings.client
     if not client:
         raise UsageError("--client is required")
     result = execute(
@@ -147,6 +150,8 @@ def cmd_run(args: argparse.Namespace) -> int:
         progress=_progress,
     )
     output_dir = Path(args.output_dir) if args.output_dir else settings.output_dir
+    if eng and not args.output_dir:
+        output_dir = eng.path("runs")
     run_dir = write_run(result, output_dir)
     for o in result.outcomes:
         print(
@@ -273,6 +278,22 @@ def cmd_gen_policy(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_engagement_new(args: argparse.Namespace) -> int:
+    eng = engagement.create(Path(args.folder), args.client, notes=args.notes or "")
+    print(f"engagement: {eng.root}")
+    print(f"client: {eng.client}  tool: {eng.meta['tool_version']} ({eng.meta['git_commit']})")
+    return 0
+
+
+def cmd_engagement_show(args: argparse.Namespace) -> int:
+    eng = engagement.load(Path(args.folder))
+    print(f"engagement: {eng.root}")
+    print(f"client: {eng.client}  created: {eng.meta.get('created_at')}")
+    for run in eng.runs():
+        print(f"  run: {run.relative_to(eng.root)}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="awsccr", description="Read-only AWS configuration review"
@@ -289,6 +310,10 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--profile", help="named AWS profile (overrides config targets)")
     run.add_argument("--regions", help="comma-separated regions, or 'all' (regional checks only)")
     run.add_argument("--output-dir", help="output root (default from config, else ./output)")
+    run.add_argument(
+        "--engagement",
+        help="engagement folder: uses its client, checks.yaml and runs/ (see `engagement new`)",
+    )
     run.set_defaults(func=cmd_run)
 
     lst = sub.add_parser("list", help="list catalog checks and implementation state")
@@ -309,6 +334,17 @@ def build_parser() -> argparse.ArgumentParser:
     rep.add_argument("--out", help="report path (default: inside the run directory)")
     rep.add_argument("--force", action="store_true", help="overwrite an existing report")
     rep.set_defaults(func=cmd_report_excel)
+
+    eng = sub.add_parser("engagement", help="create or inspect an engagement folder")
+    eng_sub = eng.add_subparsers(dest="engagement_command", required=True)
+    eng_new = eng_sub.add_parser("new", help="create a fresh engagement folder")
+    eng_new.add_argument("folder")
+    eng_new.add_argument("--client", required=True)
+    eng_new.add_argument("--notes")
+    eng_new.set_defaults(func=cmd_engagement_new)
+    eng_show = eng_sub.add_parser("show", help="show an engagement and its runs")
+    eng_show.add_argument("folder")
+    eng_show.set_defaults(func=cmd_engagement_show)
 
     pol = sub.add_parser("gen-policy", help="generate the read-only IAM audit policy")
     pol.add_argument(
@@ -333,7 +369,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         rc: int = args.func(args)
         return rc
-    except (UsageError, RegistryError, FileExistsError, FileNotFoundError) as exc:
+    except (
+        UsageError,
+        RegistryError,
+        FileExistsError,
+        FileNotFoundError,
+        engagement.EngagementError,
+    ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
