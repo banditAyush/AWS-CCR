@@ -67,6 +67,12 @@ Known moto gaps so far: EC2 `OwnerIds=self` ignored, `DisableApiTermination` at 
 .venv/bin/awsccr validate
 ```
 
+Regenerate the audit policy (a test fails if it is stale) and add any IAM action that differs from the API name to `iam-policy/action_overrides.yaml`:
+
+```bash
+.venv/bin/awsccr gen-policy
+```
+
 Then update `docs/PROGRESS.md` (one row per check), log decisions in `docs/DECISIONS.md`, and commit the service on its own (`git commit -m "Phase 7: <Service> checks (<IDs>)"`). Never push.
 
 ## 9. Optional real-account check

@@ -1,11 +1,11 @@
-"""Command line interface: ``awsccr run | list | validate | whoami``."""
+"""Command line interface: ``awsccr run | list | validate | whoami | report-excel | gen-policy``."""
 
 from __future__ import annotations
 
 import argparse
 import logging
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 
 from awsccr.core.catalog import Catalog, default_catalog
@@ -16,12 +16,9 @@ from awsccr.core.registry import RegisteredCheck, RegistryError, discover
 from awsccr.core.runner import AccountTarget, Task, execute
 from awsccr.core.session import open_session
 from awsccr.core.status import aggregate
+from awsccr.reporting.files import write_atomic
 
 log = logging.getLogger("awsccr")
-
-# Extra subcommands (report-excel, gen-policy) register here.
-Registrar = Callable[["argparse._SubParsersAction[argparse.ArgumentParser]"], None]
-EXTRA_COMMANDS: list[Registrar] = []
 
 
 class UsageError(Exception):
@@ -226,6 +223,56 @@ def cmd_whoami(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_report_excel(args: argparse.Namespace) -> int:
+    from awsccr.reporting.excel_tracker import write_report
+
+    result = write_report(
+        Path(args.run),
+        default_catalog(),
+        out=Path(args.out) if args.out else None,
+        force=args.force,
+    )
+    print(f"controls written: {len(result.written)}")
+    for warning in result.warnings:
+        print(f"warning: {warning}", file=sys.stderr)
+    if result.dropped_parts:
+        print(
+            "note: workbook parts not carried over by openpyxl (non-visual, D-037): "
+            + ", ".join(result.dropped_parts),
+            file=sys.stderr,
+        )
+    print(f"report: {result.path}")
+    return 0
+
+
+def cmd_gen_policy(args: argparse.Namespace) -> int:
+    from awsccr.policy.generator import POLICY_PATH, generate, render
+
+    build = generate([Path(r) for r in _split(args.run)])
+    for key in build.excluded:
+        print(f"excluded (see action_overrides.yaml): {key}")
+    for where in build.unresolved:
+        print(f"unmapped: operation at {where} could not be determined statically")
+    for warning in build.warnings:
+        print(f"warning: {warning}", file=sys.stderr)
+    if build.violations:
+        print(f"error: non read-only actions: {', '.join(build.violations)}", file=sys.stderr)
+        return 1
+    out = Path(args.out) if args.out else POLICY_PATH
+    text = render(build)
+    if args.check:
+        current = out.read_text(encoding="utf-8") if out.is_file() else ""
+        if current != text:
+            print(f"{out} is out of date; run awsccr gen-policy", file=sys.stderr)
+            return 1
+        print(f"{out} is up to date ({len(build.actions)} actions)")
+        return 0
+    write_atomic(out, text)
+    print(f"actions: {len(build.actions)}  size: {build.compact_size()} characters")
+    print(f"policy: {out}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="awsccr", description="Read-only AWS configuration review"
@@ -257,8 +304,20 @@ def build_parser() -> argparse.ArgumentParser:
     who.add_argument("--config", help="settings YAML (default: none)")
     who.set_defaults(func=cmd_whoami)
 
-    for register in EXTRA_COMMANDS:
-        register(sub)
+    rep = sub.add_parser("report-excel", help="fill a copy of the tracker from a run")
+    rep.add_argument("--run", required=True, help="run directory (contains summary.json)")
+    rep.add_argument("--out", help="report path (default: inside the run directory)")
+    rep.add_argument("--force", action="store_true", help="overwrite an existing report")
+    rep.set_defaults(func=cmd_report_excel)
+
+    pol = sub.add_parser("gen-policy", help="generate the read-only IAM audit policy")
+    pol.add_argument(
+        "--run", action="append", help="also include operations recorded by a run directory"
+    )
+    pol.add_argument("--out", help="policy path (default: iam-policy/readonly-audit-policy.json)")
+    pol.add_argument("--check", action="store_true", help="fail if the policy file is stale")
+    pol.set_defaults(func=cmd_gen_policy)
+
     return parser
 
 
@@ -274,7 +333,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         rc: int = args.func(args)
         return rc
-    except (UsageError, RegistryError, FileExistsError) as exc:
+    except (UsageError, RegistryError, FileExistsError, FileNotFoundError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

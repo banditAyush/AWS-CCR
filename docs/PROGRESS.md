@@ -9,7 +9,7 @@
 | 3 EC2 | done |
 | 4 IAM | done |
 | 5 Real-account trial run (stop and ask) | done |
-| 6 Excel reporter and IAM policy generator | todo |
+| 6 Excel reporter and IAM policy generator | done |
 | 7 Remaining services | todo |
 
 ## Checks
@@ -47,12 +47,11 @@
 
 ## Last session summary
 
-- Phase 5 done. User named a personal, deliberately vulnerable test account, region ap-south-1, and granted standing authorization for read-only runs. Account confirmed via `awsccr whoami`; its ID is kept out of tracked files.
-- Trial run: 28 checks (EC2 + IAM), 0 errors, about 20 seconds. 22 VULNERABLE, 5 NOT_VULNERABLE, 1 MANUAL_REVIEW (IAM-10). Output files, CSV columns, TBD `rating_options` and redaction verified against real data.
-- Fixes from the trial in D-035 (progress status, default SG naming, never-used credential wording, IAM-10 evidence, `whoami` command). `docs/ADDING_A_SERVICE.md` written.
-- Compared against the user's testbed README: every deployed resource caught. Public AMI not created (account AMI block public access); cross-account roles, weak password policy and unverified AMI not deployed (IAM-10, EC2-11 untested on real data). Follow-ups in D-036.
+- Phase 5 done (trial run on the user's own test account, ap-south-1; testbed comparison passed, D-035, D-036). The testbed is destroyed.
+- Phase 6 done: `awsccr report-excel` (D-037) and `awsccr gen-policy` (D-038). `iam-policy/readonly-audit-policy.json` holds 28 read-only actions for EC2 and IAM. Runs now write `operations.json`.
+- Open item: the user should open one generated report in Excel to confirm it renders (no spreadsheet app on this machine).
 - Full test suite takes about 4 minutes (run pytest in the background).
 
 ## Next action
 
-Phase 6: Excel reporter (`awsccr report-excel --run <run dir>`), then the IAM audit policy generator (`awsccr gen-policy`).
+Phase 7: remaining services per `docs/ADDING_A_SERVICE.md`, in the runbook order: S3, RDS, VPC, CloudTrail, Lambda, EKS, ELB/ELBv2, CloudFront, KMS, API Gateway, then the rest in catalog order. Commit after each service; regenerate the policy each time.

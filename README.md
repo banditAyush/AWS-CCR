@@ -21,10 +21,13 @@ python3.12 -m venv .venv
 ```sh
 cp config/settings.example.yaml config/settings.yaml   # edit; gitignored
 .venv/bin/awsccr list
+.venv/bin/awsccr whoami --profile <profile>                 # confirm the account first
 .venv/bin/awsccr run --client acme --config config/settings.yaml
+.venv/bin/awsccr report-excel --run output/acme/<timestamp>  # filled copy of the tracker
+.venv/bin/awsccr gen-policy                                 # refresh iam-policy/readonly-audit-policy.json
 ```
 
-Output goes to `output/<client>/<timestamp>/` (gitignored).
+Output goes to `output/<client>/<timestamp>/` (gitignored). The client's audit role needs only the actions in `iam-policy/readonly-audit-policy.json`.
 
 ## Catalog
 

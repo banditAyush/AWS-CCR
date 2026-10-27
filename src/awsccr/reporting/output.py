@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from datetime import UTC, datetime
 from pathlib import Path
@@ -95,5 +96,10 @@ def write_run(run: RunResult, output_dir: Path, timestamp: str | None = None) ->
         "checks": [{**summary_row(run_dir, o), "check": check_metadata(o)} for o in run.outcomes],
     }
     write_json(run_dir / "summary.json", summary)
+    # Every AWS operation the run invoked; `awsccr gen-policy --run` can merge these.
+    write_json(
+        run_dir / "operations.json",
+        {"operations": [dataclasses.asdict(op) for op in run.operations]},
+    )
     write_atomic(run_dir / "summary.csv", render(rows, SUMMARY_COLUMNS))
     return run_dir

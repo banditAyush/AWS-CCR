@@ -6,9 +6,11 @@ can reach a real AWS account.
 
 from __future__ import annotations
 
+import functools
 import sys
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import boto3
 import pytest
@@ -60,7 +62,25 @@ def session(aws: None) -> AccountSession:
 
 
 @pytest.fixture(autouse=True)
-def _clear_recorder() -> Iterator[None]:
+def _clear_recorder(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Clear the recorder; in service tests, check the policy scan saw every call."""
     RECORDER.clear()
     yield
+    if "services" in request.node.path.parts:
+        from awsccr.policy.generator import Operation
+
+        scanned = _static_operations()
+        missed = {
+            f"{op.service}.{op.method}"
+            for op in RECORDER.operations()
+            if Operation(op.service, op.method) not in scanned
+        }
+        assert not missed, f"gen-policy static scan misses: {sorted(missed)}"
     RECORDER.clear()
+
+
+@functools.cache
+def _static_operations() -> frozenset[Any]:
+    from awsccr.policy.generator import scan_sources
+
+    return frozenset(scan_sources()[0])

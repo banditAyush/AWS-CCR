@@ -185,6 +185,8 @@ def test_end_to_end(session: AccountSession, tmp_path: Path) -> None:
     assert "No instances found." in empty["status_reason"]
 
     summary = json.loads((run_dir / "summary.json").read_text())
+    ops = json.loads((run_dir / "operations.json").read_text())["operations"]
+    assert [(o["service"], o["method"]) for o in ops] == [("sts", "get_caller_identity")]
     assert summary["status_counts"] == {
         "ERROR": 2,
         "NOT_APPLICABLE": 1,

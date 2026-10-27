@@ -1,0 +1,34 @@
+# Overrides for `awsccr gen-policy` (src/awsccr/policy/generator.py).
+#
+# By default an operation maps to "<signing name>:<OperationName>", where the
+# signing name comes from the installed botocore model. Keys below use
+# "<boto3 service>:<OperationName>" (for example "s3control:GetPublicAccessBlock").
+
+# botocore signing names that differ from the IAM action prefix.
+service_prefixes:
+  monitoring: cloudwatch
+
+# Operations whose IAM action differs from the API name. Values are lists: an
+# operation may need several actions. Unused entries are reported as stale.
+actions: {}
+  # Known mismatches to add when the S3 collector is written (Phase 7):
+  # s3:ListBuckets: [s3:ListAllMyBuckets]
+  # s3:HeadBucket: [s3:ListBucket]
+  # s3:GetBucketEncryption: [s3:GetEncryptionConfiguration]
+  # s3:GetBucketLifecycleConfiguration: [s3:GetLifecycleConfiguration]
+  # s3:GetBucketReplication: [s3:GetReplicationConfiguration]
+  # s3:GetPublicAccessBlock: [s3:GetBucketPublicAccessBlock]
+  # s3control:GetPublicAccessBlock: [s3:GetAccountPublicAccessBlock]
+
+# Operations the tool calls that this policy must not grant.
+exclude:
+  sts:AssumeRole: >-
+    Made with the operator's own credentials to obtain the audit role; it is
+    granted by the operator's identity, not by the audit role's policy.
+  sts:GetCallerIdentity: Requires no IAM permission.
+
+# Actions allowed although they do not start with Describe/Get/List/Lookup/Search.
+readonly_exceptions:
+  iam:GenerateCredentialReport: >-
+    Builds the account credential report that GetCredentialReport reads; it
+    changes no resource. Also granted by the AWS managed SecurityAudit policy.

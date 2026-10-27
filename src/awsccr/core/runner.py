@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from awsccr.core.aws_helpers import AwsCallError
+from awsccr.core.aws_helpers import RECORDER, AwsCallError, RecordedOperation
 from awsccr.core.base_check import CheckContext
 from awsccr.core.catalog import CatalogEntry
 from awsccr.core.collector import CollectorCache
@@ -80,6 +80,7 @@ class RunInfo:
 class RunResult:
     info: RunInfo
     outcomes: list[CheckOutcome]
+    operations: list[RecordedOperation] = field(default_factory=list)
 
 
 def now() -> str:
@@ -215,4 +216,4 @@ def execute(
             )
         )
     info.ended_at = now()
-    return RunResult(info=info, outcomes=outcomes)
+    return RunResult(info=info, outcomes=outcomes, operations=RECORDER.operations())

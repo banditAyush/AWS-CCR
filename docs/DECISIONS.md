@@ -252,3 +252,25 @@ Judgment calls made during the autonomous build. Review in one batch at the end.
 - Verified against the live testbed: IAM-06 now reports 3 admin identities (two users and the empty admin group); EC2-02 names both unencrypted root volumes after their instances.
 - How to change it: `services/iam/checks/multiple_iam_identities_with_admin_privileges.py`, `services/ec2/checks/ebs_volume_not_encrypted_default_ebs_encryption_is_disabled.py`.
 - Affects: IAM-06, EC2-02.
+
+### D-037 Excel tracker report
+- Command: `awsccr report-excel --run <run dir> [--out PATH] [--force]`. The master is copied byte for byte to a temp file in the run directory, only the copy is edited, and it is atomically renamed to `AWS_Config_Review_<client>_<timestamp>.xlsx`. The master's SHA-256 is checked before and after; writing over the master is refused, as is overwriting an existing report without `--force`.
+- Columns: `I` Status and `J` Affected Resources on the Test Cases sheet, styled like Remarks (header and every data row, so the table borders continue); widths 18 and 60; Affected Resources wraps. A list validation on the Status column offers the five labels.
+- Status labels: Vulnerable, Not Vulnerable, Not Applicable (from the tracker's Overview vocabulary) plus two additions, **Manual Review** and **Error**. Checks not in the run stay blank.
+- Values go on the catalog `source_row` (the test-case row, D-012), never on condition rows.
+- Affected Resources: vulnerable resource names, one per line, de-duplicated. When the run spans several accounts the account is appended, when it spans several regions the region is appended (`name [account/region]`). Cells are truncated to Excel's 32,767-character limit with "+N more, see CSV". Values are always stored as text, so a resource name starting with `=` is never a formula.
+- `report = false` checks (DO NOT REPORT) still get their status; Affected Resources starts with the line "DO NOT REPORT (catalog report=false)".
+- Unknown or retired check IDs in a run are warnings, not failures.
+- Preservation verified (`verify_preserved`, run on every report): every original cell's value and style, merged cells, column widths outside I/J, row heights, data validations, conditional formatting and freeze panes on all three sheets are unchanged.
+- openpyxl limits (logged per runbook): it does not carry over non-visual package parts: SharePoint `customXml` metadata, the printer-settings binary (page orientation is kept), and `xl/metadata`. Strings are written inline rather than in a shared-strings table; both are valid OOXML. The command lists dropped parts on every run. Not yet opened in Excel or LibreOffice here (neither installed); the user should open one report to confirm.
+- Affects: reporting only.
+
+### D-038 IAM audit policy generator
+- Command: `awsccr gen-policy [--run DIR ...] [--out PATH] [--check]` writes `iam-policy/readonly-audit-policy.json` (one Allow statement, `Resource: "*"`).
+- Operation source: a static AST scan of `src/awsccr` for literal operations passed to the call/paginate wrappers (including collector wrappers that forward a `method` parameter, such as CloudTrail's home-region call), plus optional operations recorded by real runs: every run now writes `operations.json` with the operations it invoked. A test guard in `tests/conftest.py` fails any service test that makes a call the static scan did not find, and a test fails if the committed policy is stale or any call site is unresolved.
+- Mapping: `<signing name>:<OperationName>` from the installed botocore model (so `accessanalyzer` maps to `access-analyzer`), with `iam-policy/action_overrides.yaml` for prefix and action mismatches (`<boto3 service>:<Operation>` keys, list values). Known S3 mismatches are listed there, commented, for Phase 7. Overrides for operations the code no longer calls are reported as stale.
+- Excluded from the policy: `sts:AssumeRole` (done with the operator's own credentials) and `sts:GetCallerIdentity` (needs no permission).
+- Read-only enforcement: every action must start with Describe/Get/List/Lookup/Search, or be listed in `readonly_exceptions` (only `iam:GenerateCredentialReport`, which AWS's SecurityAudit also grants); actions in the data-access denylist (GetSecretValue, GetObject, ...) are violations. Any violation exits 1 and writes nothing.
+- "Unmapped" means a call site whose operation cannot be determined statically; they are listed in the output (currently none).
+- Size: a warning when the compact policy exceeds the 6,144-character managed-policy limit (currently 904 for 28 actions). Splitting is deferred until Phase 7 needs it.
+- Affects: policy generation; `RunResult.operations`; run output gains `operations.json`.
