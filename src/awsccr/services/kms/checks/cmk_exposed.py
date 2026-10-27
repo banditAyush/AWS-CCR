@@ -13,7 +13,7 @@ from awsccr.core.base_check import Check, CheckContext
 from awsccr.core.models import CheckResult
 from awsccr.services.kms.collector import KmsCollector
 from awsccr.services.kms.common import Verdict, customer_keys, each_key
-from awsccr.services.vpc.checks.vpc_endpoint_exposed import findings
+from awsccr.shared.resource_policy import findings
 
 
 class CmkExposed(Check):

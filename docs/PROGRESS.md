@@ -120,15 +120,84 @@
 | APIGW-04 | api_gateway_access_unrestricted | done | moto/fixtures | partial |
 | APIGW-05 | api_gateway_access_logging_disabled_v2 | done | moto/fixtures |  |
 | APIGW-06 | api_gateway_ssl_client_certs_expired | done | moto/fixtures |  |
+| CFN-01 | stack_iam_role_overly_permissive | done | moto/fixtures | owner IAM-05; lead |
+| CFN-02 | termination_protection_not_enabled | done | moto/fixtures | lead |
+| CW-01 | alarm_without_action_present | done | moto/fixtures | subagent A |
+| CW-02 | no_cloudtrail_config_changes_alarm_present | done | moto/fixtures | subagent A |
+| CW-03 | no_sign_in_failures_alarm | done | moto/fixtures | subagent A |
+| CW-04 | cloudwatch_event_bus_exposed | done | moto/fixtures | subagent A |
+| ACM-01 | expired_certificate_present | done | moto/fixtures | subagent A |
+| ACM-02 | transparency_logging_disabled | done | moto/fixtures | subagent A |
+| EB-01 | access_logging_disabled_for_beanstalk_alb | done | moto/fixtures | owner ELB-01; subagent A |
+| EB-02 | https_not_enforced_for_beanstalk_load_balancers | done | moto/fixtures | subagent A |
+| CONFIG-01 | config_not_enabled | done | moto/fixtures | subagent A |
+| CONFIG-02 | global_resources_not_enabled | done | moto/fixtures | subagent A |
+| R53-01 | dns_query_logging_is_disabled | done | moto/fixtures | subagent A |
+| R53-02 | dnssec_signing_disabled | done | moto/fixtures | subagent A |
+| R53-03 | dangling_dns_records_present | done | moto/fixtures | subagent A |
+| R53-04 | spf_not_in_use | done | moto/fixtures | subagent A |
+| SNS-01 | sns_topic_encryption | done | moto/fixtures | subagent A |
+| SNS-02 | sns_topic_publicly_accessible_for_publishing_subscription | done | moto/fixtures | subagent A |
+| SNS-03 | sns_topic_exposed | done | moto/fixtures | subagent A |
+| SQS-01 | sqs_queue_encryption | done | moto/fixtures | subagent B |
+| SQS-02 | sqs_queue_exposed | done | moto/fixtures | subagent B |
+| SES-01 | dkim_disabled | done | moto/fixtures | subagent B |
+| SES-02 | exposed_ses_identities | done | moto/fixtures | subagent B |
+| SES-03 | ses_identity_unverified | done | moto/fixtures | subagent B |
+| SM-01 | secrets_not_encrypted_using_cmk | done | moto/fixtures | subagent B |
+| SM-02 | secret_rotation_not_enabled | done | moto/fixtures | subagent B |
+| SECHUB-01 | security_hub_disabled | done | moto/fixtures | subagent B |
+| DDB-01 | table_encryption_not_using_cmks | done | moto/fixtures | subagent B |
+| DDB-02 | backup_and_restore_not_enabled | done | moto/fixtures | owner RDS-09; subagent B |
+| DDB-03 | table_deletion_protection_disabled | done | moto/fixtures | subagent B |
+| ECR-01 | ecr_repository_exposed | done | moto/fixtures | subagent B |
+| ECR-02 | scan_on_push_disabled_for_images | done | moto/fixtures | subagent B |
+| ECR-03 | ecr_repo_not_encrypted_using_cmk | done | moto/fixtures | subagent B |
+| REDSHIFT-01 | cluster_database_encryption | done | moto/fixtures | lead |
+| REDSHIFT-02 | cluster_publicly_accessible | done | moto/fixtures | lead |
+| REDSHIFT-03 | attached_security_group_allows_unrestricted_traffic | done | moto/fixtures | owner EC2-08; lead |
+| REDSHIFT-04 | parameter_groups_not_enforcing_ssl | done | moto/fixtures | lead |
+| REDSHIFT-05 | user_activity_logging_disabled | done | moto/fixtures | lead |
+| REDSHIFT-06 | audit_logging_disabled | done | moto/fixtures | lead |
+| REDSHIFT-07 | version_upgrade_disabled | done | moto/fixtures | lead |
+| GLUE-01 | data_catalog_encryption | done | moto/fixtures | subagent B |
+| GLUE-02 | security_configuration_not_defined | done | moto/fixtures | subagent B |
+| SSM-01 | parameter_encryption | done | moto/fixtures | subagent B |
+| EFS-01 | file_system_encryption | done | moto/fixtures | subagent C |
+| EFS-02 | backup_disabled | done | moto/fixtures | owner RDS-09; subagent C |
+| INSPECTOR-01 | aws_inspector_not_in_use | done | moto/fixtures | subagent C |
+| INSPECTOR-02 | inspector_exclusions | done | moto/fixtures | subagent C |
+| GUARDDUTY-01 | guardduty_not_enabled | done | moto/fixtures | subagent C |
+| NFW-01 | network_firewall_not_enabled | done | moto/fixtures | subagent C |
+| NFW-02 | deletion_protection_not_enabled | done | moto/fixtures | subagent C |
+| SAGEMAKER-01 | notebook_data_encryption | done | moto/fixtures | subagent C |
+| SAGEMAKER-02 | root_access_enabled_for_sagemaker_instances | done | moto/fixtures | subagent C |
+| SAGEMAKER-03 | sagemaker_instance_public_internet_acces | done | moto/fixtures | subagent C |
+| EMR-01 | cluster_publicly_accessible | done | moto/fixtures | owner REDSHIFT-02; lead |
+| EMR-02 | emr_cluster_encryption | done | moto/fixtures | lead |
+| ASG-01 | secrets_present_in_launch_template_user_data | done | moto/fixtures | partial; owner EC2-05; lead |
+| WORKSPACES-01 | workspaces_storage_encryption | done | moto/fixtures | subagent C |
+| KINESIS-01 | firehose_delivery_stream_server_side_encryption | done | moto/fixtures | subagent C |
+| APPFLOW-01 | flow_data_not_encrypted_using_cmk | done | moto/fixtures | subagent C |
+| BACKUP-01 | no_backup_vault_access_policy_configured | done | moto/fixtures | subagent C |
+| BACKUP-02 | backup_vaults_not_encrypted_using_cmks | done | moto/fixtures | subagent C |
+| BACKUP-03 | no_alerts_for_failed_backup_jobs | done | moto/fixtures | subagent C |
+| MQ-01 | version_upgrade_disabled | done | moto/fixtures | lead |
+| MQ-02 | outdated_broker_engine_version_in_use | done | moto/fixtures | lead |
+| MQ-03 | mq_log_exports_disabled | done | moto/fixtures | lead |
+| MQ-04 | broker_publicly_accessible | done | moto/fixtures | lead |
+| NEPTUNE-01 | iam_authentication_disabled | done | moto/fixtures | lead |
+| NEPTUNE-02 | version_upgrade_disabled | done | moto/fixtures | lead |
+| NEPTUNE-03 | insufficient_backup_retention_period | done | moto/fixtures | lead |
+| NEPTUNE-04 | database_encryption | done | moto/fixtures | lead |
 
 ## Last session summary
 
-- Phases 1-6 done. Phase 7 in progress, sequential for the large services; subagents (3-4 at a time) allowed for the 28 small services at the end (user decision).
-- Phase 7 order: S3, RDS, VPC, CloudTrail, Lambda, EKS, ELB, ELBv2, WAF (moved up: owns APIGW-01 and CF-02), CloudFront, KMS, API Gateway, then the rest in catalog order (Redshift before EMR).
-- S3 done (D-039, D-040); user approved continuing after the S3 check-in. RDS done (D-041, D-042). User approved running VPC through API Gateway without check-ins. VPC done (D-043). CloudTrail done (D-044). Lambda and EKS done (D-045). ELB and ELBv2 done (D-046). WAF done (D-047). CloudFront, KMS and API Gateway done (D-048): the sequential batch the user approved is complete; check in with the user before the remaining 29 services.
-- Real-account runs: profile `ayush-personal`, region `ap-south-1`, standing read-only authorization. The testbed is destroyed, so most new checks return NOT_APPLICABLE there.
-- Run the full suite in parallel: `.venv/bin/pytest -q -n auto` (serial runs exceed 10 minutes).
+- Phases 1-6 done. Phase 7: every catalog check is implemented (174 registered, 0 missing, 0 deferred).
+- The last 29 services were built in parallel (lead plus three subagents, user decision) and integrated by the lead: D-049 to D-053.
+- Real-account runs: profile `ayush-personal`, region `ap-south-1`, standing read-only authorization. The testbed is destroyed (`ccr-test-vpc` remains in the account).
+- Run the full suite in parallel: `.venv/bin/pytest -q -n auto`.
 
 ## Next action
 
-Report the batch to the user. Remaining: 29 services / 70 checks in catalog order (CW, ACM, EB, CONFIG, R53, SNS, SQS, SES, SM, SECHUB, DDB, ECR, REDSHIFT (before EMR), GLUE, SSM, EFS, INSPECTOR, GUARDDUTY, NFW, SAGEMAKER, EMR, ASG, WORKSPACES, KINESIS, APPFLOW, BACKUP, MQ, NEPTUNE, CFN). User allowed subagents 3-4 at a time for these.
+Completion: make `tests/test_catalog_coverage.py` strict, confirm `awsccr validate --strict`, run a full real-account run of all services, then write `docs/FINAL_REPORT.md` and stop.

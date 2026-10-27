@@ -13,26 +13,7 @@ from awsccr.core.base_check import Check, CheckContext
 from awsccr.core.models import CheckResult
 from awsccr.services.vpc.collector import VpcCollector
 from awsccr.shared.aws_resources import name_from_tags
-from awsccr.shared.iam_policy import as_list, principal_account, statements
-from awsccr.shared.s3 import is_public_principal
-
-
-def findings(doc: Any, own_account: str) -> tuple[list[str], list[str]]:
-    """(unconditional public statements, foreign accounts) in an endpoint policy."""
-    public: list[str] = []
-    foreign: set[str] = set()
-    for i, stmt in enumerate(statements(doc)):
-        if stmt.get("Effect") != "Allow":
-            continue
-        principal = stmt.get("Principal")
-        if is_public_principal(principal) and not stmt.get("Condition"):
-            public.append(str(stmt.get("Sid") or f"statement {i}"))
-        aws = as_list(principal.get("AWS")) if isinstance(principal, dict) else []
-        for p in aws:
-            acct = principal_account(str(p))
-            if acct and acct not in ("*", own_account):
-                foreign.add(acct)
-    return public, sorted(foreign)
+from awsccr.shared.resource_policy import findings
 
 
 class VpcEndpointExposed(Check):

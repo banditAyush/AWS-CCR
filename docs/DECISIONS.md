@@ -402,3 +402,318 @@ Judgment calls made during the autonomous build. Review in one batch at the end.
 - IAM policy: API Gateway v1/v2 reads map to `apigateway:GET`.
 - Trial: no distributions, customer managed keys or APIs in the account; no errors (AWS managed keys were read and excluded).
 - Affects: CF-01..07, KMS-01..02, APIGW-01..06.
+
+### D-049 Redshift, EMR, CloudFormation, ASG, MQ and Neptune check definitions
+- Public data clusters (`shared/public_cluster.py`, owner REDSHIFT-02; EMR-01 reuses it): vulnerable when the cluster has a public endpoint (Redshift `PubliclyAccessible`, EMR master node with a public EC2 DNS name). Security groups are evaluated with EC2-08's logic and the reason says whether they are also open to the internet.
+- Redshift (provisioned clusters; Serverless not covered): REDSHIFT-01 unencrypted ("No encryption present") or AWS managed key ("not using CMK", KMS DescribeKey); REDSHIFT-03 attached security groups via `shared/sg_resource_check.py`; REDSHIFT-04 `require_ssl` must be true in the cluster parameter group; REDSHIFT-05 needs both `enable_user_activity_logging=true` and audit logging (the log is only written with audit logging on); REDSHIFT-06 DescribeLoggingStatus `LoggingEnabled`; REDSHIFT-07 `AllowVersionUpgrade`.
+- EMR (active clusters): EMR-01 also records the account's EMR block public access setting as evidence. EMR-02 reads the cluster's security configuration: none or at-rest off is "No encryption present"; SSE-S3, or local disks without a KMS/custom key provider, is "not using CMK"; in-transit encryption off is vulnerable as well.
+- CloudFormation: CFN-01 evaluates stack service roles with IAM-05's role logic (`shared/iam_role_check.py`); `rating_condition` is "PassRole attached to user" when any IAM user may call iam:PassRole (those users are evidence), otherwise the "No PassRole" row. Stacks without a service role are skipped with a note. CFN-02 covers root stacks only (nested stacks inherit protection).
+- ASG-01 (partial; owner EC2-05): the default and latest version of every launch template and every launch configuration are scanned with `shared/user_data_secrets.py`; values are never stored; no matches stays MANUAL_REVIEW.
+- Amazon MQ: MQ-01 `AutoMinorVersionUpgrade`; MQ-02 outdated when DescribeBrokerEngineTypes offers a newer version of the engine, or the version is no longer offered; MQ-03 general log export (and audit for ActiveMQ); MQ-04 `PubliclyAccessible`.
+- Neptune (read through the RDS API, engine `neptune`): NEPTUNE-01 cluster IAM authentication (RDS-12 verdict); NEPTUNE-02 instance auto minor version upgrade (RDS-08 verdict); NEPTUNE-03 backup retention below `thresholds.backup_retention_days` (default 7); NEPTUNE-04 storage encryption with CMK check.
+- Tests: moto for Redshift, CloudFormation, ASG and Neptune data shapes; fixture clusters/brokers for EMR (security configurations) and MQ.
+- Trial: none of these resources exist in the user's account in ap-south-1; no errors (ASG-01 MANUAL_REVIEW).
+- Affects: REDSHIFT-01..07, EMR-01..02, CFN-01..02, ASG-01, MQ-01..04, NEPTUNE-01..04.
+
+### D-050 CloudWatch, ACM, Elastic Beanstalk, Config, Route 53 and SNS check definitions
+- Built by a subagent (group A) under the lead's brief; definitions below are from its notes, reviewed on integration.
+
+### CloudWatch (CW), regional
+| ID | Module | Logic |
+|---|---|---|
+| CW-01 | alarm_without_action_present | Metric and composite alarms (DescribeAlarms). Vulnerable if ActionsEnabled is false or AlarmActions is empty. OK or INSUFFICIENT_DATA actions alone do not count. |
+| CW-02 | no_cloudtrail_config_changes_alarm_present | One resource per region (`cw/common.py`). Compliant if some trail covering the region (CloudTrailCollector.trails, shadow trails included) is logging, sends to CW Logs, and its log group has a metric filter covering CreateTrail, UpdateTrail, DeleteTrail, StartLogging and StopLogging. The filter's metric also needs an alarm with actions enabled whose SNS action topic has at least one confirmed subscription. |
+| CW-03 | no_sign_in_failures_alarm | Same chain. The filter must match ConsoleLogin with errorMessage "Failed authentication", and the trail must have IncludeGlobalServiceEvents. |
+| CW-04 | cloudwatch_event_bus_exposed | ListEventBuses, then DescribeEventBus per bus for its policy. Uses the VPC-06 `findings()` (unconditional public principal or foreign accounts). `arn:aws:iam::*:root` counts as `*`. An unparseable policy is vulnerable. |
+
+Draft decision: **CloudWatch checks (CW-01..CW-04)**
+- CW-01: an alarm needs an enabled ALARM-state action. OK-only and insufficient-data-only actions are flagged (conservative).
+- CW-02/03 follow the CIS 4.x audit chain, including the SNS subscriber requirement. Lambda and other non-SNS actions do not satisfy it (conservative, CIS wording). Each region gets one resource, named "<label> alarm", with id `account:region:check-id`. The reason gives the furthest stage reached: no CW Logs trail, not logging, no filter, no alarm, actions disabled, or no subscribed topic.
+- Pattern matching ignores whitespace and accepts quoted or unquoted values. It does not match `!=`. Patterns that use only some of the events do not match. Metric-math alarms are not found by DescribeAlarmsForMetric (limitation).
+- If a trail's evaluation fails and no other trail is compliant, no resource is added, so the check is ERROR and never a false VULNERABLE or clean.
+- The log group's region is taken from the trail's CloudWatchLogsLogGroupArn, and filters and alarms are read there (collector created for that region).
+- CW-04 uses the same exposure definition as VPC-06/KMS-02 (D-043/D-048). A bus with no policy is compliant (same-account only).
+- Reused read-only: `services/ct/collector.CloudTrailCollector` (trails, trail_status) and `services/sns/collector.SnsCollector`.
+
+### ACM, regional
+| ID | Module | Logic |
+|---|---|---|
+| ACM-01 | expired_certificate_present | Every certificate (ListCertificates with Includes.keyTypes = all KeyAlgorithm enum values, then DescribeCertificate). Vulnerable if Status is EXPIRED or NotAfter is in the past, in use or not. |
+| ACM-02 | transparency_logging_disabled | AMAZON_ISSUED certificates only. Vulnerable if Options.CertificateTransparencyLoggingPreference is not ENABLED. A missing preference is flagged too. |
+
+Draft decision: **ACM checks**
+- ListCertificates returns only RSA_2048 by default, so every key type is requested, read from the botocore enum.
+- ACM-01 flags unused expired certificates too; the reason says whether the certificate is in use. There is no "expiring soon" threshold (the title says expired).
+- ACM-02 skips IMPORTED and PRIVATE certificates with a note. A missing preference is flagged for review (conservative).
+- Names are "<domain> (<certificate id>)" because several certificates can share a domain.
+
+### Elastic Beanstalk (EB), regional
+| ID | Module | Logic |
+|---|---|---|
+| EB-01 | access_logging_disabled_for_beanstalk_alb | Lists environments that are not terminated, then DescribeEnvironmentResources gives LoadBalancers[].Name (name or ARN). That is resolved through `services/elb/collector.ElbCollector` (via `elb/common.load_balancers`). `shared/elb_logging.access_logging` (owner ELB-01) decides. |
+| EB-02 | https_not_enforced_for_beanstalk_load_balancers | Vulnerable if there is no HTTPS/SSL/TLS listener, or if any plaintext listener exists. ALB: an HTTP listener is accepted only if its default action redirects to HTTPS. Classic: HTTP/TCP is plaintext. NLB: TCP/UDP is plaintext. |
+
+Draft decision: **Elastic Beanstalk checks**
+- One resource per (environment, load balancer), named "<env> (<lb name>)", with id "<env id>/<lb name>". Environments without a load balancer (single instance or worker) are skipped with a note. Gateway LBs are skipped.
+- An LB named by the environment but missing from DescribeLoadBalancers produces a NotFound CheckError (ERROR), never clean.
+- EB-01 covers Classic and NLB as well as ALB (same risk; conservative).
+- EB-02 looks only at the HTTP listener's default action. Path rules that forward plaintext are not inspected (ElbCollector has no DescribeRules, and it is not mine to edit).
+- moto gap: DescribeEnvironmentResources (and DescribeConfigurationSettings) are not implemented. `environment_resources` is stubbed in tests, pointing at real moto LBs.
+
+### AWS Config (CONFIG), regional
+| ID | Module | Logic |
+|---|---|---|
+| CONFIG-01 | config_not_enabled | One resource per region. Vulnerable if there is no recorder, no recorder is recording, a recorder's lastStatus is FAILURE, or there is no delivery channel. Adds a reviewer note for the "external service" rating condition. |
+| CONFIG-02 | global_resources_not_enabled | Compliant if a recording recorder covers AWS::IAM::User, Group, Role and Policy. That means allSupported plus includeGlobalResourceTypes, an inclusion list naming all four, or an exclusion strategy that excludes none of them. |
+
+Draft decision: **AWS Config checks**
+- These checks always emit one region-level resource, so they are never NOT_APPLICABLE ("no recorder" is vulnerable). Resource name: recorder name(s), or "AWS Config" when there is none.
+- CONFIG-02 evaluates every region and flags regions that do not record global types. AWS recommends recording them in one region only, so a note tells the reviewer to accept other regions when one region covers them (flag more).
+- Remark "RDS clusters etc": only the IAM types are required. includeGlobalResourceTypes covers only IAM types today (limitation, noted).
+
+### Route 53 (R53), global (region None; resolver calls in the VPC's region)
+| ID | Module | Logic |
+|---|---|---|
+| R53-01 | dns_query_logging_is_disabled | Public zones: a query logging config (ListQueryLoggingConfigs, account-wide, mapped by zone). Private zones: every associated VPC (GetHostedZone VPCs) has an ACTIVE Resolver query-log association in that VPC's region (route53resolver ListResolverQueryLogConfigAssociations). |
+| R53-02 | dnssec_signing_disabled | Public zones: GetDNSSEC ServeSignature must be SIGNING. Private zones are skipped with a note. |
+| R53-03 | dangling_dns_records_present | CNAMEs and alias records pointing at S3 (bucket must be in this account), CloudFront (distribution DomainName), ELB (DNSName in the region taken from the host name) and EB (live environment CNAME). Also public-zone NS delegations to awsdns servers, which need a hosted zone of that name in this account sharing a name server. A missing target is vulnerable. Other AWS-hosted targets and public A/AAAA IPs go to evidence, and the result becomes MANUAL_REVIEW when nothing is vulnerable. |
+| R53-04 | spf_not_in_use | Public zones: exactly one `v=spf1` TXT/SPF record at the apex. Also vulnerable for no record, more than one (permerror), `+all`/`all` or `?all`. `~all` and `-all` are accepted. |
+
+Draft decision: **Route 53 checks**
+- Zone names are "<domain> (<zone id>)" because public and private zones can share a name. ARN: `arn:<partition>:route53:::hostedzone/<id>`.
+- R53-01: private zones cannot use public query logging, so Resolver query logging on every associated VPC is required (conservative). A private zone with no VPC is compliant (it cannot be queried).
+- R53-03 ("not found in this account"): a target owned by another account is flagged too, and the reviewer confirms. Bucket-less S3 endpoints and S3 website aliases use the record name as the bucket name. S3 access points and object lambda are unverifiable. Targets that are not AWS endpoints are ignored; DNS resolution is out of scope. Public IPs in A/AAAA records (`ipaddress.is_global`) cannot be checked from a global task, so the check asks for MANUAL_REVIEW. Expect MANUAL_REVIEW to be common for this check.
+- R53-03 reuses read-only `S3Collector.buckets`, `CloudFrontCollector.distributions`, `ElbCollector.v2/classic_load_balancers` (per region) and `EbCollector.environments` (per region). One resource per verified record: "<record name> <type>[ [set id]]".
+- moto gaps: CreateQueryLoggingConfig rejects without a log-group resource policy, so `query_logging_configs` is stubbed in tests. GetDNSSEC always returns NOT_SIGNING, so the SIGNING case is stubbed.
+
+### SNS, regional
+| ID | Module | Logic |
+|---|---|---|
+| SNS-01 | sns_topic_encryption | No KmsMasterKeyId gives "No encryption present". `alias/aws/...`, or a key whose DescribeKey KeyManager is AWS, gives "Encryption present, not using CMK". `rating_condition` is set on vulnerable topics. |
+| SNS-02 | sns_topic_publicly_accessible_for_publishing_subscription | Vulnerable if an Allow statement has a public principal, no Condition, and grants SNS:Publish, Subscribe or Receive (wildcards and NotAction count, via `iam_policy.allows_action`). |
+| SNS-03 | sns_topic_exposed | VPC-06 `findings()` over any action: an unconditional public principal or foreign accounts. |
+
+Draft decision: **SNS checks**
+- SNS-02 is the narrow publish/subscribe case and SNS-03 the broad any-action plus cross-account case. Both follow D-043: any Condition means not public. An unparseable policy is vulnerable ("review manually").
+- SNS-02/03 TBD rows (URL in a public codebase vs internal) cannot be decided from the API, so no `rating_condition` is set.
+- SNS-01 resolves the key through `services/kms/collector.KmsCollector.describe_key` (read-only). A failed lookup is an ERROR for that topic.
+
+### D-051 SQS, SES, Secrets Manager, Security Hub, DynamoDB, ECR, Glue and SSM check definitions
+- Built by a subagent (group B); definitions below are from its notes, reviewed on integration. DDB-02 (both PITR and a backup required) and SSM-01 (every non-SecureString parameter flagged) are deliberate conservative readings; confirm in review.
+
+### Common definitions (all services)
+- **CMK test (`key_manager`)**:
+  - `alias/aws/...` counts as AWS managed, with no call.
+  - A key ARN in another account counts as customer managed without a call, because AWS managed keys cannot be shared across accounts.
+  - Any other key is resolved with `KmsCollector.describe_key`, in the region taken from the key ARN. A failed DescribeKey is a per-resource error (`record_error`, resource skipped). It never reads as compliant.
+- **Exposure tests (SQS-02, SES-02, ECR-01)** reuse `vpc_endpoint_exposed.findings`. A resource is vulnerable when an Allow statement has Principal `*` and no Condition, or when it names principals in a foreign account. Statements with conditions (for example SNS `aws:SourceArn`) count as compliant. This matches D-043 and KMS-02.
+
+---
+
+### SQS
+| ID | Module | Logic |
+|---|---|---|
+| SQS-01 | sqs_queue_encryption | SSE-KMS with a CMK is compliant. SSE-SQS or alias/aws/sqs is "Encryption present, not using CMK". No SSE is "No encryption present". |
+| SQS-02 | sqs_queue_exposed | Queue `Policy` attribute through `findings()`. A public unconditional statement gets rating_condition "Queue URL publicly accessible". A foreign account is flagged but gets no rating_condition, and a note says the reviewer chooses. |
+
+Calls: ListQueues (paginated), GetQueueAttributes(All).
+
+#### Draft decision: SQS check definitions
+- SQS-01: only SSE-KMS with a customer managed key is compliant. SSE-SQS and the AWS managed key (alias/aws/sqs) are "Encryption present, not using CMK"; no SSE is "No encryption present".
+- SQS-02: a queue policy statement allowing Principal `*` without a Condition sets rating_condition "Queue URL publicly accessible". Principals in other accounts are also flagged (conservative). Neither rating row clearly fits that case, so no rating_condition is set and a note asks the reviewer to choose. The "Internal use only" row is never assigned automatically.
+- Gaps: none, moto covers everything used.
+
+### SES (SES v2 API, boto3 `sesv2`, IAM prefix `ses`)
+| ID | Module | Logic |
+|---|---|---|
+| SES-01 | dkim_disabled | Compliant only if `DkimAttributes.SigningEnabled` is true and `Status == SUCCESS`. Enabled but PENDING or FAILED is flagged. |
+| SES-02 | exposed_ses_identities | Every sending-authorization policy (`GetEmailIdentity.Policies`) goes through `findings()`. Vulnerable on public unconditional statements or foreign accounts. |
+| SES-03 | ses_identity_unverified | `VerificationStatus != SUCCESS`. |
+
+Calls: ListEmailIdentities (boto3 has no paginator, so the collector loops over NextToken by hand) and GetEmailIdentity (one call per identity, memoised and shared by all three checks).
+
+#### Draft decision: SES check definitions
+- The SES v2 API is used: one GetEmailIdentity gives DKIM, verification and policies.
+- SES-01: DKIM signing must be enabled and its status must be SUCCESS. Signing that is enabled but pending or failed signs no mail, so it is flagged (conservative). Email-address identities are evaluated too; they report the DKIM state inherited from their domain.
+- SES-02: the remark ("can't be used by every user to send emails") is read as sending-authorization policies. A policy is exposed if it allows Principal `*` without a Condition or grants another account. IAM policies inside the account that allow `ses:SendEmail` on `*` are not evaluated here; that belongs to the IAM permissive-policy checks. A reviewer may want a reviewer note about this.
+- SES-03: the authoritative field is `VerificationStatus`. `VerifiedForSendingStatus` is recorded in details.
+- moto gap: SES v2 in moto always returns DKIM off and VerificationStatus SUCCESS, so the DKIM/verification variants are fixture-stubbed on `SesCollector.identity`. Policies use real moto (`create_email_identity_policy`).
+
+### Secrets Manager (SM)
+| ID | Module | Logic |
+|---|---|---|
+| SM-01 | secrets_not_encrypted_using_cmk | No `KmsKeyId`, or alias/aws/secretsmanager, is vulnerable. Any other key goes through `key_manager`. |
+| SM-02 | secret_rotation_not_enabled | `RotationEnabled` false is vulnerable. Rotation rules and last-rotated date go in details. When findings exist, a note says secrets that are API keys for external services may be excluded (the rating condition). |
+
+Calls: ListSecrets only. GetSecretValue is never called, and DescribeSecret and GetResourcePolicy were not needed because ListSecrets carries KmsKeyId, RotationEnabled and RotationRules. A test asserts that no `get_secret_value` operation is recorded and that the secret string never appears in output.
+
+#### Draft decision: Secrets Manager check definitions
+- The checks use only ListSecrets metadata; secret values are never read.
+- SM-01: the AWS managed key (no KmsKeyId, or aws/secretsmanager) is not a CMK.
+- SM-02: a secret is vulnerable when automatic rotation is disabled. The rating condition (not an API key for an external service) cannot be decided automatically, so findings carry a reviewer note. Service-managed secrets (`OwningService`) are included, and `owning_service` is recorded in details.
+
+### Security Hub (SECHUB)
+| ID | Module | Logic |
+|---|---|---|
+| SECHUB-01 | security_hub_disabled | One resource per region, named "Security Hub (<region>)". DescribeHub returning `InvalidAccessException` (not subscribed) is vulnerable. If the hub is enabled, enabled standards are attached as evidence (`add_evidence`; a failure there does not error the check). |
+
+#### Draft decision: Security Hub check definitions
+- `InvalidAccessException` from DescribeHub means "not subscribed", which counts as disabled and vulnerable. Every other error, AccessDenied included, propagates as ERROR. A test covers this by denying `Collector.call`.
+- The rating condition (no external service used for the same purpose) is a reviewer note on findings.
+- With one hub resource per region, there is no NOT_APPLICABLE case.
+- moto gap: GetEnabledStandards is not implemented (it returns 404), so tests stub `SecurityHubCollector.enabled_standards`.
+
+### DynamoDB (DDB)
+| ID | Module | Logic |
+|---|---|---|
+| DDB-01 | table_encryption_not_using_cmks | No `SSEDescription` (AWS owned key) is vulnerable. SSE-KMS with an AWS managed key is vulnerable. A CMK is compliant. |
+| DDB-02 | backup_and_restore_not_enabled | Owner RDS-09, using `shared/backups.py`. Compliant only if PITR is ENABLED **and** backups exist. Backups means AWS Backup recovery points (`aws_backup_protected`) or an AVAILABLE DynamoDB backup from ListBackups(ALL). Only one of the two is `PARTIAL` ("Either backups or PITR enabled"); neither is `NO_BACKUPS`. |
+| DDB-03 | table_deletion_protection_disabled | `DeletionProtectionEnabled` false. |
+
+Calls: ListTables, DescribeTable, DescribeContinuousBackups, ListBackups (BackupType=ALL, region-wide, memoised), and backup:ListProtectedResources (shared).
+
+#### Draft decision: DynamoDB check definitions
+- DDB-01: the AWS owned key (the default, no SSEDescription) and the AWS managed key (aws/dynamodb) are both "not using CMK".
+- DDB-02 reads the rating rows literally: "Either backups or PITR enabled" is a vulnerable row, so a table needs **both** PITR and a backup to be compliant. A backup is an AWS Backup recovery point or any AVAILABLE DynamoDB backup (on-demand, system or AWS_BACKUP type).
+  - This differs on purpose from RDS-09, where retention > 0 is compliant. RDS automated backups are snapshots plus PITR, while DynamoDB PITR is PITR only. **Confirm in review.** The lenient alternative would make PITR alone compliant.
+  - If AWS Backup or ListBackups cannot be read, the error is recorded with a note and only the remaining sources are used. The status can therefore be VULNERABLE (partial) with errors attached, never clean.
+- DDB-03: DeletionProtectionEnabled false is vulnerable.
+- moto gap: ListProtectedResources is not implemented (D-042), so tests stub `BackupCollector.protected_resources`.
+- Note: someone else has modified `services/backup/collector.py` in the working tree. `protected_resources()` is still there, and DDB-02 depends on it.
+
+### ECR
+| ID | Module | Logic |
+|---|---|---|
+| ECR-01 | ecr_repository_exposed | GetRepositoryPolicy through `findings()`. `RepositoryPolicyNotFoundException` means no policy, which is compliant. Public unconditional statements or foreign accounts are vulnerable (remark: cross-account). |
+| ECR-02 | scan_on_push_disabled_for_images | Registry plus repository level (remark). Compliant when a registry rule with frequency SCAN_ON_PUSH or CONTINUOUS_SCAN has a WILDCARD filter matching the repository name, or when the scan type is BASIC and the repository-level `scanOnPush` is true. With ENHANCED scanning the repository flag is ignored, as AWS ignores it. The registry config is attached as evidence; failing to read it is ERROR. |
+| ECR-03 | ecr_repo_not_encrypted_using_cmk | AES256 is vulnerable. KMS/KMS_DSSE without `kmsKey`, or with an AWS managed key, is vulnerable. A CMK is compliant (remark: verify `kmsKey`). |
+
+Calls: DescribeRepositories, GetRepositoryPolicy, GetRegistryScanningConfiguration.
+
+#### Draft decision: ECR check definitions
+- ECR-01: same exposure rule as VPC-06 and KMS-02. A missing repository policy is compliant.
+- ECR-02: effective scan-on-push is a matching registry rule (SCAN_ON_PUSH, or CONTINUOUS_SCAN, which also scans on push), or the repository-level flag under BASIC scanning only. Under ENHANCED scanning a repository that relies only on its own flag is flagged, and the reason says the flag is ignored.
+- ECR-03: AES256 and the AWS managed aws/ecr key are not CMKs.
+- moto gaps: none for the calls used. The ENHANCED case and the AWS-managed-key case are fixture-stubbed.
+
+### Glue
+| ID | Module | Logic |
+|---|---|---|
+| GLUE-01 | data_catalog_encryption | One resource per region, "Glue Data Catalog (<region>)". CatalogEncryptionMode DISABLED is "No encryption present". SSE-KMS with an AWS managed key (or no key) is "Encryption present, not using CMK". Connection password encryption being off is also vulnerable and sets "No encryption present". |
+| GLUE-02 | security_configuration_not_defined | Each job and crawler is checked. Vulnerable when no security configuration is attached, the named configuration does not exist, or the configuration leaves S3, CloudWatch Logs or job-bookmark encryption DISABLED (the three settings in the remark). No jobs and no crawlers is NOT_APPLICABLE. |
+
+Calls: GetDataCatalogEncryptionSettings, GetSecurityConfigurations, GetJobs, GetCrawlers.
+
+#### Draft decision: Glue check definitions
+- GLUE-01: connection password encryption is treated as part of catalog encryption (conservative). When it is off, the rating condition is "No encryption present", even if metadata uses a CMK.
+- GLUE-02: jobs and crawlers are evaluated; dev endpoints are deprecated and skipped. A security configuration counts only when all three encryption settings are enabled. That applies to crawlers too, even though job bookmarks do not apply to them (conservative). Resource names are "<name> (job)" or "<name> (crawler)" so they stay unique.
+- moto: everything used is supported, and tests use moto.
+
+### SSM
+| ID | Module | Logic |
+|---|---|---|
+| SSM-01 | parameter_encryption | String and StringList parameters are "No encryption present", and **every** such parameter is flagged. `details.name_suggests_secret` (a regex on the name: password, secret, token, api key, credential, ...) helps the reviewer triage, and a note explains it. SecureString with alias/aws/ssm is "Encryption present, not using CMK". SecureString with a CMK is compliant. |
+
+Calls: DescribeParameters only. GetParameter(s) is never called, and a test asserts no `get_parameter*` operation is recorded.
+
+#### Draft decision: SSM check definitions
+- Only DescribeParameters metadata is used; values are never read.
+- Every non-SecureString parameter is flagged "No encryption present" (flag more). A name-based hint marks likely secrets, but it does not decide the outcome. This may be noisy in accounts with many plain configuration parameters, and a reviewer may prefer to flag only the hinted names.
+- A SecureString with the AWS managed key (alias/aws/ssm, the default) is "not using CMK".
+
+### D-052 EFS, Inspector, GuardDuty, Network Firewall, SageMaker, WorkSpaces, Kinesis, AppFlow and Backup check definitions
+- Built by a subagent (group C); definitions below are from its notes, reviewed on integration.
+
+### Per service
+
+#### EFS (`services/efs/`)
+- EFS-01 `file_system_encryption`: not encrypted gives "No encryption present". The AWS managed key gives "Encryption present, not using CMK". A CMK is compliant.
+- EFS-02 `backup_disabled` (owner RDS-09): a backup policy of ENABLED is compliant. Otherwise the resource is vulnerable, with `rating_condition` set to `PARTIAL` when AWS Backup has recovery points (`shared/backups.aws_backup_protected`) and `NO_BACKUPS` otherwise. `PolicyNotFound` means not configured.
+- Draft decision **EFS checks**:
+  - The EFS backup policy is the native backup. A file system covered only by another AWS Backup plan is still vulnerable, with PARTIAL, mirroring RDS-09 (D-042).
+  - Collector: `EfsCollector.backup_policy_status` returns None on `PolicyNotFound`; any other error raises.
+  - moto gaps: `PutBackupPolicy` is not implemented (patched in tests), and `ListProtectedResources` is not implemented (patched).
+
+#### INSPECTOR (`services/inspector/`)
+- INSPECTOR-01 `aws_inspector_not_in_use`: one resource per account and region. Vulnerable if the state is not ENABLED, or if EC2, ECR or Lambda standard scanning is not ENABLED. Lambda code and code-repository states are recorded only. When vulnerable, a note asks the reviewer to verify no external scanner is used instead.
+- INSPECTOR-02 `inspector_exclusions`: NOT_APPLICABLE when Inspector is not enabled. Each vulnerable resource is either:
+  - a coverage entry with scanStatus INACTIVE (EXCLUDED_BY_TAG, UNMANAGED_EC2_INSTANCE, UNSUPPORTED_OS, ...) belonging to this account, or
+  - a SUPPRESS filter.
+  When neither exists, one compliant region resource is reported.
+- Draft decision **Inspector checks**:
+  - Inspector Classic is retired and not read. The Inspector v2 equivalents of Classic "exclusions" are coverage gaps plus suppression rules, and both are flagged (conservative).
+  - Partially enabled scanning is flagged.
+  - INACTIVE entries include stopped or terminated resources; these are flagged too and the reason names the code, so the reviewer can discard them.
+  - moto gaps: ListCoverage is not implemented. BatchGetAccountStatus is patched because of the wrapper (see blocker).
+
+#### GUARDDUTY (`services/guardduty/`)
+- GUARDDUTY-01 `guardduty_not_enabled`: with no detector, the region is one vulnerable resource "GuardDuty (<region>)". Each detector is vulnerable unless its Status is ENABLED. Features are recorded as details only.
+- Draft decision:
+  - There is deliberately no NOT_APPLICABLE case: a region without a detector is the finding.
+  - The tracker condition "Verify no external service" is a note.
+  - moto covers everything needed.
+
+#### NFW (`services/nfw/`)
+- NFW-01 `network_firewall_not_enabled`: one resource per VPC, using the read-only `VpcCollector.vpcs()`. A VPC is compliant if a firewall's VpcId is that VPC or a VPC endpoint association places an endpoint in it. Otherwise it is vulnerable. When a transit-gateway firewall exists in the region, the reason names it so the reviewer can check routing.
+- NFW-02 `deletion_protection_not_enabled`: per firewall, using `DeleteProtection`. Subnet and policy change protection are recorded as details.
+- Draft decision **Network Firewall**:
+  - Per-VPC evaluation flags more than a per-region "any firewall" test. It includes default VPCs.
+  - Central inspection (TGW, another account, or third-party appliances) is contextual and noted for manual confirmation.
+  - If a firewall cannot be described, that is an error and the VPCs stay flagged.
+  - moto gap: ListVpcEndpointAssociations is not implemented and raises a Python NotImplementedError; it is patched in tests.
+
+#### SAGEMAKER (`services/sagemaker/`)
+- SAGEMAKER-01 `notebook_data_encryption`: with no KmsKeyId, the volume is encrypted with an AWS managed key, which gives NOT_CMK. A KmsKeyId is classified with KMS.
+- SAGEMAKER-02 `root_access_enabled_for_sagemaker_instances`: vulnerable when RootAccess is not "Disabled". The default is Enabled.
+- SAGEMAKER-03 `sagemaker_instance_public_internet_acces`: notebooks are vulnerable when DirectInternetAccess is not "Disabled". Studio domains are vulnerable when AppNetworkAccessType is not "VpcOnly".
+- Draft decision:
+  - SAGEMAKER-01 and -02 cover notebook instances only, which is what the titles name.
+  - SAGEMAKER-03 also covers Studio domains, flagging more. The domain is the same exposure.
+  - "No encryption present" never applies to notebooks, because the volume is always encrypted.
+  - moto gap: domains are patched in tests.
+
+#### WORKSPACES (`services/workspaces/`)
+- WORKSPACES-01 `workspaces_storage_encryption`: if either the root or the user volume is unencrypted, the result is "No encryption present", and the reason names the volumes. When both are encrypted, the VolumeEncryptionKey is classified. `alias/aws/workspaces`, or no key at all, gives NOT_CMK.
+- Draft decision:
+  - A single unencrypted volume is enough for the higher-severity row (conservative).
+  - The resource name is `UserName (WorkspaceId)`. WorkSpaces Pools are not evaluated because they have no volume encryption setting.
+  - moto gap: creating WorkSpaces needs a registered directory, so fixture data is used.
+
+#### KINESIS (`services/kinesis/`, FirehoseCollector)
+- KINESIS-01 `firehose_delivery_stream_server_side_encryption`: depends on the stream's source.
+  - **DirectPut:** SSE must be ENABLED. AWS_OWNED_CMK gives NOT_CMK. A CUSTOMER_MANAGED_CMK key is classified.
+  - **KinesisStreamAsSource:** Firehose SSE does not apply, so the source stream's encryption is evaluated instead (Kinesis DescribeStreamSummary in the stream's region).
+  - **MSKAsSource / DatabaseAsSource without SSE:** vulnerable without a `rating_condition`, and the reason says source encryption was not evaluated.
+- Draft decision:
+  - SSE status other than ENABLED (for example ENABLING_FAILED) is treated as unencrypted.
+  - ListDeliveryStreams has no paginator, so the collector loops manually using ExclusiveStartDeliveryStreamName.
+  - moto gap: moto does not report SSE `Status`; tests add it.
+
+#### APPFLOW (`services/appflow/`)
+- APPFLOW-01 `flow_data_not_encrypted_using_cmk`: DescribeFlow `kmsArn` absent means the AWS managed key, which is vulnerable. Otherwise the key is classified with KMS.
+- Draft decision:
+  - ListFlows has no paginator, so the collector loops manually on nextToken.
+  - moto has no AppFlow, so fixtures are used throughout.
+
+#### BACKUP (`services/backup/`, collector extended; `protected_resources` unchanged)
+- Methods added to the collector: `vaults`, `vault_access_policy` (None on ResourceNotFoundException), `vault_notifications` (None on ResourceNotFoundException), `event_rules` (events ListRules, default bus), `rule_targets` (events ListTargetsByRule).
+- BACKUP-01 `no_backup_vault_access_policy_configured`: a vault is compliant only when its access policy has a Deny statement covering `backup:DeleteRecoveryPoint`. Wildcards and NotAction are handled. It is vulnerable when there is no policy, when the policy has no such Deny, or when the policy cannot be parsed.
+- BACKUP-02 `backup_vaults_not_encrypted_using_cmks`: vulnerable for EncryptionKeyType AWS_OWNED_KMS_KEY, a missing key, or an AWS managed key (`aws/backup`). A customer managed key is compliant.
+- BACKUP-03 `no_alerts_for_failed_backup_jobs`: a vault is compliant if either of these alerts on failed jobs:
+  - vault notifications with an SNS topic and the event BACKUP_JOB_COMPLETED (current; it carries FAILED) or BACKUP_JOB_FAILED (legacy);
+  - an ENABLED EventBridge rule on the default bus that has at least one target and a simple pattern: `source` includes aws.backup, `detail-type` is absent or includes "Backup Job State Change", `detail.state` is absent or includes FAILED, and `detail.backupVaultName` is absent or includes the vault.
+- Draft decision **AWS Backup checks**:
+  - BACKUP-01 goes beyond "a policy exists" and requires a Deny on recovery point deletion (conservative interpretation of the control's purpose).
+  - All vaults returned by ListBackupVaults with default parameters are evaluated, including Default and service-created vaults.
+  - BACKUP-03: EventBridge rules with complex patterns, on custom buses, or in other accounts are not counted, and a note says so. If rules cannot be read, the vault is recorded as an error.
+  - moto gaps: GetBackupVaultAccessPolicy, GetBackupVaultNotifications and ListProtectedResources are not implemented (moto returns 404, which the wrapper classifies as NotFound). These are patched in tests.
+
+### D-053 Integration of the parallel service work
+- Phase 7's last 29 services were built in parallel: the lead plus three subagents (user decision), each subagent confined to its own service and test folders with no AWS calls and no commits. The lead integrated shared changes, ran all gates and the live runs, and committed per service.
+- Shared helpers consolidated: `shared/kms_keys.py` (`key_manager`, `cmk_verdict`, `NO_ENCRYPTION`, `NOT_CMK`; merged from two agents' copies) and `shared/resource_policy.py` (`findings`, moved from the VPC-06 module; used by VPC-06, KMS-02, SQS-02, SES-02, ECR-01, CW-04, SNS-03). Older checks (S3-07, RDS-10, REDSHIFT-01, NEPTUNE-04) keep their own equivalent CMK logic.
+- Core: `inspector2:BatchGetAccountStatus` added to `READ_ONLY_EXCEPTIONS` and to the policy's read-only exceptions. It is the only API that reports whether Inspector is enabled, it changes nothing, and SecurityAudit grants it. Verified against the user's account.
+- EB-02: an HTTP listener counts as redirecting only if its default action and every listener rule redirect to HTTPS (or return a fixed response); `ElbCollector.rules` (DescribeRules) added.
+- IAM policy: Elastic Beanstalk DescribeEnvironmentResources reads underlying resources with the caller's permissions, so the supporting read actions (CloudFormation, Auto Scaling, EC2, ELB, SQS GetQueueUrl) are granted with it; confirm on a real Beanstalk environment. The policy is now 166 actions, 5,078 of 6,144 characters.
+- Trial (ap-south-1, all 23 subagent services): no errors. Vulnerable: CONFIG-01/02 (no recorder), CW-02/03 (no trail to CloudWatch Logs), SECHUB-01, GUARDDUTY-01, INSPECTOR-01 (not enabled), GLUE-01 (catalog not encrypted), NFW-01 (no firewall in either VPC).
+- Affects: all Phase 7 services from CW onwards.
+

@@ -29,3 +29,6 @@ thresholds:
 
   # Lambda: flag runtimes deprecated or deprecating within this many days (LAMBDA-08)
   runtime_deprecation_days: 180
+
+  # Neptune: minimum backup retention in days (NEPTUNE-03)
+  backup_retention_days: 7

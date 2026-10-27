@@ -93,6 +93,15 @@ class ElbCollector(Collector):
             lambda: self.paginate("describe_listeners", "Listeners", LoadBalancerArn=arn),
         )
 
+    def rules(self, listener_arn: str) -> list[dict[str, Any]]:
+        """Listener rules, including the default rule (DescribeRules, up to 400 per call)."""
+        return self.memo(
+            ("rules", listener_arn),
+            lambda: self.paginate(
+                "describe_rules", "Rules", ListenerArn=listener_arn, PageSize=400
+            ),
+        )
+
     def ssl_policy_protocols(self, name: str) -> list[str]:
         def fetch() -> list[str]:
             policies = self.paginate("describe_ssl_policies", "SslPolicies", Names=[name])

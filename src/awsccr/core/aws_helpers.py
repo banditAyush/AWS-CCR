@@ -35,6 +35,7 @@ READ_ONLY_EXCEPTIONS = frozenset(
         "GenerateCredentialReport",  # IAM: builds the read-only credential report
         "AssumeRole",  # STS: obtains audit credentials, changes no resources
         "HeadBucket",
+        "BatchGetAccountStatus",  # Inspector2: reads whether scanning is enabled (D-053)
     }
 )
 # Read operations that return secret values or customer data rather than

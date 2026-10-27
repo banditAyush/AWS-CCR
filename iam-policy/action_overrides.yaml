@@ -22,6 +22,17 @@ actions:
   apigateway:GetClientCertificates: [apigateway:GET]
   apigatewayv2:GetApis: [apigateway:GET]
   apigatewayv2:GetStages: [apigateway:GET]
+  # Elastic Beanstalk reads the environment's underlying resources with the caller's
+  # permissions (verify on a real environment, D-053).
+  elasticbeanstalk:DescribeEnvironmentResources:
+    - elasticbeanstalk:DescribeEnvironmentResources
+    - cloudformation:DescribeStackResource
+    - cloudformation:DescribeStackResources
+    - autoscaling:DescribeAutoScalingGroups
+    - autoscaling:DescribeLaunchConfigurations
+    - ec2:DescribeInstances
+    - elasticloadbalancing:DescribeLoadBalancers
+    - sqs:GetQueueUrl
   # Known mismatches to add when a collector starts calling them:
   # s3:HeadBucket: [s3:ListBucket]
   # s3:GetBucketLifecycleConfiguration: [s3:GetLifecycleConfiguration]
@@ -42,3 +53,6 @@ readonly_exceptions:
   apigateway:GET: >-
     API Gateway's read permission for management APIs (HTTP GET on resource
     paths); it cannot change anything.
+  inspector2:BatchGetAccountStatus: >-
+    Reads the account's Inspector activation and scan-type status; the only API
+    that reports it. Also granted by the AWS managed SecurityAudit policy.
