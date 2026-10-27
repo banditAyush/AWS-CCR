@@ -98,15 +98,20 @@
 | EKS-04 | k8s_cluster_logging_disabled | done | moto |  |
 | EKS-05 | node_group_iam_policies_too_permissive | done | moto | owner IAM-05 |
 | EKS-06 | eks_secrets_not_encrypted_using_cmks | done | moto |  |
+| ELB-01 | elb_access_logging_disabled | done | moto | overlap owner (EB-01); shared/elb_logging.py |
+| ELB-02 | review_elb_security_groups_for_unrestricted_access | done | moto | owner EC2-08 |
+| ELB-03 | app_load_balancer_using_insecure_ssl_protocols | done | moto |  |
+| ELBV2-01 | elb_deletion_protection_disabled | done | moto |  |
+| ELBV2-02 | drop_invalid_header_fields_disabled_for_albs | done | moto |  |
 
 ## Last session summary
 
 - Phases 1-6 done. Phase 7 in progress, sequential for the large services; subagents (3-4 at a time) allowed for the 28 small services at the end (user decision).
 - Phase 7 order: S3, RDS, VPC, CloudTrail, Lambda, EKS, ELB, ELBv2, WAF (moved up: owns APIGW-01 and CF-02), CloudFront, KMS, API Gateway, then the rest in catalog order (Redshift before EMR).
-- S3 done (D-039, D-040); user approved continuing after the S3 check-in. RDS done (D-041, D-042). User approved running VPC through API Gateway without check-ins. VPC done (D-043). CloudTrail done (D-044). Lambda and EKS done (D-045).
+- S3 done (D-039, D-040); user approved continuing after the S3 check-in. RDS done (D-041, D-042). User approved running VPC through API Gateway without check-ins. VPC done (D-043). CloudTrail done (D-044). Lambda and EKS done (D-045). ELB and ELBv2 done (D-046).
 - Real-account runs: profile `ayush-personal`, region `ap-south-1`, standing read-only authorization. The testbed is destroyed, so most new checks return NOT_APPLICABLE there.
-- Full test suite takes about 4-5 minutes (run pytest in the background).
+- Run the full suite in parallel: `.venv/bin/pytest -q -n auto` (serial runs exceed 10 minutes).
 
 ## Next action
 
-ELB (3; ELB-02 owner EC2-08, ELB-01 owns EB-01), ELBv2 (2), then WAF, CloudFront, KMS, API Gateway.
+WAF (2; WAF-01 owns APIGW-01 and CF-02, needs a global pass for CloudFront scope), then CloudFront (7), KMS (2), API Gateway (6).

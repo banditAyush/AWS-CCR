@@ -359,3 +359,13 @@ Judgment calls made during the autonomous build. Review in one batch at the end.
 - moto gaps: ListFunctionUrlConfigs, DescribeClusterVersions (stubbed); GetFunctionCodeSigningConfig has no attach (stubbed for the compliant case).
 - Trial: no functions or clusters in ap-south-1; no errors.
 - Affects: LAMBDA-01..08, EKS-01..06, IAM-05 overlap members.
+
+### D-046 ELB / ELBv2 check definitions and parallel tests
+- One collector (`services/elb/collector.py`) reads Classic (`elb`) and v2 (`elbv2`) load balancers and normalises them; ELBv2 checks import it. Classic ARNs are built as `arn:<partition>:elasticloadbalancing:<region>:<account>:loadbalancer/<name>`.
+- ELB-01 (owner, `shared/elb_logging.py`, reused by EB-01): Classic `AccessLog.Enabled`, v2 `access_logs.s3.enabled`; Gateway LBs skipped (no access logs).
+- ELB-02 (owner EC2-08): every security group on Classic and Application LBs (and NLBs that have groups) via `shared/sg_resource_check.py`. Internet-facing LBs are expected to accept public traffic on their listener ports; the scheme is recorded and a note asks the reviewer to judge (tracker severity is blank, TBD).
+- ELB-03: SSLv2/SSLv3/TLSv1/TLSv1.1 allowed by a TLS listener, from the ALB/NLB security policy (DescribeSSLPolicies) or the Classic listener policy attributes. LBs without an HTTPS/TLS listener are not evaluated (an HTTP-only listener is not an SSL-protocol finding).
+- ELBV2-01: `deletion_protection.enabled` on v2 LBs (Classic has no such setting). ELBV2-02: `routing.http.drop_invalid_header_fields.enabled` on Application LBs.
+- Tests: `pytest-xdist` added to the dev dependencies; the full suite runs with `pytest -n auto` (it had grown past 10 minutes serially).
+- Trial: no load balancers in ap-south-1; no errors.
+- Affects: ELB-01..03, ELBV2-01..02, EB-01.
