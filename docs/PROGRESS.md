@@ -103,15 +103,17 @@
 | ELB-03 | app_load_balancer_using_insecure_ssl_protocols | done | moto |  |
 | ELBV2-01 | elb_deletion_protection_disabled | done | moto |  |
 | ELBV2-02 | drop_invalid_header_fields_disabled_for_albs | done | moto |  |
+| WAF-01 | waf_is_not_in_use | done | moto/stub | overlap owner (APIGW-01, CF-02); shared/waf.py; global pass |
+| WAF-02 | logging_is_not_enabled_for_amazon_waf_web_access_control_lists | done | moto/stub | global pass |
 
 ## Last session summary
 
 - Phases 1-6 done. Phase 7 in progress, sequential for the large services; subagents (3-4 at a time) allowed for the 28 small services at the end (user decision).
 - Phase 7 order: S3, RDS, VPC, CloudTrail, Lambda, EKS, ELB, ELBv2, WAF (moved up: owns APIGW-01 and CF-02), CloudFront, KMS, API Gateway, then the rest in catalog order (Redshift before EMR).
-- S3 done (D-039, D-040); user approved continuing after the S3 check-in. RDS done (D-041, D-042). User approved running VPC through API Gateway without check-ins. VPC done (D-043). CloudTrail done (D-044). Lambda and EKS done (D-045). ELB and ELBv2 done (D-046).
+- S3 done (D-039, D-040); user approved continuing after the S3 check-in. RDS done (D-041, D-042). User approved running VPC through API Gateway without check-ins. VPC done (D-043). CloudTrail done (D-044). Lambda and EKS done (D-045). ELB and ELBv2 done (D-046). WAF done (D-047).
 - Real-account runs: profile `ayush-personal`, region `ap-south-1`, standing read-only authorization. The testbed is destroyed, so most new checks return NOT_APPLICABLE there.
 - Run the full suite in parallel: `.venv/bin/pytest -q -n auto` (serial runs exceed 10 minutes).
 
 ## Next action
 
-WAF (2; WAF-01 owns APIGW-01 and CF-02, needs a global pass for CloudFront scope), then CloudFront (7), KMS (2), API Gateway (6).
+CloudFront (7; CF-02 uses shared/waf.py), then KMS (2), API Gateway (6; APIGW-01 uses shared/waf.py). After API Gateway, the 28 small services may use subagents 3-4 at a time (user decision).

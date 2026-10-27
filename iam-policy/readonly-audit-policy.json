@@ -6,7 +6,9 @@
       "Effect": "Allow",
       "Action": [
         "access-analyzer:ListAnalyzers",
+        "apigateway:GET",
         "backup:ListProtectedResources",
+        "cloudfront:ListDistributions",
         "cloudtrail:DescribeTrails",
         "cloudtrail:GetEventSelectors",
         "cloudtrail:GetTrailStatus",
@@ -75,7 +77,10 @@
         "s3:GetBucketPublicAccessBlock",
         "s3:GetBucketVersioning",
         "s3:GetEncryptionConfiguration",
-        "s3:ListAllMyBuckets"
+        "s3:ListAllMyBuckets",
+        "wafv2:GetLoggingConfiguration",
+        "wafv2:GetWebACLForResource",
+        "wafv2:ListWebACLs"
       ],
       "Resource": "*"
     }

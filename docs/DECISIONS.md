@@ -369,3 +369,13 @@ Judgment calls made during the autonomous build. Review in one batch at the end.
 - Tests: `pytest-xdist` added to the dev dependencies; the full suite runs with `pytest -n auto` (it had grown past 10 minutes serially).
 - Trial: no load balancers in ap-south-1; no errors.
 - Affects: ELB-01..03, ELBV2-01..02, EB-01.
+
+### D-047 WAF check definitions and API Gateway permissions
+- WAF-01 (owner, `shared/waf.py`; APIGW-01 and CF-02 reuse it) has a global pass: regional tasks cover Application Load Balancers (GetWebACLForResource) and API Gateway REST stages (`webAclArn` on the stage); the global task covers CloudFront distributions (`WebACLId`). Each unprotected resource is vulnerable with `rating_condition` "Public endpoint" (internet-facing ALB, non-PRIVATE API, every distribution) or "Private endpoint".
+- Not covered: AppSync, Cognito user pools, App Runner, Verified Access (logged as a limitation). WAF Classic (end of life) is not read.
+- WAF-02 (global pass): REGIONAL web ACLs per region and CLOUDFRONT web ACLs (us-east-1) without a logging configuration.
+- `WAFNonexistentItemException` means "none" (no web ACL / no logging), not an error; other failures are errors.
+- Minimal API Gateway (`services/apigw`) and CloudFront (`services/cf`) collectors were added now; those services extend them.
+- IAM policy: API Gateway management reads map to `apigateway:GET` (its permissions are HTTP verbs), listed as a read-only exception in `action_overrides.yaml`.
+- Trial: no ALBs, REST APIs, distributions or web ACLs; both tasks clean, no errors.
+- Affects: WAF-01, WAF-02, APIGW-01, CF-02.

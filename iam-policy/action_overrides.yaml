@@ -16,6 +16,9 @@ actions:
   s3:GetObjectLockConfiguration: [s3:GetBucketObjectLockConfiguration]
   s3:GetPublicAccessBlock: [s3:GetBucketPublicAccessBlock]
   s3control:GetPublicAccessBlock: [s3:GetAccountPublicAccessBlock]
+  # API Gateway management permissions are HTTP verbs on resource paths.
+  apigateway:GetRestApis: [apigateway:GET]
+  apigateway:GetStages: [apigateway:GET]
   # Known mismatches to add when a collector starts calling them:
   # s3:HeadBucket: [s3:ListBucket]
   # s3:GetBucketLifecycleConfiguration: [s3:GetLifecycleConfiguration]
@@ -33,3 +36,6 @@ readonly_exceptions:
   iam:GenerateCredentialReport: >-
     Builds the account credential report that GetCredentialReport reads; it
     changes no resource. Also granted by the AWS managed SecurityAudit policy.
+  apigateway:GET: >-
+    API Gateway's read permission for management APIs (HTTP GET on resource
+    paths); it cannot change anything.
