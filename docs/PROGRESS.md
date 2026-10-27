@@ -10,7 +10,7 @@
 | 4 IAM | done |
 | 5 Real-account trial run (stop and ask) | done |
 | 6 Excel reporter and IAM policy generator | done |
-| 7 Remaining services | in progress |
+| 7 Remaining services | done |
 
 ## Checks
 
@@ -200,4 +200,4 @@
 
 ## Next action
 
-Completion: make `tests/test_catalog_coverage.py` strict, confirm `awsccr validate --strict`, run a full real-account run of all services, then write `docs/FINAL_REPORT.md` and stop.
+None: the runbook is complete (see docs/FINAL_REPORT.md). Remaining items are the user's review tasks listed there.

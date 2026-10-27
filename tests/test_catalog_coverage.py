@@ -7,7 +7,7 @@ from awsccr.core.coverage import coverage, load_deferred
 from awsccr.core.registry import discover
 
 # Tightened as services land; True at completion (runbook).
-STRICT = False
+STRICT = True
 
 
 def test_catalog_coverage() -> None:
