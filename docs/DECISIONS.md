@@ -883,3 +883,13 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - **Results layout.** Run details (scan, regions, start and finish, tool version and catalog hash when recorded) moved from the subtitle to a panel under the donut. The service list fades at the bottom to show it scrolls.
 - **Accessibility.** A skip link, `aria-current` on the rail, visible `:focus-visible` rings, 42 px controls, and `prefers-reduced-motion` respected.
 - Affects: `web/static/{style.css,fonts/}`, `web/templates/{base,results,ai,home}.html`, `web/app.py` (step progress), `pyproject.toml` (package data).
+
+### D-070 Engagement documentation (Phase F)
+- `docs/ENGAGEMENT_GUIDE.md` is the end-to-end procedure, following the UI's six steps:
+  - **Before:** read-only policy, profile, written agreement on AI and cloud use, and the Claude data settings (training off, no `/feedback`, the folder's own telemetry settings).
+  - **The six steps:** Access, Scope, Run, Results, AI review (agentic and structured modes, approvals, findings review), and Evidence and export.
+  - **After:** folders are kept; real data lives in `runs/`, `vault/` and `exports/`.
+  - **Troubleshooting:** built from the issues hit in the E6 dry run.
+- `docs/COMMANDS.md` is a one-page quick reference of every command (CLI, `./ccr`, structured mode, evidence, maintenance scripts, environment variables). It marks which commands call AWS (all read-only). Every documented `awsccr` and `./ccr` command was parsed against the real CLI parser before commit.
+- The README leads with the engagement workflow and links both documents.
+- The guide documents one behaviour gap rather than changing code in this docs-only phase: `awsccr run --engagement` does not mask the scan (the UI does), so the guide says to run `awsccr mask` after a CLI scan.

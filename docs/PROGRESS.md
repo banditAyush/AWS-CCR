@@ -210,9 +210,9 @@
 | E4b | Pluggable model backends (`awsccr ai run`) | done (D-062) |
 | E5 | AI review page in the UI (backend picker, approvals, findings preview, export) | done (D-063) |
 | E6 | Dry run on `~/engagements/trial-preview` | done by the user; follow-ups D-064 to D-066 |
-| F | `docs/ENGAGEMENT_GUIDE.md`, README | pending |
+| F | `docs/ENGAGEMENT_GUIDE.md`, `docs/COMMANDS.md`, README | done (D-070) |
 | D | Docker image (last) | pending |
 
 ## Next action
 
-Live check of evidence capture on `trial-preview` (needs the user's OK: read-only AWS CLI calls with profile `ayush-personal`). Optionally have the writer redraft the 4 QA-failed findings with per-resource commands. Then Phase F (`docs/ENGAGEMENT_GUIDE.md`, README), then Phase D (container).
+Phase D (container), when the user asks. Decide first: whether the image includes the AWS CLI (evidence capture needs it), and keep Claude Code on the host working in the mounted engagement folder. Open from E6 (user, optional): redraft IAM-04 and NFW-01 in `trial-preview`, then capture evidence again and export. Possible follow-up: make `awsccr run --engagement` mask automatically, like the UI (D-070).

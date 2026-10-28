@@ -1,0 +1,237 @@
+# Engagement guide
+
+How to run one client configuration review with aws-ccr, from first contact to the final
+report. Each client gets its own folder, and nothing is shared between clients. Every
+command used here is listed in [COMMANDS.md](COMMANDS.md).
+
+```
+Before  ->  1 Access  ->  2 Scope  ->  3 Run  ->  4 Results  ->  5 AI review  ->  6 Downloads  ->  After
+```
+
+The six steps match the rail at the top of the web UI. A step shows a tick once it is
+done.
+
+---
+
+## Before the engagement
+
+**One-time setup on your laptop**
+```sh
+python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+```
+The AWS CLI v2 must be installed for evidence capture (`aws --version`).
+
+**From the client**
+1. **Read-only access.**
+   - Ask for a role or user with exactly the actions in
+     `iam-policy/readonly-audit-policy.json`. Every action is read-only, and no mutating
+     call is ever made.
+   - Run `awsccr gen-policy --check` first to make sure the file is current.
+2. **An AWS profile on your laptop.** Configure it for that access, for example
+   `[profile acme-audit]` in `~/.aws/config`. Assume-role with External ID and MFA, and
+   temporary keys, also work; pasted keys stay in memory only.
+3. **Written agreement on AI use.**
+   - Agents and models only ever see pseudonymised data (tokens such as `S3-BUCKET-1`).
+   - Still record whether the client allows that masked data to go to a cloud model
+     (Claude Code on your Pro login, OpenAI, Gemini, Claude API), or only to local models.
+   - Cloud model backends stay blocked per engagement until you allow them.
+
+**Your Claude account (agentic mode uses your Pro login)**
+- In claude.ai, go to Settings, then Privacy, and turn off **Help improve Claude**.
+  Conversations are then not used for training and are kept for 30 days rather than
+  5 years.
+- Never use `/feedback` in an engagement session. A feedback report uploads the
+  conversation and is kept longer.
+- The rendered settings already turn off telemetry, error reporting, `/feedback` and
+  surveys for that folder, and keep local transcripts for 7 days.
+- Terms change. Re-check Anthropic's current consumer terms before an engagement where
+  this matters.
+
+---
+
+## Start: create the engagement
+
+```sh
+.venv/bin/awsccr serve          # http://127.0.0.1:8080, localhost only
+```
+On **Engagements**, enter the client name, an optional folder name (for example
+`acme-2026-11`) and notes, then click **Create engagement**. The folder is created under
+`~/engagements/`:
+
+| Path | Contents | Who sees it |
+|---|---|---|
+| `engagement.yaml` | Client, dates, confirmed scope, allowed cloud models | You |
+| `checks.yaml` | This engagement's check thresholds (editable on Scope) | You |
+| `backends.yaml` | Model backends for structured mode (no keys) | You |
+| `runs/` | Raw scans and evidence, with real identifiers (owner-only) | You only |
+| `vault/` | Token map for re-identification (owner-only) | You only |
+| `masked/` | Pseudonymised scans | You and agents |
+| `work/`, `report/` | Agent triage, QA, approvals, draft findings (masked) | You and agents |
+| `exports/` | Final deliverables, with real identifiers | You |
+
+## 1. Access
+
+1. Choose **Named profile**, **Assume role** or **Temporary keys**, and the home region.
+2. Click **Connect and show account**.
+3. Check the account ID and identity shown. Only if it is the client account you are
+   authorised to review, click **Yes, this is the right account**.
+
+Nothing reaches AWS beyond the identity check until you confirm.
+
+## 2. Scope
+
+- Pick regions, or **All enabled regions**. Global services (IAM, S3, CloudFront,
+  Route 53) run once.
+- Pick services; all are selected by default.
+- Optionally adjust thresholds in **Check configuration**. These are this engagement's
+  copy, for example `backup_retention_days`.
+- Click **Start scan**.
+
+Starting the scan saves the scope (profile or role, regions, account ID; never
+credentials). Agents use it for `./ccr rerun`.
+
+## 3. Run
+
+Progress is shown live. When the scan ends:
+- it is written to `runs/<client>/<time>/`;
+- it is **pseudonymised and verified** into `masked/<time>/`.
+
+If the masking check fails, the page says so. Do not use agents on that scan.
+
+## 4. Results
+
+- The summary strip, status donut and per-service bars are all clickable filters.
+- The **Checks** table links to each check's resources, reasons and raw details.
+- **Error** means the tool could not check, for example AccessDenied or a service not
+  enabled. Treat it as unknown, never as clean. Fix access and re-run those checks.
+- **Manual review** checks carry evidence for you to judge.
+- Checks marked *do not report* still run, but are flagged.
+- The Excel tracker is on **Downloads**: **Generate Excel tracker** fills a copy of the
+  review tracker. The master is never modified.
+
+## 5. AI review
+
+AI review always works on `masked/`. Pick one of the two modes; both write the same
+files and pass the same validation.
+
+### Mode A: Claude Code agent team (agentic)
+
+1. On **AI review**, under Readiness, click **Set up agent team** (or run
+   `awsccr agent --engagement <folder> init`).
+2. In a terminal:
+   ```sh
+   cd ~/engagements/acme-2026-11
+   claude
+   ```
+   - Trust the folder and approve its hook and settings when asked; they are the
+     guardrails.
+   - Never start it with `--dangerously-skip-permissions`.
+3. Type: *Follow the runbook in CLAUDE.md for this engagement. Stop at each gate.*
+4. What the lead agent does:
+   - **Status:** summarises `./ccr status`.
+   - **Errors:** the operator explains them in `work/operator.md` and proposes re-runs.
+     **You say yes** before any `./ccr rerun`.
+   - **Triage:** analysts work through the vulnerable and manual-review checks in parallel
+     and write `work/triage/<ID>.json`.
+   - **Gate:** it stops for your approvals (see "Approve triage" below). Tell it
+     "approvals done".
+   - **Findings:** the writer drafts `report/findings/<ID>.json` for approved items, using
+     only `./ccr repro` commands.
+   - **QA:** the QA agent writes `work/qa.json`; failures go back to the writer (at most
+     two rounds).
+
+Guardrails, enforced by Claude Code rather than by the prompt:
+- The only shell command allowed is `./ccr`.
+- Reads are limited to `masked/`, `work/`, `report/` and `.claude/`; writes to `work/` and
+  `report/`.
+- `aws`, `curl`, web access, `runs/`, `vault/` and `~/.aws` are blocked.
+
+### Mode B: any model (structured)
+
+Use this for local models (Ollama, vLLM, LM Studio) or other providers (OpenAI, Gemini,
+Claude API).
+
+1. Edit the engagement's `backends.yaml` so the model names match what you actually run
+   or subscribe to.
+2. For a cloud model, set its key in the environment before starting the UI (for example
+   `export GEMINI_API_KEY=...`). Then click **Allow** in the Models table, only if the
+   client agreed.
+3. In the **Models** section, pick a backend for each stage and click **Run triage**,
+   **Draft findings** or **Run QA**. Progress appears in the job panel.
+
+The model gets no tools. Each reply is checked against the schema and the validation
+rules and retried with the problems up to twice. Only valid output is written. Every
+call is logged in `work/transcripts/`.
+
+### Approve triage (both modes)
+
+In **AI review**, under **Triage**, open each pending item and read the justification and
+evidence. Then:
+- for checks whose severity depends on context (TBD), pick the rating row;
+- optionally override the impact or add a note;
+- click **Approve** or **Reject**.
+
+**Approve all pending confirms as proposed** approves only *confirm* decisions.
+False-positive and needs-info items are always decided one by one.
+
+### Review findings
+
+**Findings** shows each finding in the report format, with its QA verdict. **Show real
+identifiers (local only)** reveals real names in the preview, and the Copy buttons copy
+one field or the whole finding.
+
+## 6. Evidence and export
+
+In **AI review**, the **Final report** card has three steps:
+
+1. **Capture evidence.** This needs confirmed access in the current UI session.
+   - It runs each finding step's read-only AWS CLI command against the confirmed account,
+     with only that session's credentials.
+   - The output (secrets masked, trimmed to 40 lines) is attached under the step. The full
+     redacted output is kept in `runs/evidence/<time>/`.
+   - Agents never see evidence.
+2. **Export.**
+   - It validates everything, then writes `exports/findings_<time>.md` and a `.zip`
+     (findings, evidence files, approvals) with real identifiers.
+   - The button reads **Export anyway (N not QA-passed)** when findings failed QA. Decide
+     whether to fix them first.
+3. **Use it.** Download the Markdown, preview it in the page, or copy field by field into
+   your report tool.
+
+Status meanings in the evidence:
+- **ok:** the command succeeded.
+- **error:** the command returned an error. Errors are often the proof, for example
+  `NoSuchEntity` for a missing password policy.
+- **manual:** the command needs a value from an earlier step's output. Run it by hand.
+- **refused:** the command could return secret values or data content, so it is never run.
+
+Downloads also lists the **Final report** files and **Export zip** (the raw scan for
+hand-over).
+
+---
+
+## After the engagement
+
+- The folder stays where it is; the tool never deletes engagement folders. Keep it for
+  reference or re-tests.
+- `runs/`, `vault/` and `exports/` hold real client data. Keep the laptop disk encrypted
+  and archive or remove the folder under your retention agreement with the client.
+- Revoke or delete the client's audit access once you no longer need it.
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| Export does nothing new; the old report is still listed | Export was refused. The reason is shown in the Final report card, and the problems are listed under Readiness. Fix them, or re-draft the item. |
+| Evidence step shows a command error such as `invalid choice` | The command was wrong. Repro commands are checked against the AWS CLI (`scripts/check_repro_cli.py`); report it so the catalog can be fixed. |
+| Evidence step is **manual** | It needs a value (trail name, detector ID) from an earlier step's output. Run it by hand with that value. |
+| A step's output proves nothing about the resource (for example your own MFA devices) | The finding was drafted with a generic command. Ask the writer to redraft that finding (`./ccr repro <ID> --resource <token>` now names the resource), then capture again. |
+| `./ccr rerun` refused | There is no confirmed scope (start the first scan from the UI), the engagement uses pasted keys or MFA (re-run from the UI), or the profile now points at another account. |
+| A cloud model is greyed out or refused | Not allowed for this engagement. Click **Allow** once the client agrees. Also check its key variable is set in the shell that started `awsccr serve`. |
+| Model run items fail after 3 attempts | The model could not produce valid JSON for that item. Try `--checks <ID>` again, a larger model, or another backend. Read `work/transcripts/<stage>-<ID>.jsonl` for its replies. |
+| "Masking verification FAILED" | Do not give that scan to agents. Run `awsccr mask --engagement <folder>` again and report the problem. |
+| A scan shows many ERROR checks | The audit role lacks permissions, or a service is not enabled in that region. Compare against `iam-policy/readonly-audit-policy.json`. |
+| A CLI scan is missing from AI review | `awsccr run --engagement` does not mask. Run `awsccr mask --engagement <folder>`. |
+| Port 8080 in use | Run `awsccr serve --port 8081`. |
