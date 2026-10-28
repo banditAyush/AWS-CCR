@@ -231,3 +231,15 @@ button.copy { background: transparent; color: var(--muted); border: 1px solid va
 button.copy:hover { color: var(--accent); border-color: var(--accent); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 @media (max-width: 720px) { dl.fields { grid-template-columns: 1fr; } dl.fields dd { border-top: 0; padding-top: 0; } }
+
+/* ---------- final report ---------- */
+.card.final { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.kpis.compact { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin-bottom: 14px; }
+.kpis.compact .kpi { box-shadow: none; padding: 10px 14px; }
+.kpis.compact .kpi b { font-size: 22px; }
+.final-steps { margin: 0; padding-left: 20px; display: grid; gap: 14px; }
+.final-steps li { display: grid; gap: 6px; justify-items: start; }
+.final-steps li form.inline { margin: 2px 0 0; }
+ul.files { margin: 4px 0 0; padding-left: 18px; }
+.preview { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
+.preview pre { max-height: 560px; overflow: auto; white-space: pre-wrap; margin-top: 10px; }

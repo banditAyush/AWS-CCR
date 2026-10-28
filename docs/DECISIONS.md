@@ -801,3 +801,42 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - **Export final report** refuses while `validate-work` reports problems. Otherwise it writes masked `report/findings.md`, plus `exports/findings_<UTC>.md` and `exports/findings_<UTC>.zip` (findings.md, findings/*.json and approvals.json) with real identifiers and the profile restored. Exports land next to the other downloads; nothing is deleted.
 - The live-progress JS is shared by the Run and AI pages (`[data-events]`); copy buttons and confirm prompts are generic (`data-copy`, `data-copy-from`, `data-confirm`).
 - Affects: new `src/awsccr/web/ai.py`, `templates/ai.html`; `app.py` (routes, shared SSE stream), `state.py` (AI jobs), `static/{app.js,style.css}`, `templates/run.html`.
+
+### D-064 Final report: easy to find, QA gate on export (after the E6 dry run)
+- E6 found that the Export button was easy to miss (at the bottom of Findings). AI review now opens with a **Final report** card:
+  - counts: findings, QA passed and failed, findings with evidence;
+  - three steps: capture evidence, export, then use the file (links to the latest exports with an in-page Markdown preview and "Copy all");
+  - a successful export lands on its preview.
+- Downloads has a **Final report** section listing `exports/findings_*` (newest first, with preview links) above the other exports.
+- Export still blocks on validation problems. When findings failed QA or have no QA verdict, the button reads "Export anyway (N not QA-passed)" and asks for confirmation.
+- "Approve all pending confirms" keeps its scope: false-positive and needs-info decisions are approved one by one. The user confirmed this is intended.
+- Model runs and evidence capture share one background-job panel near the top of the page.
+
+### D-065 Proof-of-concept evidence capture
+- **Who runs it.** The user, via "Capture evidence" in the UI (needs connected and confirmed access in this session) or `awsccr evidence --engagement DIR --profile P --account-id ID`. Never agents: it is not an `awsccr agent` command, and its output sits under `runs/`, which agents cannot read.
+- **What runs.** For each command step of each finding:
+  - tokens are replaced with real values and `--profile` is dropped;
+  - steps with a remaining placeholder (a value from an earlier step's output) are marked **manual**;
+  - a command must pass the read-only rule and the shell-operator check, both masked and real;
+  - a deny-list refuses commands that return confidential values or data content (Secrets Manager secret values, SSM parameters, decryption flags, S3 objects, Lambda code, EC2 Windows passwords, ECR login tokens, STS session or federation tokens; the exact list is `evidence.DENY_RE`);
+  - commands run as the AWS CLI via `subprocess` without a shell (timeout 60 s, `--output json --no-cli-pager`).
+- **Credentials.**
+  - The connected session's frozen credentials are passed only as environment variables. `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` are set to `/dev/null`, so no other profile or role can be used. No pager, and instance metadata is disabled.
+  - The live account must equal the scan's confirmed account (`scope.account_id`); the CLI also checks `--account-id`.
+- **Output.**
+  - JSON is pretty-printed and redacted: Lambda `Environment.Variables` and `UserData` values are fully masked; string values under sensitive key names are masked, except setting-like names (…LastUsed, …Enabled, …Length, …Id, …); every string is scrubbed with `core.redact.scrub_text`.
+  - The credential report is decoded to CSV. stderr is kept (NoSuchEntity and AccessDenied are evidence).
+  - The report shows the first 40 lines; the full redacted output is a file.
+- **Storage.** `runs/evidence/<UTC>/` (0700): `evidence.json` (command as run, time, account, exit code, status, trimmed output) plus `<CHECK>-<step>.txt` (0600). Re-capture creates a new folder; the latest is used.
+- **Rendering.**
+  - Under each step there is a fenced block (`$ command`, `# captured <UTC> · exit code N`, output), or a one-line manual/refused note.
+  - Only the real-identifier view, `exports/findings_<UTC>.md` and the export zip (`evidence/*.txt`) contain evidence.
+  - The masked `report/findings.md` never does, and `validate-work`'s leak check stays clean.
+  - Findings show an "evidence n/m" badge.
+- Affects: new `src/awsccr/evidence.py`; `agents/report.py` (optional evidence callback), `web/{ai.py,app.py,state.py,templates}`, `cli.py`.
+
+### D-066 Repro commands name the resource
+- E6 QA found commands that prove nothing about the affected resource, e.g. `aws iam list-mfa-devices` without `--user-name` lists the caller's own devices.
+- The generator now also renders *optional* resource-identifying parameters as `--flag {placeholder?}`: UserName, RoleName, InstanceIds, GroupIds, VpcIds, NetworkAclIds, DBInstanceIdentifier, DBClusterIdentifier, repositoryNames. This affects 68 commands.
+- `fill()` keeps such a flag only for a resource of a matching `resource_type`. IAM names come from the ARN path, other types use the resource ID. Otherwise the flag is dropped, so the command still runs account-wide. `ccr repro` without `--resource` drops them all.
+- The writer role now runs `./ccr repro <ID> --resource <token>` for each affected resource (at most five) and says what each output proves. Commands that need a value from an earlier step stay as printed, with the source named.

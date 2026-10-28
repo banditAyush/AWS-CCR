@@ -170,3 +170,41 @@ def start_ai_job(
 
     threading.Thread(target=work, name=f"ai-{slug}", daemon=True).start()
     return job
+
+
+def start_evidence_job(state: AppState, slug: str, eng: eng_mod.Engagement) -> Job:
+    """Capture PoC evidence with the connected, confirmed session (D-065)."""
+    from awsccr import evidence
+
+    access = state.access[slug]
+    job = Job()
+    state.ai_jobs[slug] = job
+    job.log("Capturing evidence: running each finding's read-only commands...")
+
+    def progress(item: evidence.StepEvidence, n: int, total: int) -> None:
+        job.total, job.done = total, n
+        detail = f"exit {item.exit_code}" if item.exit_code is not None else item.note
+        job.log(f"[{n}/{total}] {item.check_id} step {item.step}: {item.status} ({detail})")
+
+    def work() -> None:
+        try:
+            creds = access.session.boto_session.get_credentials()
+            if creds is None:
+                raise evidence.EvidenceError("the connected session has no credentials")
+            frozen = creds.get_frozen_credentials()
+            env = evidence.cli_env(
+                frozen.access_key, frozen.secret_key, frozen.token, access.session.home_region
+            )
+            result = evidence.capture(
+                eng, env, str(access.identity.get("Account", "")), on_step=progress
+            )
+            counts = ", ".join(f"{v} {k}" for k, v in sorted(result.counts().items()))
+            job.log(f"Done: {counts or 'no commands to run'}.")
+            job.status = "done"
+        except Exception as exc:  # the UI must show any failure
+            job.error = f"{type(exc).__name__}: {exc}"
+            job.log("Failed: " + str(exc))
+            job.status = "failed"
+
+    threading.Thread(target=work, name=f"evidence-{slug}", daemon=True).start()
+    return job

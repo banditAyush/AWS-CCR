@@ -36,7 +36,14 @@ from awsccr.core.config import StaticCredentials, Target
 from awsccr.core.session import open_session
 from awsccr.reporting.summary import DONUT_RADIUS, STATUSES, by_service, donut
 from awsccr.web import ai
-from awsccr.web.state import Access, AppState, Job, start_ai_job, start_scan
+from awsccr.web.state import (
+    Access,
+    AppState,
+    Job,
+    start_ai_job,
+    start_evidence_job,
+    start_scan,
+)
 
 HERE = Path(__file__).parent
 SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
@@ -384,11 +391,17 @@ def create_app(engagements_dir: Path) -> FastAPI:
 
     @app.get("/e/{slug}/ai")
     def ai_page(
-        request: Request, slug: str, real: int = 0, msg: str = "", err: str = ""
+        request: Request, slug: str, real: int = 0, msg: str = "", err: str = "", preview: str = ""
     ) -> Response:
         eng = load(slug)
         rows, defaults, config_error = ai.backends(eng)
         triage = ai.triage_rows(eng)
+        findings = ai.finding_rows(eng, real=bool(real))
+        final = ai.final_report(eng, findings)
+        preview_text = None
+        if preview and preview in final["exports"] and preview.endswith(".md"):
+            preview_text = (eng.path("exports") / preview).read_text(encoding="utf-8")
+        access = state.access.get(slug)
         return page(
             request, "ai.html", slug,
             ready=ai.readiness(eng), backends=rows, defaults=defaults,
@@ -396,8 +409,22 @@ def create_app(engagements_dir: Path) -> FastAPI:
             ai_job=state.ai_jobs.get(slug),
             triage=triage, impact_options=ai.impact_options, impacts=list(IMPACT_ORDER),
             pending=sum(r.state == "pending" for r in triage),
-            findings=ai.finding_rows(eng, real=bool(real)), real=bool(real), msg=msg, err=err,
+            findings=findings, real=bool(real), msg=msg, err=err, final=final,
+            preview=preview, preview_text=preview_text,
+            can_capture=bool(access and access.confirmed),
         )  # fmt: skip
+
+    @app.post("/e/{slug}/ai/evidence")
+    def ai_evidence(slug: str) -> Response:
+        eng = load(slug)
+        access = state.access.get(slug)
+        if not access or not access.confirmed:
+            return go(f"/e/{slug}/access")
+        job = state.ai_jobs.get(slug)
+        if job and job.status == "running":
+            return go(f"/e/{slug}/ai?err=Another+job+is+already+running#final")
+        start_evidence_job(state, slug, eng)
+        return go(f"/e/{slug}/ai#job")
 
     @app.post("/e/{slug}/ai/init")
     def ai_init(slug: str) -> Response:
@@ -427,7 +454,7 @@ def create_app(engagements_dir: Path) -> FastAPI:
         except (RunnerError, BackendError) as exc:
             return go(f"/e/{slug}/ai?err={quote(str(exc))}#models")
         start_ai_job(state, slug, eng, stage, backend)
-        return go(f"/e/{slug}/ai#models")
+        return go(f"/e/{slug}/ai#job")
 
     @app.get("/e/{slug}/ai/events")
     async def ai_events(slug: str) -> StreamingResponse:
@@ -459,10 +486,9 @@ def create_app(engagements_dir: Path) -> FastAPI:
         try:
             path = ai.export_report(load(slug))
         except ai.ExportError as exc:
-            return go(f"/e/{slug}/ai?err={quote(str(exc))}#findings")
-        return go(
-            f"/e/{slug}/ai?msg={quote('Exported ' + path.name + ' (see Downloads)')}#findings"
-        )
+            return go(f"/e/{slug}/ai?err={quote(str(exc))}#final")
+        msg = quote(f"Exported {path.name} (also listed on Downloads)")
+        return go(f"/e/{slug}/ai?msg={msg}&preview={path.name}#final")
 
     # ------------------------------------------------------------- downloads
 
@@ -470,13 +496,15 @@ def create_app(engagements_dir: Path) -> FastAPI:
     def downloads(request: Request, slug: str) -> Response:
         eng = load(slug)
         exports = sorted(p.name for p in eng.path("exports").iterdir() if p.is_file())
+        reports = ai.exports(eng)
         latest = eng.latest_run()
         excel = sorted(latest.glob("*.xlsx")) if latest else []
         return page(
             request,
             "downloads.html",
             slug,
-            exports=exports,
+            reports=reports,
+            exports=[e for e in exports if e not in reports],
             latest=latest,
             excel=[str(p.relative_to(eng.root)) for p in excel],
         )

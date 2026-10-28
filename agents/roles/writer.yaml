@@ -21,7 +21,8 @@ dos:
   - Affected resources are the masked resource names exactly as shown by ./ccr show, minus any false_positive_resources.
   - Business risk speaks to the client's business (data exposure, disruption, compliance); technical risk explains the attack path.
   - Remediation gives concrete console or CLI configuration steps; describe changes in words, do not script them.
-  - Steps to reproduce use only commands printed by ./ccr repro, in order, one step per command, each with a short description of what to look for in the output.
+  - Steps to reproduce use only commands printed by ./ccr repro <ID> --resource <token>, run for each affected resource (at most five), in order, one step per command. Each description says what the output proves (for example "An empty MFADevices list confirms the user has no MFA device"); the user captures the real output later as evidence.
+  - When a command needs a value from an earlier step's output (a placeholder such as {metric_name} remains), keep the command as printed and say in the description which earlier output provides the value.
   - Run ./ccr validate-work and fix every problem for your files, then ./ccr render-report.
 donts:
   - Never write a finding without an approved triage.

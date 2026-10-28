@@ -17,8 +17,9 @@ from typing import Any
 from pydantic import ValidationError
 
 from awsccr import engagement as eng_mod
+from awsccr import evidence
 from awsccr.agents.backends import BackendConfig, BackendError, load_backends
-from awsccr.agents.report import fields, render_markdown
+from awsccr.agents.report import EvidenceFor, fields, render_markdown
 from awsccr.agents.runner import STAGE_ROLE, allowed_cloud_backends, backends_path
 from awsccr.agents.schemas import (
     IMPACT_ORDER,
@@ -68,6 +69,7 @@ class FindingRow:
     text: str = ""
     qa: QaItem | None = None
     problem: str | None = None
+    evidence: dict[str, int] = field(default_factory=dict)  # status -> steps
 
 
 def tokens(eng: eng_mod.Engagement) -> TokenMap:
@@ -214,6 +216,7 @@ def finding_rows(eng: eng_mod.Engagement, real: bool = False) -> list[FindingRow
             qa = {}
     tm = tokens(eng) if real else None
     profile = _profile(eng) if real else None
+    _, captured = evidence.latest(eng)
     rows = []
     for path in sorted((eng.path("report") / "findings").glob("*.json")):
         row = FindingRow(check_id=path.stem, finding=None, qa=qa.get(path.stem))
@@ -223,7 +226,10 @@ def finding_rows(eng: eng_mod.Engagement, real: bool = False) -> list[FindingRow
             row.problem = f"not a valid finding file ({type(exc).__name__})"
             rows.append(row)
             continue
-        pairs = fields(row.finding)
+        for (cid, _step), item in captured.items():
+            if cid == row.check_id:
+                row.evidence[item.status] = row.evidence.get(item.status, 0) + 1
+        pairs = fields(row.finding, _evidence_for(captured) if real else None)
         if tm is not None:
             pairs = [(label, _reveal(value, tm, profile)) for label, value in pairs]
         row.fields = pairs
@@ -245,6 +251,39 @@ def _reveal(text: str, tm: TokenMap, profile: str | None) -> str:
     return text.replace("{profile}", profile) if profile else text
 
 
+def _evidence_for(captured: dict[tuple[str, int], evidence.StepEvidence]) -> EvidenceFor:
+    def lookup(check_id: str, step: int) -> str | None:
+        item = captured.get((check_id, step))
+        return evidence.block(item) if item else None
+
+    return lookup
+
+
+def exports(eng: eng_mod.Engagement) -> list[str]:
+    """Exported report files, newest first."""
+    names = [p.name for p in eng.path("exports").glob("findings_*") if p.is_file()]
+    return sorted(names, reverse=True)
+
+
+def final_report(eng: eng_mod.Engagement, rows: list[FindingRow]) -> dict[str, Any]:
+    """Numbers and links for the Final report card."""
+    verdicts = [r.qa.verdict if r.qa else "pending" for r in rows if r.finding]
+    folder, captured = evidence.latest(eng)
+    statuses: dict[str, int] = {}
+    for item in captured.values():
+        statuses[item.status] = statuses.get(item.status, 0) + 1
+    return {
+        "findings": sum(1 for r in rows if r.finding),
+        "qa_pass": verdicts.count("pass"),
+        "qa_fail": verdicts.count("fail"),
+        "qa_pending": verdicts.count("pending"),
+        "evidence_at": folder.name if folder else None,
+        "evidence": statuses,
+        "with_evidence": sum(1 for r in rows if r.evidence.get("ok") or r.evidence.get("error")),
+        "exports": exports(eng),
+    }
+
+
 def export_report(eng: eng_mod.Engagement) -> Path:
     """Validate, then write the findings with real identifiers to exports/ (zip + .md)."""
     problems = validate_work(eng)
@@ -256,8 +295,10 @@ def export_report(eng: eng_mod.Engagement) -> Path:
     tm = tokens(eng)
     profile = _profile(eng)
     stamp = now().strftime("%Y%m%dT%H%M%SZ")
-    markdown = render_markdown(findings)
-    (eng.path("report") / "findings.md").write_text(markdown, encoding="utf-8")
+    # The masked working copy never carries evidence (real values); the export does.
+    (eng.path("report") / "findings.md").write_text(render_markdown(findings), encoding="utf-8")
+    folder, captured = evidence.latest(eng)
+    markdown = render_markdown(findings, _evidence_for(captured))
     md_path = eng.path("exports") / f"findings_{stamp}.md"
     md_path.write_text(_reveal(markdown, tm, profile), encoding="utf-8")
     zip_path = eng.path("exports") / f"findings_{stamp}.zip"
@@ -270,6 +311,10 @@ def export_report(eng: eng_mod.Engagement) -> Path:
         approvals = eng.path("work") / "approvals.json"
         if approvals.is_file():
             zf.write(approvals, "approvals.json")
+        if folder is not None:
+            for item in captured.values():
+                if item.full_file and (folder / item.full_file).is_file():
+                    zf.write(folder / item.full_file, f"evidence/{item.full_file}")
     return md_path
 
 
@@ -282,6 +327,8 @@ __all__ = [
     "approve_all_confirms",
     "backends",
     "export_report",
+    "exports",
+    "final_report",
     "finding_rows",
     "impact_options",
     "readiness",

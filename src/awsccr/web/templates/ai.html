@@ -4,12 +4,68 @@
 <h1>AI review</h1>
 <p class="lede">Agents and models work on pseudonymised data only. You approve every triage decision and review every finding before export.</p>
 <nav class="svc-tabs" aria-label="Sections">
-  <a href="#ready">Readiness</a><a href="#models">Models</a>
+  <a href="#final">Final report</a><a href="#ready">Readiness</a><a href="#models">Models</a>
   <a href="#triage">Triage{% if pending %}<span class="v">{{ pending }}</span>{% endif %}</a>
   <a href="#findings">Findings <span class="muted">{{ findings|length }}</span></a>
 </nav>
 {% if msg %}<p class="notice">{{ msg }}</p>{% endif %}
 {% if err %}<p class="alert">{{ err }}</p>{% endif %}
+
+<section class="card final" id="final">
+  <h2>Final report</h2>
+  {% if not final.findings %}<p class="muted">No findings yet. When findings are drafted, capture evidence and export the report here.</p>{% else %}
+  <div class="kpis compact">
+    <div class="kpi"><b class="num">{{ final.findings }}</b><span>Findings</span></div>
+    <div class="kpi" style="--c: var(--good)"><b class="num">{{ final.qa_pass }}</b><span>QA passed</span></div>
+    <div class="kpi" style="--c: var(--critical)"><b class="num">{{ final.qa_fail }}</b><span>QA failed</span></div>
+    <div class="kpi" style="--c: var(--warning)"><b class="num">{{ final.with_evidence }}</b><span>With evidence</span></div>
+  </div>
+  <ol class="final-steps">
+    <li>
+      <b>Capture evidence</b>
+      <span class="muted small">Runs every step's read-only AWS CLI command with your confirmed access and attaches the output (secrets masked). Agents never see it.</span>
+      {% if final.evidence_at %}<span class="small">Last capture <code>{{ final.evidence_at }}</code>: {% for k, v in final.evidence|dictsort %}{{ v }} {{ k }}{{ ', ' if not loop.last }}{% endfor %}</span>{% endif %}
+      {% if can_capture %}
+      <form method="post" action="/e/{{ slug }}/ai/evidence" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="secondary" {{ 'disabled' if ai_job and ai_job.status == 'running' }} data-confirm="Run the read-only reproduction commands against account {{ access.identity.Account }}?">{{ 'Capture again' if final.evidence_at else 'Capture evidence' }}</button></form>
+      {% else %}<span class="small"><a href="/e/{{ slug }}/access">Connect and confirm AWS access</a> in this session to capture evidence.</span>{% endif %}
+    </li>
+    <li>
+      <b>Export</b>
+      <span class="muted small">Validates everything, then writes <code>findings_&lt;time&gt;.md</code> and a <code>.zip</code> (findings, evidence files, approvals) with real identifiers to <code>exports/</code>.</span>
+      <form method="post" action="/e/{{ slug }}/ai/export" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+        {% set unchecked = final.qa_fail + final.qa_pending %}
+        <button {% if unchecked %}data-confirm="{{ final.qa_fail }} finding(s) failed QA and {{ final.qa_pending }} have no QA verdict. Export anyway?"{% endif %}>{{ 'Export anyway (' ~ unchecked ~ ' not QA-passed)' if unchecked else 'Export final report' }}</button></form>
+    </li>
+    <li>
+      <b>Use it</b>
+      <span class="muted small">Download the Markdown, or copy field by field below with "Show real identifiers" on.</span>
+      {% if final.exports %}
+      <ul class="files">{% for x in final.exports[:4] %}<li><a href="/e/{{ slug }}/file?path=exports/{{ x }}">{{ x }}</a>{% if x.endswith('.md') %} · <a href="/e/{{ slug }}/ai?preview={{ x }}#final">preview</a>{% endif %}</li>{% endfor %}</ul>
+      {% else %}<span class="muted small">Nothing exported yet.</span>{% endif %}
+    </li>
+  </ol>
+  {% if preview_text %}
+  <div class="preview">
+    <div class="copyline"><b>{{ preview }}</b><button type="button" class="secondary small" data-copy-from="preview-text">Copy all</button>
+      <a class="small" href="/e/{{ slug }}/ai#final">Close preview</a></div>
+    <pre id="preview-text">{{ preview_text }}</pre>
+  </div>
+  {% endif %}
+  {% endif %}
+</section>
+
+{% if ai_job %}
+<section class="card" id="job">
+  <h2>Background job</h2>
+  <div data-events="/e/{{ slug }}/ai/events" class="job">
+    <div class="progress"><div class="bar" style="width:0%"></div></div>
+    <p class="small"><span class="state">{{ ai_job.status }}</span> · <span class="count">{{ ai_job.done }} / {{ ai_job.total }}</span> items</p>
+    <pre class="log"></pre>
+    <p class="next {{ '' if ai_job.status != 'running' else 'hidden' }}"><a href="/e/{{ slug }}/ai">Refresh to see the results</a></p>
+  </div>
+</section>
+{% endif %}
 
 <section class="card" id="ready">
   <h2>Readiness</h2>
@@ -84,14 +140,6 @@
     </form>
     {% endfor %}
   </div>
-  {% if ai_job %}
-  <div data-events="/e/{{ slug }}/ai/events" class="job">
-    <div class="progress"><div class="bar" style="width:0%"></div></div>
-    <p class="small"><span class="state">{{ ai_job.status }}</span> · <span class="count">{{ ai_job.done }} / {{ ai_job.total }}</span> items</p>
-    <pre class="log"></pre>
-    <p class="next {{ '' if ai_job.status != 'running' else 'hidden' }}"><a href="/e/{{ slug }}/ai#triage">Refresh to see the results</a></p>
-  </div>
-  {% endif %}
   {% endif %}
 </section>
 
@@ -144,16 +192,15 @@
   {% if not findings %}<p class="muted">No findings drafted yet. Approve triage decisions, then run "Draft findings".</p>{% else %}
   <div class="row">
     {% if real %}<a href="/e/{{ slug }}/ai#findings">Show masked tokens</a>{% else %}<a href="/e/{{ slug }}/ai?real=1#findings">Show real identifiers (local only)</a>{% endif %}
-    <form method="post" action="/e/{{ slug }}/ai/export" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
-      <button>Export final report</button></form>
-    <span class="muted small">Export validates everything, then writes the report with real identifiers to <code>exports/</code>.</span>
+    <span class="muted small">{% if real %}Steps show captured evidence where available.{% else %}Masked view: evidence is shown only with real identifiers.{% endif %} Export from <a href="#final">Final report</a>.</span>
   </div>
   {% for f in findings %}
   <article class="finding" id="f-{{ f.check_id }}">
     {% if f.problem %}<p class="alert"><code>{{ f.check_id }}</code> {{ f.problem }}</p>{% else %}
     <header>
       <div><code>{{ f.check_id }}</code> {{ impact(f.finding.potential_impact) }}
-        {% if f.qa %}<span class="tag {{ 'good' if f.qa.verdict == 'pass' else 'bad' }}">QA {{ f.qa.verdict }}</span>{% else %}<span class="tag">QA pending</span>{% endif %}</div>
+        {% if f.qa %}<span class="tag {{ 'good' if f.qa.verdict == 'pass' else 'bad' }}">QA {{ f.qa.verdict }}</span>{% else %}<span class="tag">QA pending</span>{% endif %}
+        {% if f.evidence %}{% set got = f.evidence.get('ok', 0) + f.evidence.get('error', 0) %}<span class="tag {{ 'good' if got and not f.evidence.get('manual') and not f.evidence.get('refused') else '' }}">evidence {{ got }}/{{ f.evidence.values()|sum }}{% if f.evidence.get('manual') %}, {{ f.evidence.manual }} manual{% endif %}</span>{% endif %}</div>
       <button type="button" class="secondary small" data-copy="{{ f.text }}">Copy finding</button>
     </header>
     {% if f.qa and f.qa.issues %}<ul class="problems">{% for i in f.qa.issues %}<li>{{ i }}</li>{% endfor %}</ul>{% endif %}

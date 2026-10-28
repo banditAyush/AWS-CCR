@@ -142,3 +142,54 @@ def test_export_refuses_invalid_work(client: TestClient, eng: engagement.Engagem
     r = post(client, "/e/acme/ai/export")
     assert "validation" in r.headers["location"]
     assert not any(Path(eng.path("exports")).iterdir())
+
+
+def test_final_report_card_downloads_and_capture(
+    client: TestClient,
+    eng: engagement.Engagement,
+    session: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import subprocess
+
+    from awsccr import evidence
+    from awsccr.core.config import Target
+    from awsccr.web.state import Access
+
+    write_triage(eng)
+    post(client, "/e/acme/ai/approve-all")
+    (eng.path("report") / "findings").mkdir(exist_ok=True)
+    steps = [{"description": "Check logging", "command": S3_CMD}]
+    (eng.path("report") / "findings" / "S3-03.json").write_text(
+        json.dumps(finding(steps_to_reproduce=steps))
+    )
+    page = client.get("/e/acme/ai").text
+    assert 'id="final"' in page and "Export anyway (1 not QA-passed)" in page
+    assert "Connect and confirm AWS access" in page
+    assert post(client, "/e/acme/ai/evidence").headers["location"] == "/e/acme/access"
+
+    calls: list[list[str]] = []
+
+    def fake_cli(argv: list[str], env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0, '{"LoggingEnabled": {}}', "")
+
+    monkeypatch.setattr(evidence, "run_aws", fake_cli)
+    state = client.app.state.ccr  # type: ignore[attr-defined]
+    state.access["acme"] = Access(Target(name="test"), session, {"Account": "1" * 12}, True)
+    assert post(client, "/e/acme/ai/evidence").headers["location"] == "/e/acme/ai#job"
+    job = state.ai_jobs["acme"]
+    for _ in range(200):
+        if job.status != "running":
+            break
+        time.sleep(0.05)
+    assert job.status == "done", job.events
+    assert calls and REAL_BUCKET in calls[0]
+    assert "evidence 1/1" in client.get("/e/acme/ai").text
+
+    r = post(client, "/e/acme/ai/export")
+    assert "preview=findings_" in r.headers["location"]
+    page = client.get(r.headers["location"]).text
+    assert "Copy all" in page and "LoggingEnabled" in page and REAL_BUCKET in page
+    downloads = client.get("/e/acme/downloads").text
+    assert "Final report" in downloads and "findings_" in downloads and "latest" in downloads

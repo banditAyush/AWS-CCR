@@ -2,6 +2,13 @@
 {% block content %}
 <h1>Downloads</h1>
 <p class="lede">Deliverables for {{ eng.client }}. This engagement folder is kept for future reference: <code>{{ eng.root }}</code></p>
+<section class="card">
+  <h2>Final report <span class="muted">· findings with real identifiers and evidence</span></h2>
+  {% if reports %}
+  <ul class="files">{% for x in reports %}<li><a href="/e/{{ slug }}/file?path=exports/{{ x }}">{{ x }}</a>
+    {% if x.endswith('.md') %} · <a href="/e/{{ slug }}/ai?preview={{ x }}#final">preview</a>{% endif %}{% if loop.first %} <span class="tag good">latest</span>{% endif %}</li>{% endfor %}</ul>
+  {% else %}<p class="muted">Not exported yet. Use <a href="/e/{{ slug }}/ai#final">AI review → Final report → Export final report</a>.</p>{% endif %}
+</section>
 <div class="cols">
 <section class="card">
   <h2>Latest run</h2>
@@ -18,7 +25,7 @@
   {% else %}<p class="muted">No scans yet.</p>{% endif %}
 </section>
 <section class="card">
-  <h2>Exports</h2>
+  <h2>Other exports</h2>
   {% if exports %}<ul>{% for x in exports %}<li><a href="/e/{{ slug }}/file?path=exports/{{ x }}">{{ x }}</a></li>{% endfor %}</ul>
   {% else %}<p class="muted">None yet. Export a zip to hand over the scan output.</p>{% endif %}
 </section>

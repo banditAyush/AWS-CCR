@@ -29,6 +29,23 @@ REPRO_PATH = REPO_ROOT / "data" / "repro_commands.yaml"
 CLI_SERVICE = {"s3": "s3api", "sesv2": "sesv2"}
 GLOBAL_CLI = {"iam", "cloudfront", "route53", "organizations", "sts"}  # no --region
 PLACEHOLDER_RE = re.compile(r"\{([a-z0-9_]+)\}")
+# Optional parameters that narrow a command to one resource (D-066). They are rendered as
+# ``--flag {placeholder?}`` and filled only for a resource of a matching type; otherwise
+# the flag is dropped, so the command still runs account-wide.
+OPTIONAL_PARAMS: dict[str, tuple[str, frozenset[str]]] = {
+    "UserName": ("user_name", frozenset({"iam-user", "iam-access-key", "iam-ssh-public-key"})),
+    "RoleName": ("role_name", frozenset({"iam-role"})),
+    "InstanceIds": ("instance_ids", frozenset({"ec2-instance"})),
+    "GroupIds": ("group_ids", frozenset({"security-group"})),
+    "VpcIds": ("vpc_ids", frozenset({"vpc"})),
+    "NetworkAclIds": ("network_acl_ids", frozenset({"network-acl"})),
+    "DBInstanceIdentifier": ("db_instance_identifier", frozenset({"rds-instance"})),
+    "DBClusterIdentifier": ("db_cluster_identifier", frozenset({"rds-cluster"})),
+    "repositoryNames": ("repository_names", frozenset({"ecr-repository"})),
+}
+OPTIONAL_TYPES = {placeholder: types for placeholder, types in OPTIONAL_PARAMS.values()}
+OPTIONAL_RE = re.compile(r" --[a-z0-9-]+ \{([a-z0-9_]+)\?\}")
+IAM_TYPES = frozenset({"iam-user", "iam-access-key", "iam-ssh-public-key", "iam-role"})
 
 
 @dataclass(frozen=True)
@@ -163,6 +180,12 @@ def cli_command(op: Operation) -> str:
     service = CLI_SERVICE.get(op.service, op.service)
     parts = ["aws", service, xform_name(api, "-")]
     parts += [f"--{xform_name(m, '-')} {_placeholder(m)}" for m in required]
+    if shape is not None:
+        parts += [
+            f"--{xform_name(m, '-')} {{{OPTIONAL_PARAMS[m][0]}?}}"
+            for m in shape.members
+            if m in OPTIONAL_PARAMS and m not in required
+        ]
     if op.service not in GLOBAL_CLI:
         parts.append("--region {region}")
     parts.append("--profile {profile}")
@@ -194,8 +217,28 @@ def load(path: Path = REPRO_PATH) -> dict[str, list[str]]:
     return commands
 
 
+def _resource_value(resource: dict[str, Any]) -> str:
+    """The identifier an optional parameter takes: IAM names come from the ARN path."""
+    arn = str(resource.get("resource_arn") or "")
+    if resource.get("resource_type") in IAM_TYPES and "/" in arn:
+        return arn.rsplit("/", 1)[1]
+    return str(resource.get("resource_id") or resource.get("resource_name") or "")
+
+
 def fill(command: str, resource: dict[str, Any] | None, region: str | None) -> str:
-    """Fill region and resource placeholders from a (masked) resource; keep the rest."""
+    """Fill region and resource placeholders from a (masked) resource; keep the rest.
+
+    Optional resource flags are kept only for a resource of a matching type.
+    """
+
+    def optional(m: re.Match[str]) -> str:
+        if resource and resource.get("resource_type") in OPTIONAL_TYPES.get(m.group(1), ()):
+            value = _resource_value(resource)
+            if value:
+                return m.group(0).replace("{" + m.group(1) + "?}", value)
+        return ""
+
+    command = OPTIONAL_RE.sub(optional, command)
     values: dict[str, str] = {}
     if region:
         values["region"] = region

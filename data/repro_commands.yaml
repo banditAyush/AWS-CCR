@@ -170,51 +170,51 @@ generated:
   - aws elbv2 describe-load-balancers --region {region} --profile {profile}
   - aws elbv2 describe-rules --region {region} --profile {profile}
   EC2-01:
-  - aws ec2 describe-instances --region {region} --profile {profile}
+  - aws ec2 describe-instances --instance-ids {instance_ids?} --region {region} --profile {profile}
   - aws ec2 describe-snapshot-attribute --attribute {attribute} --snapshot-id {snapshot_id} --region {region} --profile {profile}
   - aws ec2 describe-snapshots --region {region} --profile {profile}
   EC2-02:
-  - aws ec2 describe-instances --region {region} --profile {profile}
+  - aws ec2 describe-instances --instance-ids {instance_ids?} --region {region} --profile {profile}
   - aws ec2 describe-volumes --region {region} --profile {profile}
   - aws ec2 get-ebs-encryption-by-default --region {region} --profile {profile}
   EC2-03:
   - aws ec2 describe-images --region {region} --profile {profile}
-  - aws ec2 describe-instances --region {region} --profile {profile}
+  - aws ec2 describe-instances --instance-ids {instance_ids?} --region {region} --profile {profile}
   EC2-04:
-  - aws ec2 describe-instances --region {region} --profile {profile}
+  - aws ec2 describe-instances --instance-ids {instance_ids?} --region {region} --profile {profile}
   EC2-05:
   - aws ec2 describe-instance-attribute --instance-id {instance_id} --attribute {attribute} --region {region} --profile {profile}
-  - aws ec2 describe-instances --region {region} --profile {profile}
+  - aws ec2 describe-instances --instance-ids {instance_ids?} --region {region} --profile {profile}
   EC2-06:
-  - aws ec2 describe-instances --region {region} --profile {profile}
+  - aws ec2 describe-instances --instance-ids {instance_ids?} --region {region} --profile {profile}
   - aws ec2 describe-key-pairs --region {region} --profile {profile}
   EC2-07:
-  - aws ec2 describe-instances --region {region} --profile {profile}
+  - aws ec2 describe-instances --instance-ids {instance_ids?} --region {region} --profile {profile}
   - aws ec2 describe-network-interfaces --region {region} --profile {profile}
-  - aws ec2 describe-security-groups --region {region} --profile {profile}
+  - aws ec2 describe-security-groups --group-ids {group_ids?} --region {region} --profile {profile}
   EC2-08:
-  - aws ec2 describe-instances --region {region} --profile {profile}
+  - aws ec2 describe-instances --instance-ids {instance_ids?} --region {region} --profile {profile}
   - aws ec2 describe-network-interfaces --region {region} --profile {profile}
-  - aws ec2 describe-security-groups --region {region} --profile {profile}
+  - aws ec2 describe-security-groups --group-ids {group_ids?} --region {region} --profile {profile}
   EC2-09:
-  - aws ec2 describe-instances --region {region} --profile {profile}
+  - aws ec2 describe-instances --instance-ids {instance_ids?} --region {region} --profile {profile}
   - aws ec2 describe-network-interfaces --region {region} --profile {profile}
-  - aws ec2 describe-security-groups --region {region} --profile {profile}
+  - aws ec2 describe-security-groups --group-ids {group_ids?} --region {region} --profile {profile}
   EC2-10:
   - aws ec2 describe-instance-attribute --instance-id {instance_id} --attribute {attribute} --region {region} --profile {profile}
-  - aws ec2 describe-instances --region {region} --profile {profile}
+  - aws ec2 describe-instances --instance-ids {instance_ids?} --region {region} --profile {profile}
   EC2-11:
   - aws ec2 describe-images --region {region} --profile {profile}
-  - aws ec2 describe-instances --region {region} --profile {profile}
+  - aws ec2 describe-instances --instance-ids {instance_ids?} --region {region} --profile {profile}
   ECR-01:
-  - aws ecr describe-repositories --region {region} --profile {profile}
+  - aws ecr describe-repositories --repository-names {repository_names?} --region {region} --profile {profile}
   - aws ecr get-repository-policy --repository-name {repository_name} --region {region} --profile {profile}
   ECR-02:
-  - aws ecr describe-repositories --region {region} --profile {profile}
+  - aws ecr describe-repositories --repository-names {repository_names?} --region {region} --profile {profile}
   - aws ecr get-registry-scanning-configuration --region {region} --profile {profile}
   ECR-03:
   - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
-  - aws ecr describe-repositories --region {region} --profile {profile}
+  - aws ecr describe-repositories --repository-names {repository_names?} --region {region} --profile {profile}
   EFS-01:
   - aws efs describe-file-systems --region {region} --profile {profile}
   - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
@@ -227,8 +227,8 @@ generated:
   - aws eks list-clusters --region {region} --profile {profile}
   EKS-02:
   - aws eks describe-cluster --name {name} --region {region} --profile {profile}
-  - aws ec2 describe-instances --region {region} --profile {profile}
-  - aws ec2 describe-security-groups --region {region} --profile {profile}
+  - aws ec2 describe-instances --instance-ids {instance_ids?} --region {region} --profile {profile}
+  - aws ec2 describe-security-groups --group-ids {group_ids?} --region {region} --profile {profile}
   - aws eks list-clusters --region {region} --profile {profile}
   EKS-03:
   - aws eks describe-cluster --name {name} --region {region} --profile {profile}
@@ -253,10 +253,10 @@ generated:
   - aws elb describe-load-balancers --region {region} --profile {profile}
   - aws elbv2 describe-load-balancers --region {region} --profile {profile}
   ELB-02:
-  - aws ec2 describe-instances --region {region} --profile {profile}
+  - aws ec2 describe-instances --instance-ids {instance_ids?} --region {region} --profile {profile}
   - aws elb describe-load-balancers --region {region} --profile {profile}
   - aws elbv2 describe-load-balancers --region {region} --profile {profile}
-  - aws ec2 describe-security-groups --region {region} --profile {profile}
+  - aws ec2 describe-security-groups --group-ids {group_ids?} --region {region} --profile {profile}
   ELB-03:
   - aws elbv2 describe-listeners --region {region} --profile {profile}
   - aws elb describe-load-balancer-policies --region {region} --profile {profile}
@@ -273,8 +273,8 @@ generated:
   - aws elbv2 describe-load-balancers --region {region} --profile {profile}
   EMR-01:
   - aws emr describe-cluster --cluster-id {cluster_id} --region {region} --profile {profile}
-  - aws ec2 describe-instances --region {region} --profile {profile}
-  - aws ec2 describe-security-groups --region {region} --profile {profile}
+  - aws ec2 describe-instances --instance-ids {instance_ids?} --region {region} --profile {profile}
+  - aws ec2 describe-security-groups --group-ids {group_ids?} --region {region} --profile {profile}
   - aws emr list-clusters --region {region} --profile {profile}
   EMR-02:
   - aws emr describe-cluster --cluster-id {cluster_id} --region {region} --profile {profile}
@@ -303,7 +303,7 @@ generated:
   - aws iam get-account-summary --profile {profile}
   - aws iam get-credential-report --profile {profile}
   IAM-04:
-  - aws iam list-mfa-devices --profile {profile}
+  - aws iam list-mfa-devices --user-name {user_name?} --profile {profile}
   - aws iam generate-credential-report --profile {profile}
   - aws iam get-credential-report --profile {profile}
   IAM-05:
@@ -319,7 +319,7 @@ generated:
   - aws iam get-account-password-policy --profile {profile}
   - aws iam get-credential-report --profile {profile}
   IAM-08:
-  - aws iam list-access-keys --profile {profile}
+  - aws iam list-access-keys --user-name {user_name?} --profile {profile}
   - aws iam generate-credential-report --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
@@ -333,12 +333,12 @@ generated:
   IAM-11:
   - aws accessanalyzer list-analyzers --region {region} --profile {profile}
   IAM-12:
-  - aws iam list-ssh-public-keys --profile {profile}
+  - aws iam list-ssh-public-keys --user-name {user_name?} --profile {profile}
   - aws iam generate-credential-report --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
   IAM-13:
-  - aws iam list-access-keys --profile {profile}
+  - aws iam list-access-keys --user-name {user_name?} --profile {profile}
   - aws iam generate-credential-report --profile {profile}
   - aws iam get-access-key-last-used --access-key-id {access_key_id} --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
@@ -415,23 +415,23 @@ generated:
   - aws mq describe-broker --broker-id {broker_id} --region {region} --profile {profile}
   - aws mq list-brokers --region {region} --profile {profile}
   NEPTUNE-01:
-  - aws rds describe-db-clusters --region {region} --profile {profile}
+  - aws rds describe-db-clusters --db-cluster-identifier {db_cluster_identifier?} --region {region} --profile {profile}
   NEPTUNE-02:
-  - aws rds describe-db-instances --region {region} --profile {profile}
+  - aws rds describe-db-instances --db-instance-identifier {db_instance_identifier?} --region {region} --profile {profile}
   NEPTUNE-03:
-  - aws rds describe-db-clusters --region {region} --profile {profile}
+  - aws rds describe-db-clusters --db-cluster-identifier {db_cluster_identifier?} --region {region} --profile {profile}
   NEPTUNE-04:
-  - aws rds describe-db-clusters --region {region} --profile {profile}
+  - aws rds describe-db-clusters --db-cluster-identifier {db_cluster_identifier?} --region {region} --profile {profile}
   - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   NFW-01:
   - aws network-firewall describe-firewall --region {region} --profile {profile}
   - aws network-firewall describe-vpc-endpoint-association --vpc-endpoint-association-arn {vpc_endpoint_association_arn} --region {region} --profile {profile}
-  - aws ec2 describe-vpcs --region {region} --profile {profile}
-  - aws network-firewall list-firewalls --region {region} --profile {profile}
+  - aws ec2 describe-vpcs --vpc-ids {vpc_ids?} --region {region} --profile {profile}
+  - aws network-firewall list-firewalls --vpc-ids {vpc_ids?} --region {region} --profile {profile}
   - aws network-firewall list-vpc-endpoint-associations --region {region} --profile {profile}
   NFW-02:
   - aws network-firewall describe-firewall --region {region} --profile {profile}
-  - aws network-firewall list-firewalls --region {region} --profile {profile}
+  - aws network-firewall list-firewalls --vpc-ids {vpc_ids?} --region {region} --profile {profile}
   R53-01:
   - aws route53 list-hosted-zones --profile {profile}
   - aws route53 list-query-logging-configs --profile {profile}
@@ -454,58 +454,58 @@ generated:
   - aws route53 list-hosted-zones --profile {profile}
   - aws route53 list-resource-record-sets --hosted-zone-id {hosted_zone_id} --profile {profile}
   RDS-01:
-  - aws rds describe-db-instances --region {region} --profile {profile}
+  - aws rds describe-db-instances --db-instance-identifier {db_instance_identifier?} --region {region} --profile {profile}
   RDS-02:
-  - aws rds describe-db-instances --region {region} --profile {profile}
-  - aws ec2 describe-instances --region {region} --profile {profile}
-  - aws ec2 describe-security-groups --region {region} --profile {profile}
+  - aws rds describe-db-instances --db-instance-identifier {db_instance_identifier?} --region {region} --profile {profile}
+  - aws ec2 describe-instances --instance-ids {instance_ids?} --region {region} --profile {profile}
+  - aws ec2 describe-security-groups --group-ids {group_ids?} --region {region} --profile {profile}
   RDS-03:
-  - aws rds describe-db-cluster-snapshots --region {region} --profile {profile}
-  - aws rds describe-db-snapshots --region {region} --profile {profile}
+  - aws rds describe-db-cluster-snapshots --db-cluster-identifier {db_cluster_identifier?} --region {region} --profile {profile}
+  - aws rds describe-db-snapshots --db-instance-identifier {db_instance_identifier?} --region {region} --profile {profile}
   RDS-04:
-  - aws rds describe-db-cluster-snapshots --region {region} --profile {profile}
-  - aws rds describe-db-snapshots --region {region} --profile {profile}
+  - aws rds describe-db-cluster-snapshots --db-cluster-identifier {db_cluster_identifier?} --region {region} --profile {profile}
+  - aws rds describe-db-snapshots --db-instance-identifier {db_instance_identifier?} --region {region} --profile {profile}
   RDS-05:
-  - aws rds describe-db-clusters --region {region} --profile {profile}
+  - aws rds describe-db-clusters --db-cluster-identifier {db_cluster_identifier?} --region {region} --profile {profile}
   RDS-06:
-  - aws rds describe-db-instances --region {region} --profile {profile}
+  - aws rds describe-db-instances --db-instance-identifier {db_instance_identifier?} --region {region} --profile {profile}
   RDS-07:
   - aws rds describe-db-cluster-parameters --db-cluster-parameter-group-name {db_cluster_parameter_group_name} --region {region} --profile {profile}
-  - aws rds describe-db-clusters --region {region} --profile {profile}
-  - aws rds describe-db-instances --region {region} --profile {profile}
+  - aws rds describe-db-clusters --db-cluster-identifier {db_cluster_identifier?} --region {region} --profile {profile}
+  - aws rds describe-db-instances --db-instance-identifier {db_instance_identifier?} --region {region} --profile {profile}
   - aws rds describe-db-parameters --db-parameter-group-name {db_parameter_group_name} --region {region} --profile {profile}
   RDS-08:
-  - aws rds describe-db-instances --region {region} --profile {profile}
+  - aws rds describe-db-instances --db-instance-identifier {db_instance_identifier?} --region {region} --profile {profile}
   RDS-09:
-  - aws rds describe-db-clusters --region {region} --profile {profile}
-  - aws rds describe-db-instances --region {region} --profile {profile}
+  - aws rds describe-db-clusters --db-cluster-identifier {db_cluster_identifier?} --region {region} --profile {profile}
+  - aws rds describe-db-instances --db-instance-identifier {db_instance_identifier?} --region {region} --profile {profile}
   - aws backup list-protected-resources --region {region} --profile {profile}
   RDS-10:
-  - aws rds describe-db-instances --region {region} --profile {profile}
+  - aws rds describe-db-instances --db-instance-identifier {db_instance_identifier?} --region {region} --profile {profile}
   - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   RDS-11:
-  - aws rds describe-db-instances --region {region} --profile {profile}
-  - aws ec2 describe-instances --region {region} --profile {profile}
+  - aws rds describe-db-instances --db-instance-identifier {db_instance_identifier?} --region {region} --profile {profile}
+  - aws ec2 describe-instances --instance-ids {instance_ids?} --region {region} --profile {profile}
   - aws ec2 describe-route-tables --region {region} --profile {profile}
   RDS-12:
-  - aws rds describe-db-clusters --region {region} --profile {profile}
-  - aws rds describe-db-instances --region {region} --profile {profile}
+  - aws rds describe-db-clusters --db-cluster-identifier {db_cluster_identifier?} --region {region} --profile {profile}
+  - aws rds describe-db-instances --db-instance-identifier {db_instance_identifier?} --region {region} --profile {profile}
   RDS-13:
-  - aws rds describe-db-clusters --region {region} --profile {profile}
-  - aws rds describe-db-instances --region {region} --profile {profile}
+  - aws rds describe-db-clusters --db-cluster-identifier {db_cluster_identifier?} --region {region} --profile {profile}
+  - aws rds describe-db-instances --db-instance-identifier {db_instance_identifier?} --region {region} --profile {profile}
   RDS-14:
-  - aws rds describe-db-instances --region {region} --profile {profile}
+  - aws rds describe-db-instances --db-instance-identifier {db_instance_identifier?} --region {region} --profile {profile}
   REDSHIFT-01:
   - aws redshift describe-clusters --region {region} --profile {profile}
   - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   REDSHIFT-02:
   - aws redshift describe-clusters --region {region} --profile {profile}
-  - aws ec2 describe-instances --region {region} --profile {profile}
-  - aws ec2 describe-security-groups --region {region} --profile {profile}
+  - aws ec2 describe-instances --instance-ids {instance_ids?} --region {region} --profile {profile}
+  - aws ec2 describe-security-groups --group-ids {group_ids?} --region {region} --profile {profile}
   REDSHIFT-03:
   - aws redshift describe-clusters --region {region} --profile {profile}
-  - aws ec2 describe-instances --region {region} --profile {profile}
-  - aws ec2 describe-security-groups --region {region} --profile {profile}
+  - aws ec2 describe-instances --instance-ids {instance_ids?} --region {region} --profile {profile}
+  - aws ec2 describe-security-groups --group-ids {group_ids?} --region {region} --profile {profile}
   REDSHIFT-04:
   - aws redshift describe-cluster-parameters --parameter-group-name {parameter_group_name} --region {region} --profile {profile}
   - aws redshift describe-clusters --region {region} --profile {profile}
@@ -634,22 +634,22 @@ generated:
   - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   - aws ssm describe-parameters --region {region} --profile {profile}
   VPC-01:
-  - aws ec2 describe-network-acls --region {region} --profile {profile}
+  - aws ec2 describe-network-acls --network-acl-ids {network_acl_ids?} --region {region} --profile {profile}
   VPC-02:
   - aws ec2 describe-flow-logs --region {region} --profile {profile}
-  - aws ec2 describe-vpcs --region {region} --profile {profile}
+  - aws ec2 describe-vpcs --vpc-ids {vpc_ids?} --region {region} --profile {profile}
   VPC-03:
-  - aws ec2 describe-instances --region {region} --profile {profile}
+  - aws ec2 describe-instances --instance-ids {instance_ids?} --region {region} --profile {profile}
   - aws ec2 describe-route-tables --region {region} --profile {profile}
   - aws ec2 describe-vpc-peering-connections --region {region} --profile {profile}
   VPC-04:
-  - aws ec2 describe-network-acls --region {region} --profile {profile}
+  - aws ec2 describe-network-acls --network-acl-ids {network_acl_ids?} --region {region} --profile {profile}
   VPC-05:
-  - aws ec2 describe-network-acls --region {region} --profile {profile}
+  - aws ec2 describe-network-acls --network-acl-ids {network_acl_ids?} --region {region} --profile {profile}
   VPC-06:
   - aws ec2 describe-vpc-endpoints --region {region} --profile {profile}
   VPC-07:
-  - aws ec2 describe-network-acls --region {region} --profile {profile}
+  - aws ec2 describe-network-acls --network-acl-ids {network_acl_ids?} --region {region} --profile {profile}
   WAF-01:
   - aws elb describe-load-balancers --region {region} --profile {profile}
   - aws elbv2 describe-load-balancers --region {region} --profile {profile}
@@ -662,5 +662,5 @@ generated:
   - aws wafv2 get-logging-configuration --resource-arn {resource_arn} --region {region} --profile {profile}
   WORKSPACES-01:
   - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
-  - aws workspaces describe-workspaces --region {region} --profile {profile}
+  - aws workspaces describe-workspaces --user-name {user_name?} --region {region} --profile {profile}
 overrides: {}

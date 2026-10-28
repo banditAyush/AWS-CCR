@@ -123,7 +123,7 @@ def repro_commands(view: dict[str, Any], resources: list[str]) -> list[str]:
         region = resource.get("region")
         region = region if region and region != "global" else None
         commands += [fill(t, resource, region) for t in templates]
-    commands = commands or list(templates)
+    commands = commands or [fill(t, None, None) for t in templates]
     return list(dict.fromkeys(commands))
 
 

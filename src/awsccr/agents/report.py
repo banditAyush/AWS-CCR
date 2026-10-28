@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 from awsccr import engagement as eng_mod
@@ -28,12 +29,17 @@ def load_findings(eng: eng_mod.Engagement) -> list[Finding]:
     return sorted(findings, key=lambda f: (IMPACT_ORDER[f.potential_impact], f.check_id))
 
 
-def fields(f: Finding) -> list[tuple[str, str]]:
+# (check ID, step number) -> the step's evidence block, or None (real view and export only).
+EvidenceFor = Callable[[str, int], str | None]
+
+
+def fields(f: Finding, evidence: EvidenceFor | None = None) -> list[tuple[str, str]]:
     steps = []
     for i, step in enumerate(f.steps_to_reproduce, 1):
         steps.append(f"{i}. {step.description}")
         if step.command:
-            steps.append(f"   {step.command}")
+            captured = evidence(f.check_id, i) if evidence else None
+            steps.append(captured or f"   {step.command}")
     values = (
         f.finding_title,
         f.potential_impact,
@@ -48,11 +54,11 @@ def fields(f: Finding) -> list[tuple[str, str]]:
     return list(zip(FIELD_ORDER, values, strict=True))
 
 
-def render_markdown(findings: list[Finding]) -> str:
+def render_markdown(findings: list[Finding], evidence: EvidenceFor | None = None) -> str:
     out = ["# Findings", ""]
     for f in findings:
         out += [f"## {f.finding_title} ({f.check_id})", ""]
-        for label, value in fields(f):
+        for label, value in fields(f, evidence):
             out += [f"**{label}:**", value, ""]
         out += ["---", ""]
     return "\n".join(out)

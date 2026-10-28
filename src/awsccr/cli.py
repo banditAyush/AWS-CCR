@@ -325,6 +325,33 @@ def cmd_unmask(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_evidence(args: argparse.Namespace) -> int:
+    """Capture PoC evidence for every finding step (read-only AWS CLI calls; D-065)."""
+    from awsccr import evidence
+
+    eng = engagement.load(Path(args.engagement))
+    session = open_session(Target(name=args.profile, profile=args.profile),
+                           home_region=args.home_region)  # fmt: skip
+    if session.account_id != args.account_id:
+        raise UsageError("the profile belongs to a different account than --account-id")
+    creds = session.boto_session.get_credentials()
+    if creds is None:
+        raise UsageError(f"profile {args.profile} has no credentials")
+    frozen = creds.get_frozen_credentials()
+    env = evidence.cli_env(frozen.access_key, frozen.secret_key, frozen.token, args.home_region)
+
+    def progress(item: evidence.StepEvidence, n: int, total: int) -> None:
+        detail = f"exit {item.exit_code}" if item.exit_code is not None else item.note
+        print(f"[{n}/{total}] {item.check_id} step {item.step}: {item.status} ({detail})")
+
+    try:
+        result = evidence.capture(eng, env, session.account_id, on_step=progress)
+    except evidence.EvidenceError as exc:
+        raise UsageError(str(exc)) from exc
+    print(f"evidence: {result.counts()} -> {result.folder}")
+    return 0
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     try:
         import uvicorn
@@ -412,6 +439,13 @@ def build_parser() -> argparse.ArgumentParser:
     unm.add_argument("src", help="masked file or folder, e.g. <engagement>/report")
     unm.add_argument("--out", help="destination (default: <engagement>/exports/<name>)")
     unm.set_defaults(func=cmd_unmask)
+
+    evd = sub.add_parser("evidence", help="run finding steps' read-only commands for PoC output")
+    evd.add_argument("--engagement", required=True)
+    evd.add_argument("--profile", required=True, help="AWS profile for the reviewed account")
+    evd.add_argument("--account-id", required=True, help="expected account ID (safety check)")
+    evd.add_argument("--home-region", default="us-east-1")
+    evd.set_defaults(func=cmd_evidence)
 
     agentcli.register(sub)
     aicli.register(sub)

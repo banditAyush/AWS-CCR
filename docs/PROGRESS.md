@@ -209,10 +209,10 @@
 | E4 | Claude Code role specs, rendering, guardrails | done (D-061) |
 | E4b | Pluggable model backends (`awsccr ai run`) | done (D-062) |
 | E5 | AI review page in the UI (backend picker, approvals, findings preview, export) | done (D-063) |
-| E6 | Dry run on `~/engagements/trial-preview` | next |
+| E6 | Dry run on `~/engagements/trial-preview` | done by the user; follow-ups D-064 to D-066 |
 | F | `docs/ENGAGEMENT_GUIDE.md`, README | pending |
 | D | Docker image (last) | pending |
 
 ## Next action
 
-E6 dry run on `~/engagements/trial-preview` (needs the user): run `claude` in the folder (agentic mode) and/or `awsccr ai run` on a local model; approve triage on the AI review page; export. Check that the guard blocks `aws ...` and reads of `runs/` and `vault/`. Then Phase F (ENGAGEMENT_GUIDE.md, README), then Phase D (container).
+Live check of evidence capture on `trial-preview` (needs the user's OK: read-only AWS CLI calls with profile `ayush-personal`). Optionally have the writer redraft the 4 QA-failed findings with per-resource commands. Then Phase F (`docs/ENGAGEMENT_GUIDE.md`, README), then Phase D (container).
