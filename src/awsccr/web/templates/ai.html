@@ -18,9 +18,9 @@
   {% if not final.findings %}<p class="muted">No findings yet. When findings are drafted, capture evidence and export the report here.</p>{% else %}
   <div class="kpis compact">
     <div class="kpi"><b class="num">{{ final.findings }}</b><span>Findings</span></div>
-    <div class="kpi" style="--c: var(--good)"><b class="num">{{ final.qa_pass }}</b><span>QA passed</span></div>
-    <div class="kpi" style="--c: var(--critical)"><b class="num">{{ final.qa_fail }}</b><span>QA failed</span></div>
-    <div class="kpi" style="--c: var(--warning)"><b class="num">{{ final.with_evidence }}</b><span>With evidence</span></div>
+    <div class="kpi"><b class="num">{{ final.qa_pass }}</b><span>QA passed</span></div>
+    <div class="kpi {{ 'sw-vulnerable' if final.qa_fail }}"><b class="num">{{ final.qa_fail }}</b><span>QA failed</span></div>
+    <div class="kpi"><b class="num">{{ final.with_evidence }}</b><span>With evidence</span></div>
   </div>
   <ol class="final-steps">
     <li>

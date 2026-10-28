@@ -860,3 +860,26 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - In D-067, `validate-work` reported old `aws config` commands as problems. Export refuses on any validation problem, so the user's re-export after "Capture again" was refused. The error banner sat above the Final report card the page had scrolled to, so it went unseen, and the old export looked like the new one.
 - Old names are corrected wherever they are used (capture, Markdown, copy fields), so they are no longer a validation problem. `cli_name_problem` remains for tests.
 - Export and capture messages now appear inside the Final report card (`xmsg`/`xerr`), with a link to the listed problems. Page-level messages stay at the top.
+
+### D-069 Visual redesign: "night ledger"
+- **Direction.** Built with the `frontend-design` and `ui-ux-pro-max` skills. The generic suggestion from `ui-ux-pro-max` (Inter on slate with an emerald accent) was rejected as a template default. Its checklist was kept: contrast, focus, reduced motion, and 375 to 1440 px widths.
+- **Type.**
+  - Atkinson Hyperlegible Next for the UI, and Atkinson Hyperlegible Mono only where the content is code (IDs, tokens, commands).
+  - The Braille Institute designed these faces so similar letterforms are hard to confuse. That matters in a tool full of identifiers such as `IAM-USER-1`, `0`/`O` and `l`/`1`/`I`.
+  - The fonts are bundled locally under `web/static/fonts/` with their OFL licences (no CDN; works offline). The main face is preloaded.
+- **Colour.** Navy surfaces (`#111820`, `#18212b`, `#202b37`) and an ice accent (`#6fd3e6` dark, `#0b6e85` light). Cyan is the only hue family the status scale leaves free, so the accent never reads as a state.
+  - Measured with the `dataviz` contrast functions: all text tokens are at least 4.5:1 on every surface in both themes, and form-field borders are at least 3:1 (WCAG 1.4.11).
+  - Each status has a text-ink variant at least 4.5:1, so status-coloured words stay readable.
+- **Status palette.** The dataviz reference status steps stay, except **Error, which moves from orange to orchid** (`#c75fd6` dark, `#a845c0` light).
+  - The validator measured orange Error next to yellow Manual review at ΔE 13.6, below the floor of 15 even for full colour vision. Orchid measures 21.6 from Vulnerable's red and 11.3 under colour-blind simulation.
+  - Error is not a severity anyway (the tool could not check).
+  - The bright warning yellow stays in light mode: every darker amber collapsed into the green for red-green colour blindness (ΔE 1.8 to 2.7). Status colour never carries meaning alone: icon, label, legend and 2 px gaps.
+- **The one bold element.** The header step tabs became an engagement rail: six connected nodes, filled when the step is done (derived from disk: scans, triage, findings, exports), with the current page ringed and underlined. On phones only the nodes show.
+- **Removed template tells.**
+  - Five identical KPI cards with coloured stripes became one verdict strip with hairline dividers (drawn by a 1 px grid gap, so they survive wrapping). A figure is tinted only when non-zero.
+  - All-caps table headers and labels are gone.
+  - Shadows are gone from static cards (they stay only on the sticky header).
+  - The pill tab bar is gone.
+- **Results layout.** Run details (scan, regions, start and finish, tool version and catalog hash when recorded) moved from the subtitle to a panel under the donut. The service list fades at the bottom to show it scrolls.
+- **Accessibility.** A skip link, `aria-current` on the rail, visible `:focus-visible` rings, 42 px controls, and `prefers-reduced-motion` respected.
+- Affects: `web/static/{style.css,fonts/}`, `web/templates/{base,results,ai,home}.html`, `web/app.py` (step progress), `pyproject.toml` (package data).

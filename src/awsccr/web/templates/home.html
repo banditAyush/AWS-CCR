@@ -12,14 +12,14 @@
     <div><button>Create engagement</button></div>
   </form>
 </section>
-<h2 style="margin-top: 26px;">Existing engagements</h2>
+<h2 style="margin-top: 30px;">Existing engagements</h2>
 {% if engagements %}
 <div class="eng-grid">
   {% for item in engagements %}
   <a class="eng" href="/e/{{ item.slug }}">
     <b>{{ item.eng.client }}</b>
     <div class="meta"><code>{{ item.slug }}</code></div>
-    <div class="meta">Created {{ item.eng.meta.created_at }} · {{ item.runs }} run{{ '' if item.runs == 1 else 's' }}</div>
+    <div class="meta">Created {{ item.eng.meta.created_at|replace('T', ' ')|replace('Z', ' UTC') }}, {{ item.runs }} scan{{ '' if item.runs == 1 else 's' }}</div>
     {% if item.eng.meta.notes %}<div class="meta">{{ item.eng.meta.notes }}</div>{% endif %}
   </a>
   {% endfor %}

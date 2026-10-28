@@ -8,17 +8,18 @@
 {% set total = data.checks|length %}
 {% set base = '?run=' ~ run %}
 {% set prov = data.run.get('provenance') or {} %}
-<p class="lede">Run <code>{{ run }}</code> · regions {{ data.run.get('regions', [])|join(', ') or 'global only' }}{% if prov %} · tool {{ prov.tool_version }} <span class="muted">({{ prov.git_commit }})</span>{% endif %}</p>
+<p class="lede">Scan <code>{{ run }}</code> in {{ data.run.get('regions', [])|join(', ') or 'global services only' }}.</p>
 
 <div class="kpis">
   <a class="kpi {{ 'active' if not status }}" href="{{ base }}{{ '&service=' ~ service if service }}"><b class="num">{{ total }}</b><span>Checks run</span></a>
-  <a class="kpi sw-vulnerable {{ 'active' if status == 'VULNERABLE' }}" href="{{ base }}&status=VULNERABLE"><b class="num">{{ counts.get('VULNERABLE', 0) }}</b><span>Vulnerable checks</span></a>
-  <div class="kpi sw-serious" style="--c: var(--serious)"><b class="num">{{ vulnerable_resources }}</b><span>Affected resources</span></div>
-  <a class="kpi sw-manual_review {{ 'active' if status == 'MANUAL_REVIEW' }}" href="{{ base }}&status=MANUAL_REVIEW"><b class="num">{{ counts.get('MANUAL_REVIEW', 0) }}</b><span>Need manual review</span></a>
-  <a class="kpi sw-error {{ 'active' if status == 'ERROR' }}" href="{{ base }}&status=ERROR"><b class="num">{{ counts.get('ERROR', 0) }}</b><span>Errors</span></a>
+  <a class="kpi {{ 'sw-vulnerable' if counts.get('VULNERABLE') }} {{ 'active' if status == 'VULNERABLE' }}" href="{{ base }}&status=VULNERABLE"><b class="num">{{ counts.get('VULNERABLE', 0) }}</b><span>Vulnerable checks</span></a>
+  <div class="kpi"><b class="num">{{ vulnerable_resources }}</b><span>Affected resources</span></div>
+  <a class="kpi {{ 'sw-manual_review' if counts.get('MANUAL_REVIEW') }} {{ 'active' if status == 'MANUAL_REVIEW' }}" href="{{ base }}&status=MANUAL_REVIEW"><b class="num">{{ counts.get('MANUAL_REVIEW', 0) }}</b><span>Need manual review</span></a>
+  <a class="kpi {{ 'sw-error' if counts.get('ERROR') }} {{ 'active' if status == 'ERROR' }}" href="{{ base }}&status=ERROR"><b class="num">{{ counts.get('ERROR', 0) }}</b><span>Errors</span></a>
 </div>
 
 <div class="dash">
+  <div class="stack">
   <section class="card">
     <h2>Check status <span class="muted">· {{ total }} checks</span></h2>
     <div class="donut-wrap">
@@ -40,6 +41,18 @@
       </ul>
     </div>
   </section>
+  <section class="card">
+    <h2>Run details</h2>
+    <dl class="meta">
+      <dt>Scan</dt><dd><code>{{ run }}</code></dd>
+      <dt>Regions</dt><dd>{{ data.run.get('regions', [])|join(', ') or 'global services only' }}</dd>
+      {% if data.run.get('started_at') %}<dt>Started</dt><dd class="num">{{ data.run.started_at|replace('T', ' ')|replace('Z', ' UTC') }}</dd>{% endif %}
+      {% if data.run.get('ended_at') %}<dt>Finished</dt><dd class="num">{{ data.run.ended_at|replace('T', ' ')|replace('Z', ' UTC') }}</dd>{% endif %}
+      {% if prov %}<dt>Tool</dt><dd>{{ prov.tool_version }} <span class="muted">commit {{ prov.git_commit }}</span></dd>{% endif %}
+      {% if prov.get('catalog_sha256') %}<dt>Catalog</dt><dd><code title="{{ prov.catalog_sha256 }}">{{ prov.catalog_sha256[:12] }}</code></dd>{% endif %}
+    </dl>
+  </section>
+  </div>
 
   <section class="card">
     <h2>By service <span class="muted">· click a service to filter</span></h2>

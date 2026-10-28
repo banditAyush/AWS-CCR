@@ -104,8 +104,23 @@ def create_app(engagements_dir: Path) -> FastAPI:
             ctx.setdefault("eng", load(slug))
             ctx.setdefault("access", state.access.get(slug))
             ctx.setdefault("job", state.jobs.get(slug))
+            ctx.setdefault("progress", progress(ctx["eng"], ctx["access"]))
         step = {"check.html": "results"}.get(name, name.removesuffix(".html"))
         return templates.TemplateResponse(request, name, {"slug": slug, "step": step, **ctx})
+
+    def progress(eng: eng_mod.Engagement, access: Access | None) -> dict[str, bool]:
+        """Which engagement steps are finished, from what is on disk (for the step rail)."""
+        scanned = bool(eng.runs())
+        reviewed = any((eng.path("work") / "triage").glob("*.json"))
+        exported = any(eng.path("exports").glob("findings_*"))
+        return {
+            "access": scanned or bool(access and access.confirmed),
+            "scope": scanned,
+            "run": scanned,
+            "results": scanned,
+            "ai": exported or (reviewed and any((eng.path("report") / "findings").glob("*.json"))),
+            "downloads": exported,
+        }
 
     def go(url: str) -> RedirectResponse:
         return RedirectResponse(url, status_code=303)

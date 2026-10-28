@@ -44,7 +44,7 @@ awsccr = "awsccr.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-awsccr = ["py.typed", "web/templates/*.html", "web/static/*"]
+awsccr = ["py.typed", "web/templates/*.html", "web/static/*", "web/static/fonts/*"]
 
 [tool.ruff]
 line-length = 100

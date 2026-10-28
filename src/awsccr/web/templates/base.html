@@ -3,35 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}aws-ccr · banditAyush{% endblock %}</title>
+  <title>{% block title %}aws-ccr by banditAyush{% endblock %}</title>
   <script>try { const t = localStorage.getItem('ccr-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <link rel="preload" href="/static/fonts/atkinson-hyperlegible-next.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header class="top">
-  <a class="brand" href="/" aria-label="aws-ccr home">
-    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 4 7v8c0 7.2 5.1 13.4 12 15 6.9-1.6 12-7.8 12-15V7z" fill="var(--accent)"/><path d="m11 16 3.5 3.5L21.5 12" fill="none" stroke="var(--accent-ink)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <a class="brand" href="/" aria-label="aws-ccr by banditAyush, all engagements">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.5 4.5 7.3v7.9c0 7 4.9 13 11.5 14.6 6.6-1.6 11.5-7.6 11.5-14.6V7.3z" fill="var(--accent)"/><path d="M10.5 15.2h11M10.5 15.2c0 2.4 1.5 3.6 3.4 3.6 1.5 0 2.1-1 2.1-2.1 0 1.1.6 2.1 2.1 2.1 1.9 0 3.4-1.2 3.4-3.6" fill="none" stroke="var(--accent-ink)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <span><span class="name">aws-ccr</span><span class="by">by <b>banditAyush</b></span></span>
   </a>
-  {% if eng %}
-  <span class="client">{{ eng.client }}</span>
-  <nav class="steps" aria-label="Engagement steps">
-    {% for key, label in [('access','Access'),('scope','Scope'),('run','Run'),('results','Results'),('ai','AI review'),('downloads','Downloads')] %}
-    <a href="/e/{{ slug }}/{{ key }}" class="{{ 'on' if step == key }}"><span class="n">{{ loop.index }}</span>{{ label }}</a>
-    {% endfor %}
-  </nav>
-  {% endif %}
+  <div class="where">
+    {% if eng %}
+    <span class="client" title="{{ eng.client }}">{{ eng.client }}</span>
+    <nav class="rail" aria-label="Engagement steps">
+      <ol>
+        {% for key, label in [('access','Access'),('scope','Scope'),('run','Run'),('results','Results'),('ai','AI review'),('downloads','Downloads')] %}
+        <li class="{{ 'done' if progress and progress.get(key) }}">
+          <a href="/e/{{ slug }}/{{ key }}" {% if step == key %}aria-current="page"{% endif %}{% if progress and progress.get(key) %} title="{{ label }}: done"{% endif %}><span class="node"><span>{{ loop.index }}</span></span><span class="label">{{ label }}</span></a>
+        </li>
+        {% endfor %}
+      </ol>
+    </nav>
+    {% endif %}
+  </div>
   <div class="right">
-    {% if access and access.confirmed %}<span class="acct num">Account {{ access.identity.Account }}</span>{% endif %}
-    <button class="theme" type="button" id="theme-toggle" aria-label="Switch theme">◐</button>
+    {% if access and access.confirmed %}<span class="acct" title="Connected and confirmed AWS account">{{ access.identity.Account }}</span>{% endif %}
+    <button class="theme" type="button" id="theme-toggle" aria-label="Switch between dark and light theme">◐</button>
   </div>
 </header>
-<main>
+<main id="main">
 {% block content %}{% endblock %}
 </main>
 <footer>
-  <span>aws-ccr · read-only AWS configuration review · crafted by <b>banditAyush</b></span>
-  <span>Runs on this machine only · credentials stay in memory</span>
+  <span>aws-ccr, read-only AWS configuration review, crafted by <b>banditAyush</b></span>
+  <span>Runs on this machine only. Credentials stay in memory.</span>
 </footer>
 <script src="/static/app.js"></script>
 </body>
