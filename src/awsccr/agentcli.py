@@ -155,6 +155,24 @@ def cmd_rerun(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_validate_work(args: argparse.Namespace) -> int:
+    from awsccr.agents.validate import validate_work
+
+    problems = validate_work(_engagement(args))
+    for problem in problems:
+        print(f"problem: {problem}")
+    print("validation passed" if not problems else f"{len(problems)} problem(s): fix and re-run")
+    return 0 if not problems else 1
+
+
+def cmd_render_report(args: argparse.Namespace) -> int:
+    from awsccr.agents.report import render_report
+
+    path = render_report(_engagement(args))
+    print(f"rendered: {path.relative_to(_engagement(args).root)}")
+    return 0
+
+
 # --------------------------------------------------------------------- wiring
 
 
@@ -173,6 +191,10 @@ def register(sub: Any) -> None:
     p.add_argument("check_id")
     p.add_argument("--all", action="store_true", help="include compliant resources")
     p.set_defaults(func=_wrap(cmd_show))
+    p = asub.add_parser("validate-work", help="check agent outputs in work/ and report/")
+    p.set_defaults(func=_wrap(cmd_validate_work))
+    p = asub.add_parser("render-report", help="write report/findings.md in the report format")
+    p.set_defaults(func=_wrap(cmd_render_report))
     p = asub.add_parser("rerun", help="re-run checks with the confirmed scope")
     p.add_argument("--checks", required=True, help="comma-separated check IDs")
     p.set_defaults(func=_wrap(cmd_rerun))

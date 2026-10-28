@@ -759,3 +759,10 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - AWS error messages can name accounts and ARNs, so agent commands report only the error type and operation.
 - The dashboard aggregation moved to `reporting/summary.py` (shared by the UI and `ccr status`).
 - Affects: new `src/awsccr/agentcli.py`, `scripts/ccr`, UI run route, engagement helpers.
+
+### D-059 Agent output schemas, validation and report rendering (Phase E2)
+- Pydantic models (`src/awsccr/agents/schemas.py`, extra fields forbidden): `Triage` (`work/triage/<ID>.json`: decision confirm / false_positive / needs_info, rating_condition, potential_impact, justification, evidence_refs, false_positive_resources, confidence), `Finding` (`report/findings/<ID>.json`: the nine report fields; steps with optional commands), `QaReport` (`work/qa.json`), `Approval` (`work/approvals.json`, written by the UI). The same models validate Claude Code subagents and other model backends.
+- Potential Impact uses the report tool's four levels; catalog Informational and N/A map to Low. For TBD checks the impact comes from the chosen rating row.
+- `ccr validate-work`: schema; file name = check ID; check exists in the masked run; TBD checks must name one of their rating rows; impact consistent with catalog/rating row (triage) or the approval (finding); evidence and affected resources must appear in the masked output of that check; findings only for approved triage; commands must be `aws <service> describe-/get-/list-/lookup-/search-...` (or `aws s3 ls`) with no shell operators; no real identifier from the token map or identifier pattern in `work/` or `report/`. Problems never echo real values.
+- `ccr render-report`: `report/findings.md`, findings ordered Critical → Low, each with the fields in the report tool's order (Finding title, Potential Impact, Description, Affected parameters, Affected resources, Business risk, Technical risk, Remediation, Steps to reproduce).
+- Affects: new `src/awsccr/agents/{schemas,validate,report}.py`, agent CLI.
