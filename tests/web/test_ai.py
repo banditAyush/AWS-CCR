@@ -141,6 +141,9 @@ def test_export_refuses_invalid_work(client: TestClient, eng: engagement.Engagem
     (eng.path("report") / "findings" / "S3-03.json").write_text(json.dumps(finding()))
     r = post(client, "/e/acme/ai/export")
     assert "validation" in r.headers["location"]
+    page = client.get(r.headers["location"]).text
+    card = page[page.index('id="final"') : page.index('id="ready"')]
+    assert "validation problem(s)" in card and "see the problems" in card  # shown where it lands
     assert not any(Path(eng.path("exports")).iterdir())
 
 

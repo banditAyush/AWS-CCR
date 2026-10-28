@@ -843,7 +843,7 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 
 ### D-067 AWS CLI command names, command order, and Markdown that renders literally
 - **CLI names.** The generator used botocore service names, but the AWS CLI exposes some services under other names. In the evidence run every `aws config ...` command failed with "invalid choice". `CLI_SERVICE` now maps `config` to `configservice` and `codedeploy` to `deploy` (alongside `s3` to `s3api`).
-  - Findings drafted before the fix are handled too: evidence capture and the report rewrite the old name (`normalize_cli`), and `validate-work` reports it, so agents correct new drafts.
+  - Findings drafted before the fix are handled too: evidence capture and the report rewrite the old name (`normalize_cli`), so they need no redraft (D-068: this is not a validation problem).
   - `scripts/check_repro_cli.py` checks every catalog command offline against the installed AWS CLI (`--generate-cli-skeleton`: service, operation and every flag). Result: 161 of 161 valid. Run it after regenerating the catalog.
 - **Order.** Generated commands now list `list-*` first, then `describe-*`, then `get-*`, then the rest. Calls that need an identifier come after the listing that provides it.
 - **NFW-01 override.** `describe-firewall` needs a firewall name or ARN although the API model marks neither as required, so the override lists firewalls first and describes one only by name.
@@ -855,3 +855,8 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
   - Evidence passes structured `StepOutput` (code or note) to the renderer.
 - `markdown-it-py` (dev only) lets the tests render the Markdown the way GitHub and VS Code do.
 - Affects: `agents/{repro,report,validate}.py`, `evidence.py`, `web/ai.py`, `data/repro_commands.yaml`, new `scripts/check_repro_cli.py`, `pyproject.toml`.
+
+### D-068 Old CLI names do not block export; export messages shown where the page lands
+- In D-067, `validate-work` reported old `aws config` commands as problems. Export refuses on any validation problem, so the user's re-export after "Capture again" was refused. The error banner sat above the Final report card the page had scrolled to, so it went unseen, and the old export looked like the new one.
+- Old names are corrected wherever they are used (capture, Markdown, copy fields), so they are no longer a validation problem. `cli_name_problem` remains for tests.
+- Export and capture messages now appear inside the Final report card (`xmsg`/`xerr`), with a link to the listed problems. Page-level messages stay at the top.

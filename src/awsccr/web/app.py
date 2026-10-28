@@ -391,7 +391,14 @@ def create_app(engagements_dir: Path) -> FastAPI:
 
     @app.get("/e/{slug}/ai")
     def ai_page(
-        request: Request, slug: str, real: int = 0, msg: str = "", err: str = "", preview: str = ""
+        request: Request,
+        slug: str,
+        real: int = 0,
+        msg: str = "",
+        err: str = "",
+        xmsg: str = "",
+        xerr: str = "",
+        preview: str = "",
     ) -> Response:
         eng = load(slug)
         rows, defaults, config_error = ai.backends(eng)
@@ -409,7 +416,8 @@ def create_app(engagements_dir: Path) -> FastAPI:
             ai_job=state.ai_jobs.get(slug),
             triage=triage, impact_options=ai.impact_options, impacts=list(IMPACT_ORDER),
             pending=sum(r.state == "pending" for r in triage),
-            findings=findings, real=bool(real), msg=msg, err=err, final=final,
+            findings=findings, real=bool(real), msg=msg, err=err, xmsg=xmsg, xerr=xerr,
+            final=final,
             preview=preview, preview_text=preview_text,
             can_capture=bool(access and access.confirmed),
         )  # fmt: skip
@@ -422,7 +430,7 @@ def create_app(engagements_dir: Path) -> FastAPI:
             return go(f"/e/{slug}/access")
         job = state.ai_jobs.get(slug)
         if job and job.status == "running":
-            return go(f"/e/{slug}/ai?err=Another+job+is+already+running#final")
+            return go(f"/e/{slug}/ai?xerr=Another+job+is+already+running#final")
         start_evidence_job(state, slug, eng)
         return go(f"/e/{slug}/ai#job")
 
@@ -486,9 +494,9 @@ def create_app(engagements_dir: Path) -> FastAPI:
         try:
             path = ai.export_report(load(slug))
         except ai.ExportError as exc:
-            return go(f"/e/{slug}/ai?err={quote(str(exc))}#final")
+            return go(f"/e/{slug}/ai?xerr={quote(str(exc))}#final")
         msg = quote(f"Exported {path.name} (also listed on Downloads)")
-        return go(f"/e/{slug}/ai?msg={msg}&preview={path.name}#final")
+        return go(f"/e/{slug}/ai?xmsg={msg}&preview={path.name}#final")
 
     # ------------------------------------------------------------- downloads
 

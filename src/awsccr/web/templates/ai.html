@@ -13,6 +13,8 @@
 
 <section class="card final" id="final">
   <h2>Final report</h2>
+  {% if xerr %}<p class="alert">{{ xerr }}{% if ready.problems %} · <a href="#ready">see the problems</a>{% endif %}</p>{% endif %}
+  {% if xmsg %}<p class="notice">{{ xmsg }}</p>{% endif %}
   {% if not final.findings %}<p class="muted">No findings yet. When findings are drafted, capture evidence and export the report here.</p>{% else %}
   <div class="kpis compact">
     <div class="kpi"><b class="num">{{ final.findings }}</b><span>Findings</span></div>

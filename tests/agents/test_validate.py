@@ -169,14 +169,17 @@ def test_cli_validate_work(eng: engagement.Engagement, capsys: pytest.CaptureFix
     assert "problem:" in capsys.readouterr().out
 
 
-def test_validator_flags_api_service_names(eng: engagement.Engagement) -> None:
+def test_api_service_names_do_not_block(eng: engagement.Engagement) -> None:
+    """Old drafts with `aws config` are corrected when rendered and captured, not rejected."""
     approve(eng, **{"S3-03": {"status": "approved", "rating_condition": "Bucket is public"}})
     step = {
         "description": "Read the recorders.",
         "command": "aws config describe-delivery-channels",
     }
     write(eng, "report/findings", "S3-03.json", finding(steps_to_reproduce=[step]))
-    assert any("aws configservice" in p for p in validate_work(eng))
+    assert validate_work(eng) == []
+    md = render_markdown(load_findings(eng))
+    assert "aws configservice describe-delivery-channels" in md and "aws config " not in md
 
 
 def test_markdown_renders_agent_text_literally() -> None:
