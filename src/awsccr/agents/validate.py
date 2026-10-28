@@ -30,6 +30,10 @@ AWS_CMD_RE = re.compile(
     r"^aws\s+[a-z0-9-]+\s+(?:(?:describe|get|list|lookup|search)-[a-z0-9-]+|ls)(?:\s|$)"
 )
 SHELL_META = re.compile(r"[;&|`<>]|\$\(")
+# Read-only operations without a read prefix (core READ_ONLY_EXCEPTIONS), in CLI form.
+CLI_READ_EXCEPTIONS = re.compile(
+    r"^aws\s+(?:iam\s+generate-credential-report|inspector2\s+batch-get-account-status)(?:\s|$)"
+)
 
 
 @dataclass
@@ -84,7 +88,7 @@ def command_problem(command: str) -> str | None:
     cmd = " ".join(command.split())
     if SHELL_META.search(cmd):
         return "contains shell operators"
-    if not AWS_CMD_RE.match(cmd):
+    if not AWS_CMD_RE.match(cmd) and not CLI_READ_EXCEPTIONS.match(cmd):
         return "is not a read-only AWS CLI command (aws <service> describe-/get-/list-...)"
     return None
 

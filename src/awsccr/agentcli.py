@@ -155,6 +155,28 @@ def cmd_rerun(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_repro(args: argparse.Namespace) -> int:
+    from awsccr.agents.repro import fill, load
+
+    commands = load().get(args.check_id.upper())
+    if not commands:
+        raise AgentCliError(f"no reproduction commands for {args.check_id}")
+    resource: dict[str, Any] | None = None
+    if args.resource:
+        _, doc = _check_doc(_masked_run(_engagement(args)), args.check_id)
+        resource = next(
+            (r for r in doc.get("resources", [])
+             if args.resource in (r.get("resource_name"), r.get("resource_id"))),
+            None,
+        )  # fmt: skip
+        if resource is None:
+            raise AgentCliError(f"{args.resource} is not a resource of {args.check_id}")
+    region = args.region or (resource or {}).get("region")
+    for command in commands:
+        print(fill(command, resource, region if region and region != "global" else None))
+    return 0
+
+
 def cmd_validate_work(args: argparse.Namespace) -> int:
     from awsccr.agents.validate import validate_work
 
@@ -191,6 +213,11 @@ def register(sub: Any) -> None:
     p.add_argument("check_id")
     p.add_argument("--all", action="store_true", help="include compliant resources")
     p.set_defaults(func=_wrap(cmd_show))
+    p = asub.add_parser("repro", help="read-only AWS CLI commands to reproduce a finding")
+    p.add_argument("check_id")
+    p.add_argument("--resource", help="masked resource name or ID to fill in")
+    p.add_argument("--region")
+    p.set_defaults(func=_wrap(cmd_repro))
     p = asub.add_parser("validate-work", help="check agent outputs in work/ and report/")
     p.set_defaults(func=_wrap(cmd_validate_work))
     p = asub.add_parser("render-report", help="write report/findings.md in the report format")
