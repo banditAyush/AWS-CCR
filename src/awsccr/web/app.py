@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import math
 import re
 import secrets
 import zipfile
@@ -30,54 +29,13 @@ from awsccr.core.aws_helpers import AwsCallError
 from awsccr.core.catalog import default_catalog
 from awsccr.core.config import StaticCredentials, Target
 from awsccr.core.session import open_session
+from awsccr.reporting.summary import DONUT_RADIUS, STATUSES, by_service, donut
 from awsccr.web.state import Access, AppState, start_scan
 
 HERE = Path(__file__).parent
 SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
 ALLOWED_HOSTS = {"localhost", "127.0.0.1", "[::1]", "testserver"}
 DOWNLOAD_DIRS = ("runs", "masked", "report", "exports", "work")
-STATUSES = ["VULNERABLE", "ERROR", "MANUAL_REVIEW", "NOT_VULNERABLE", "NOT_APPLICABLE"]
-DONUT_RADIUS = 70
-DONUT_GAP = 2.0  # px of surface between segments
-
-
-def donut(counts: Counter[str]) -> list[dict[str, Any]]:
-    """SVG stroke segments (status, count, share, dash, offset) for the status donut."""
-    total = sum(counts.values())
-    circumference = 2 * math.pi * DONUT_RADIUS
-    segments: list[dict[str, Any]] = []
-    start = 0.0
-    shown = [s for s in STATUSES if counts.get(s)]
-    for status in shown:
-        length = circumference * counts[status] / total if total else 0.0
-        gap = DONUT_GAP if len(shown) > 1 else 0.0
-        segments.append(
-            {
-                "status": status,
-                "count": counts[status],
-                "share": round(100 * counts[status] / total) if total else 0,
-                "dash": f"{max(length - gap, 0.5):.2f} {circumference:.2f}",
-                "offset": f"{-start:.2f}",
-            }
-        )
-        start += length
-    return segments
-
-
-def by_service(checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Per service: check counts by status, vulnerable resources; worst first."""
-    rows: dict[str, dict[str, Any]] = {}
-    for c in checks:
-        row = rows.setdefault(
-            c["service"], {"service": c["service"], "counts": Counter(), "total": 0, "resources": 0}
-        )
-        row["counts"][c["status"]] += 1
-        row["total"] += 1
-        row["resources"] += int(c.get("resources_vulnerable") or 0)
-    return sorted(
-        rows.values(),
-        key=lambda r: (-r["counts"]["VULNERABLE"], -r["counts"]["ERROR"], r["service"].lower()),
-    )
 
 
 def create_app(engagements_dir: Path) -> FastAPI:
@@ -313,6 +271,23 @@ def create_app(engagements_dir: Path) -> FastAPI:
         if not regions:
             regions = [access.session.home_region]
         start_scan(state, slug, eng, services, regions)
+        target = access.target
+        eng.save_meta(
+            scope={
+                # Re-runs by the operator agent reuse this; credentials are never saved.
+                "method": "keys"
+                if target.credentials
+                else ("role" if target.role_arn else "profile"),
+                "profile": target.profile,
+                "role_arn": target.role_arn,
+                "external_id": target.external_id,
+                "mfa_serial": target.mfa_serial,
+                "home_region": access.session.home_region,
+                "regions": regions,
+                "services": services,
+                "account_id": str(access.identity.get("Account", "")),
+            }
+        )
         return go(f"/e/{slug}/run")
 
     @app.get("/e/{slug}/run")

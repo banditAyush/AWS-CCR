@@ -752,3 +752,10 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - The close-engagement action (which deleted runs, masked copies, token map and drafts) is removed. Engagement folders are kept; deleting one is a manual decision outside the tool. This supersedes the "close = delete" principle in the engagement-kit plan.
 - Runs written before provenance existed render without the tool line (regression test added).
 - Affects: `src/awsccr/web/`, tests.
+
+### D-058 Agent-facing commands (`ccr`), masked output only (Phase E1)
+- `awsccr agent <cmd>` (wrapped by `scripts/ccr`, which runs it for the current engagement folder): `status`, `checks [--status] [--service]`, `show <ID> [--all]` (JSON), `rerun --checks ...`. All read the latest masked run; none opens `runs/` or `vault/` except `rerun`, which writes a raw run, masks and verifies it, and prints only masked status.
+- `rerun` uses the scope saved to `engagement.yaml` by the UI when the user starts a scan (method, profile or role ARN and ExternalId, home region, regions, services, confirmed account ID; never credentials). It refuses without a confirmed scope, for pasted keys or MFA (those re-runs stay in the UI), and when the live account differs from the confirmed one.
+- AWS error messages can name accounts and ARNs, so agent commands report only the error type and operation.
+- The dashboard aggregation moved to `reporting/summary.py` (shared by the UI and `ccr status`).
+- Affects: new `src/awsccr/agentcli.py`, `scripts/ccr`, UI run route, engagement helpers.

@@ -67,6 +67,21 @@ class Engagement:
         runs = self.runs()
         return runs[-1] if runs else None
 
+    def masked_runs(self) -> list[Path]:
+        """Pseudonymised run copies (what AI agents read), oldest first."""
+        return sorted(p.parent for p in self.path("masked").glob("*/summary.json"))
+
+    def latest_masked(self) -> Path | None:
+        runs = self.masked_runs()
+        return runs[-1] if runs else None
+
+    def save_meta(self, **updates: Any) -> None:
+        """Update engagement.yaml (never used for credentials)."""
+        self.meta.update(updates)
+        (self.root / META_FILE).write_text(
+            yaml.safe_dump(self.meta, sort_keys=False), encoding="utf-8"
+        )
+
 
 def create(root: Path, client: str, notes: str = "", masking: bool = True) -> Engagement:
     """Create a new, empty engagement folder. Refuses to reuse a non-empty folder."""

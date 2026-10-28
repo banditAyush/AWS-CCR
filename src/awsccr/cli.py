@@ -9,7 +9,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from awsccr import engagement
+from awsccr import agentcli, engagement
 from awsccr.core.catalog import Catalog, default_catalog
 from awsccr.core.config import ChecksConfig, Settings, Target, load_checks_config, load_settings
 from awsccr.core.coverage import coverage, load_deferred
@@ -412,6 +412,8 @@ def build_parser() -> argparse.ArgumentParser:
     unm.add_argument("src", help="masked file or folder, e.g. <engagement>/report")
     unm.add_argument("--out", help="destination (default: <engagement>/exports/<name>)")
     unm.set_defaults(func=cmd_unmask)
+
+    agentcli.register(sub)
 
     pol = sub.add_parser("gen-policy", help="generate the read-only IAM audit policy")
     pol.add_argument(

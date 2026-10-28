@@ -1,0 +1,5 @@
+#!/usr/bin/env sh
+# ccr: agent-facing aws-ccr commands for the engagement folder you are in.
+# Every command reads only the masked copy; see `ccr --help`.
+AWSCCR_HOME="${AWSCCR_HOME:-$(cd "$(dirname "$0")/.." && pwd)}"
+exec "$AWSCCR_HOME/.venv/bin/awsccr" agent --engagement "$PWD" "$@"
