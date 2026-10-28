@@ -4,11 +4,11 @@
 # Placeholders: {profile}, {region} and the operation's required parameters.
 generated:
   ACM-01:
-  - aws acm describe-certificate --certificate-arn {certificate_arn} --region {region} --profile {profile}
   - aws acm list-certificates --region {region} --profile {profile}
+  - aws acm describe-certificate --certificate-arn {certificate_arn} --region {region} --profile {profile}
   ACM-02:
-  - aws acm describe-certificate --certificate-arn {certificate_arn} --region {region} --profile {profile}
   - aws acm list-certificates --region {region} --profile {profile}
+  - aws acm describe-certificate --certificate-arn {certificate_arn} --region {region} --profile {profile}
   APIGW-01:
   - aws apigateway get-rest-apis --region {region} --profile {profile}
   - aws apigateway get-stages --rest-api-id {rest_api_id} --region {region} --profile {profile}
@@ -28,9 +28,9 @@ generated:
   APIGW-06:
   - aws apigateway get-client-certificates --region {region} --profile {profile}
   APPFLOW-01:
+  - aws appflow list-flows --region {region} --profile {profile}
   - aws appflow describe-flow --flow-name {flow_name} --region {region} --profile {profile}
   - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
-  - aws appflow list-flows --region {region} --profile {profile}
   ASG-01:
   - aws autoscaling describe-launch-configurations --region {region} --profile {profile}
   - aws ec2 describe-launch-template-versions --region {region} --profile {profile}
@@ -39,8 +39,8 @@ generated:
   - aws backup list-backup-vaults --region {region} --profile {profile}
   - aws backup get-backup-vault-access-policy --backup-vault-name {backup_vault_name} --region {region} --profile {profile}
   BACKUP-02:
-  - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   - aws backup list-backup-vaults --region {region} --profile {profile}
+  - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   BACKUP-03:
   - aws backup list-backup-vaults --region {region} --profile {profile}
   - aws events list-rules --region {region} --profile {profile}
@@ -51,8 +51,8 @@ generated:
   CF-02:
   - aws cloudfront list-distributions --profile {profile}
   CF-03:
-  - aws logs describe-delivery-sources --region {region} --profile {profile}
   - aws cloudfront list-distributions --profile {profile}
+  - aws logs describe-delivery-sources --region {region} --profile {profile}
   - aws cloudfront get-distribution-config --id {id} --profile {profile}
   CF-04:
   - aws cloudfront list-distributions --profile {profile}
@@ -64,29 +64,29 @@ generated:
   - aws cloudfront list-distributions --profile {profile}
   CFN-01:
   - aws cloudformation describe-stacks --region {region} --profile {profile}
-  - aws iam generate-credential-report --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam generate-credential-report --profile {profile}
   CFN-02:
   - aws cloudformation describe-stacks --region {region} --profile {profile}
   CONFIG-01:
-  - aws config describe-configuration-recorder-status --region {region} --profile {profile}
-  - aws config describe-configuration-recorders --region {region} --profile {profile}
-  - aws config describe-delivery-channels --region {region} --profile {profile}
+  - aws configservice describe-configuration-recorder-status --region {region} --profile {profile}
+  - aws configservice describe-configuration-recorders --region {region} --profile {profile}
+  - aws configservice describe-delivery-channels --region {region} --profile {profile}
   CONFIG-02:
-  - aws config describe-configuration-recorder-status --region {region} --profile {profile}
-  - aws config describe-configuration-recorders --region {region} --profile {profile}
+  - aws configservice describe-configuration-recorder-status --region {region} --profile {profile}
+  - aws configservice describe-configuration-recorders --region {region} --profile {profile}
   CT-01:
-  - aws cloudtrail describe-trails --region {region} --profile {profile}
   - aws cloudtrail list-trails --region {region} --profile {profile}
+  - aws cloudtrail describe-trails --region {region} --profile {profile}
   CT-02:
-  - aws cloudtrail describe-trails --region {region} --profile {profile}
   - aws cloudtrail list-trails --region {region} --profile {profile}
+  - aws cloudtrail describe-trails --region {region} --profile {profile}
   - aws cloudtrail get-event-selectors --trail-name {trail_name} --region {region} --profile {profile}
   - aws cloudtrail get-trail-status --name {name} --region {region} --profile {profile}
   CT-03:
-  - aws cloudtrail describe-trails --region {region} --profile {profile}
   - aws cloudtrail list-trails --region {region} --profile {profile}
+  - aws cloudtrail describe-trails --region {region} --profile {profile}
   - aws cloudtrail get-event-selectors --trail-name {trail_name} --region {region} --profile {profile}
   - aws cloudtrail get-trail-status --name {name} --region {region} --profile {profile}
   CT-04:
@@ -94,25 +94,25 @@ generated:
   - aws cloudtrail get-event-selectors --trail-name {trail_name} --region {region} --profile {profile}
   - aws cloudtrail get-trail-status --name {name} --region {region} --profile {profile}
   CT-05:
-  - aws cloudtrail describe-trails --region {region} --profile {profile}
   - aws cloudtrail list-trails --region {region} --profile {profile}
-  CT-06:
   - aws cloudtrail describe-trails --region {region} --profile {profile}
+  CT-06:
   - aws s3api list-buckets --region {region} --profile {profile}
   - aws cloudtrail list-trails --region {region} --profile {profile}
+  - aws cloudtrail describe-trails --region {region} --profile {profile}
   - aws s3api get-bucket-location --bucket {bucket} --region {region} --profile {profile}
   - aws s3api get-bucket-versioning --bucket {bucket} --region {region} --profile {profile}
   CT-07:
-  - aws cloudtrail describe-trails --region {region} --profile {profile}
   - aws cloudtrail list-trails --region {region} --profile {profile}
+  - aws cloudtrail describe-trails --region {region} --profile {profile}
   CT-08:
-  - aws cloudtrail describe-trails --region {region} --profile {profile}
   - aws cloudtrail list-trails --region {region} --profile {profile}
+  - aws cloudtrail describe-trails --region {region} --profile {profile}
   - aws cloudtrail get-event-selectors --trail-name {trail_name} --region {region} --profile {profile}
   CT-09:
-  - aws cloudtrail describe-trails --region {region} --profile {profile}
   - aws s3api list-buckets --region {region} --profile {profile}
   - aws cloudtrail list-trails --region {region} --profile {profile}
+  - aws cloudtrail describe-trails --region {region} --profile {profile}
   - aws s3api get-bucket-acl --bucket {bucket} --region {region} --profile {profile}
   - aws s3api get-bucket-location --bucket {bucket} --region {region} --profile {profile}
   - aws s3api get-bucket-logging --bucket {bucket} --region {region} --profile {profile}
@@ -122,39 +122,39 @@ generated:
   - aws s3api get-public-access-block --bucket {bucket} --region {region} --profile {profile}
   - aws s3control get-public-access-block --account-id {account_id} --region {region} --profile {profile}
   CT-10:
-  - aws cloudtrail describe-trails --region {region} --profile {profile}
   - aws cloudtrail list-trails --region {region} --profile {profile}
+  - aws cloudtrail describe-trails --region {region} --profile {profile}
   - aws cloudtrail get-event-selectors --trail-name {trail_name} --region {region} --profile {profile}
   CW-01:
   - aws cloudwatch describe-alarms --region {region} --profile {profile}
   CW-02:
+  - aws sns list-subscriptions-by-topic --topic-arn {topic_arn} --region {region} --profile {profile}
   - aws cloudwatch describe-alarms-for-metric --metric-name {metric_name} --namespace {namespace} --region {region} --profile {profile}
   - aws logs describe-metric-filters --region {region} --profile {profile}
   - aws cloudtrail describe-trails --region {region} --profile {profile}
-  - aws sns list-subscriptions-by-topic --topic-arn {topic_arn} --region {region} --profile {profile}
   - aws cloudtrail get-trail-status --name {name} --region {region} --profile {profile}
   CW-03:
+  - aws sns list-subscriptions-by-topic --topic-arn {topic_arn} --region {region} --profile {profile}
   - aws cloudwatch describe-alarms-for-metric --metric-name {metric_name} --namespace {namespace} --region {region} --profile {profile}
   - aws logs describe-metric-filters --region {region} --profile {profile}
   - aws cloudtrail describe-trails --region {region} --profile {profile}
-  - aws sns list-subscriptions-by-topic --topic-arn {topic_arn} --region {region} --profile {profile}
   - aws cloudtrail get-trail-status --name {name} --region {region} --profile {profile}
   CW-04:
-  - aws events describe-event-bus --region {region} --profile {profile}
   - aws events list-event-buses --region {region} --profile {profile}
+  - aws events describe-event-bus --region {region} --profile {profile}
   DDB-01:
+  - aws dynamodb list-tables --region {region} --profile {profile}
   - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   - aws dynamodb describe-table --table-name {table_name} --region {region} --profile {profile}
-  - aws dynamodb list-tables --region {region} --profile {profile}
   DDB-02:
-  - aws dynamodb describe-continuous-backups --table-name {table_name} --region {region} --profile {profile}
-  - aws dynamodb describe-table --table-name {table_name} --region {region} --profile {profile}
   - aws dynamodb list-backups --region {region} --profile {profile}
   - aws backup list-protected-resources --region {region} --profile {profile}
   - aws dynamodb list-tables --region {region} --profile {profile}
-  DDB-03:
+  - aws dynamodb describe-continuous-backups --table-name {table_name} --region {region} --profile {profile}
   - aws dynamodb describe-table --table-name {table_name} --region {region} --profile {profile}
+  DDB-03:
   - aws dynamodb list-tables --region {region} --profile {profile}
+  - aws dynamodb describe-table --table-name {table_name} --region {region} --profile {profile}
   EB-01:
   - aws elasticbeanstalk describe-environment-resources --region {region} --profile {profile}
   - aws elasticbeanstalk describe-environments --region {region} --profile {profile}
@@ -219,34 +219,34 @@ generated:
   - aws efs describe-file-systems --region {region} --profile {profile}
   - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   EFS-02:
+  - aws backup list-protected-resources --region {region} --profile {profile}
   - aws efs describe-backup-policy --file-system-id {file_system_id} --region {region} --profile {profile}
   - aws efs describe-file-systems --region {region} --profile {profile}
-  - aws backup list-protected-resources --region {region} --profile {profile}
   EKS-01:
-  - aws eks describe-cluster --name {name} --region {region} --profile {profile}
   - aws eks list-clusters --region {region} --profile {profile}
+  - aws eks describe-cluster --name {name} --region {region} --profile {profile}
   EKS-02:
+  - aws eks list-clusters --region {region} --profile {profile}
   - aws eks describe-cluster --name {name} --region {region} --profile {profile}
   - aws ec2 describe-instances --instance-ids {instance_ids?} --region {region} --profile {profile}
   - aws ec2 describe-security-groups --group-ids {group_ids?} --region {region} --profile {profile}
-  - aws eks list-clusters --region {region} --profile {profile}
   EKS-03:
+  - aws eks list-clusters --region {region} --profile {profile}
   - aws eks describe-cluster --name {name} --region {region} --profile {profile}
   - aws eks describe-cluster-versions --region {region} --profile {profile}
-  - aws eks list-clusters --region {region} --profile {profile}
   EKS-04:
-  - aws eks describe-cluster --name {name} --region {region} --profile {profile}
   - aws eks list-clusters --region {region} --profile {profile}
+  - aws eks describe-cluster --name {name} --region {region} --profile {profile}
   EKS-05:
-  - aws eks describe-nodegroup --cluster-name {cluster_name} --nodegroup-name {nodegroup_name} --region {region} --profile {profile}
   - aws eks list-clusters --region {region} --profile {profile}
   - aws eks list-nodegroups --cluster-name {cluster_name} --region {region} --profile {profile}
-  - aws iam generate-credential-report --profile {profile}
+  - aws eks describe-nodegroup --cluster-name {cluster_name} --nodegroup-name {nodegroup_name} --region {region} --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam generate-credential-report --profile {profile}
   EKS-06:
-  - aws eks describe-cluster --name {name} --region {region} --profile {profile}
   - aws eks list-clusters --region {region} --profile {profile}
+  - aws eks describe-cluster --name {name} --region {region} --profile {profile}
   ELB-01:
   - aws elb describe-load-balancer-attributes --load-balancer-name {load_balancer_name} --region {region} --profile {profile}
   - aws elbv2 describe-load-balancer-attributes --load-balancer-arn {load_balancer_arn} --region {region} --profile {profile}
@@ -272,14 +272,14 @@ generated:
   - aws elb describe-load-balancers --region {region} --profile {profile}
   - aws elbv2 describe-load-balancers --region {region} --profile {profile}
   EMR-01:
+  - aws emr list-clusters --region {region} --profile {profile}
   - aws emr describe-cluster --cluster-id {cluster_id} --region {region} --profile {profile}
   - aws ec2 describe-instances --instance-ids {instance_ids?} --region {region} --profile {profile}
   - aws ec2 describe-security-groups --group-ids {group_ids?} --region {region} --profile {profile}
-  - aws emr list-clusters --region {region} --profile {profile}
   EMR-02:
+  - aws emr list-clusters --region {region} --profile {profile}
   - aws emr describe-cluster --cluster-id {cluster_id} --region {region} --profile {profile}
   - aws emr describe-security-configuration --name {name} --region {region} --profile {profile}
-  - aws emr list-clusters --region {region} --profile {profile}
   GLUE-01:
   - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   - aws glue get-data-catalog-encryption-settings --region {region} --profile {profile}
@@ -291,70 +291,70 @@ generated:
   - aws guardduty list-detectors --region {region} --profile {profile}
   - aws guardduty get-detector --detector-id {detector_id} --region {region} --profile {profile}
   IAM-01:
-  - aws iam generate-credential-report --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam generate-credential-report --profile {profile}
   IAM-02:
   - aws iam list-virtual-mfa-devices --profile {profile}
-  - aws iam generate-credential-report --profile {profile}
   - aws iam get-account-summary --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam generate-credential-report --profile {profile}
   IAM-03:
-  - aws iam generate-credential-report --profile {profile}
   - aws iam get-account-summary --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam generate-credential-report --profile {profile}
   IAM-04:
   - aws iam list-mfa-devices --user-name {user_name?} --profile {profile}
-  - aws iam generate-credential-report --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam generate-credential-report --profile {profile}
   IAM-05:
-  - aws iam generate-credential-report --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam generate-credential-report --profile {profile}
   IAM-06:
-  - aws iam generate-credential-report --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
-  IAM-07:
   - aws iam generate-credential-report --profile {profile}
+  IAM-07:
   - aws iam get-account-password-policy --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam generate-credential-report --profile {profile}
   IAM-08:
   - aws iam list-access-keys --user-name {user_name?} --profile {profile}
-  - aws iam generate-credential-report --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam generate-credential-report --profile {profile}
   IAM-09:
-  - aws iam generate-credential-report --profile {profile}
   - aws iam get-credential-report --profile {profile}
-  IAM-10:
   - aws iam generate-credential-report --profile {profile}
+  IAM-10:
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam generate-credential-report --profile {profile}
   IAM-11:
   - aws accessanalyzer list-analyzers --region {region} --profile {profile}
   IAM-12:
   - aws iam list-ssh-public-keys --user-name {user_name?} --profile {profile}
-  - aws iam generate-credential-report --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam generate-credential-report --profile {profile}
   IAM-13:
   - aws iam list-access-keys --user-name {user_name?} --profile {profile}
-  - aws iam generate-credential-report --profile {profile}
   - aws iam get-access-key-last-used --access-key-id {access_key_id} --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam generate-credential-report --profile {profile}
   IAM-14:
-  - aws iam generate-credential-report --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam generate-credential-report --profile {profile}
   IAM-15:
-  - aws iam generate-credential-report --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam generate-credential-report --profile {profile}
   IAM-16:
-  - aws iam generate-credential-report --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam generate-credential-report --profile {profile}
   IAM-17:
   - aws cloudtrail describe-trails --region {region} --profile {profile}
   - aws cloudtrail get-event-selectors --trail-name {trail_name} --region {region} --profile {profile}
@@ -366,26 +366,26 @@ generated:
   - aws inspector2 list-filters --region {region} --profile {profile}
   - aws inspector2 batch-get-account-status --region {region} --profile {profile}
   KINESIS-01:
+  - aws firehose list-delivery-streams --region {region} --profile {profile}
   - aws firehose describe-delivery-stream --delivery-stream-name {delivery_stream_name} --region {region} --profile {profile}
   - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   - aws kinesis describe-stream-summary --region {region} --profile {profile}
-  - aws firehose list-delivery-streams --region {region} --profile {profile}
   KMS-01:
-  - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   - aws kms list-keys --region {region} --profile {profile}
+  - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   - aws kms get-key-rotation-status --key-id {key_id} --region {region} --profile {profile}
   KMS-02:
-  - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   - aws kms list-keys --region {region} --profile {profile}
+  - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   - aws kms get-key-policy --key-id {key_id} --region {region} --profile {profile}
   LAMBDA-01:
   - aws lambda list-function-url-configs --function-name {function_name} --region {region} --profile {profile}
   - aws lambda list-functions --region {region} --profile {profile}
   LAMBDA-02:
   - aws lambda list-functions --region {region} --profile {profile}
-  - aws iam generate-credential-report --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam generate-credential-report --profile {profile}
   LAMBDA-03:
   - aws lambda list-functions --region {region} --profile {profile}
   - aws lambda get-function-code-signing-config --function-name {function_name} --region {region} --profile {profile}
@@ -402,18 +402,18 @@ generated:
   LAMBDA-08:
   - aws lambda list-functions --region {region} --profile {profile}
   MQ-01:
-  - aws mq describe-broker --broker-id {broker_id} --region {region} --profile {profile}
   - aws mq list-brokers --region {region} --profile {profile}
+  - aws mq describe-broker --broker-id {broker_id} --region {region} --profile {profile}
   MQ-02:
+  - aws mq list-brokers --region {region} --profile {profile}
   - aws mq describe-broker --broker-id {broker_id} --region {region} --profile {profile}
   - aws mq describe-broker-engine-types --region {region} --profile {profile}
-  - aws mq list-brokers --region {region} --profile {profile}
   MQ-03:
-  - aws mq describe-broker --broker-id {broker_id} --region {region} --profile {profile}
   - aws mq list-brokers --region {region} --profile {profile}
+  - aws mq describe-broker --broker-id {broker_id} --region {region} --profile {profile}
   MQ-04:
-  - aws mq describe-broker --broker-id {broker_id} --region {region} --profile {profile}
   - aws mq list-brokers --region {region} --profile {profile}
+  - aws mq describe-broker --broker-id {broker_id} --region {region} --profile {profile}
   NEPTUNE-01:
   - aws rds describe-db-clusters --db-cluster-identifier {db_cluster_identifier?} --region {region} --profile {profile}
   NEPTUNE-02:
@@ -424,14 +424,14 @@ generated:
   - aws rds describe-db-clusters --db-cluster-identifier {db_cluster_identifier?} --region {region} --profile {profile}
   - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   NFW-01:
+  - aws network-firewall list-firewalls --vpc-ids {vpc_ids?} --region {region} --profile {profile}
+  - aws network-firewall list-vpc-endpoint-associations --region {region} --profile {profile}
   - aws network-firewall describe-firewall --region {region} --profile {profile}
   - aws network-firewall describe-vpc-endpoint-association --vpc-endpoint-association-arn {vpc_endpoint_association_arn} --region {region} --profile {profile}
   - aws ec2 describe-vpcs --vpc-ids {vpc_ids?} --region {region} --profile {profile}
-  - aws network-firewall list-firewalls --vpc-ids {vpc_ids?} --region {region} --profile {profile}
-  - aws network-firewall list-vpc-endpoint-associations --region {region} --profile {profile}
   NFW-02:
-  - aws network-firewall describe-firewall --region {region} --profile {profile}
   - aws network-firewall list-firewalls --vpc-ids {vpc_ids?} --region {region} --profile {profile}
+  - aws network-firewall describe-firewall --region {region} --profile {profile}
   R53-01:
   - aws route53 list-hosted-zones --profile {profile}
   - aws route53 list-query-logging-configs --profile {profile}
@@ -441,13 +441,13 @@ generated:
   - aws route53 list-hosted-zones --profile {profile}
   - aws route53 get-dnssec --hosted-zone-id {hosted_zone_id} --profile {profile}
   R53-03:
-  - aws elasticbeanstalk describe-environments --region {region} --profile {profile}
-  - aws elb describe-load-balancers --region {region} --profile {profile}
-  - aws elbv2 describe-load-balancers --region {region} --profile {profile}
   - aws s3api list-buckets --region {region} --profile {profile}
   - aws cloudfront list-distributions --profile {profile}
   - aws route53 list-hosted-zones --profile {profile}
   - aws route53 list-resource-record-sets --hosted-zone-id {hosted_zone_id} --profile {profile}
+  - aws elasticbeanstalk describe-environments --region {region} --profile {profile}
+  - aws elb describe-load-balancers --region {region} --profile {profile}
+  - aws elbv2 describe-load-balancers --region {region} --profile {profile}
   - aws s3api get-bucket-location --bucket {bucket} --region {region} --profile {profile}
   - aws route53 get-hosted-zone --id {id} --profile {profile}
   R53-04:
@@ -477,9 +477,9 @@ generated:
   RDS-08:
   - aws rds describe-db-instances --db-instance-identifier {db_instance_identifier?} --region {region} --profile {profile}
   RDS-09:
+  - aws backup list-protected-resources --region {region} --profile {profile}
   - aws rds describe-db-clusters --db-cluster-identifier {db_cluster_identifier?} --region {region} --profile {profile}
   - aws rds describe-db-instances --db-instance-identifier {db_instance_identifier?} --region {region} --profile {profile}
-  - aws backup list-protected-resources --region {region} --profile {profile}
   RDS-10:
   - aws rds describe-db-instances --db-instance-identifier {db_instance_identifier?} --region {region} --profile {profile}
   - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
@@ -564,8 +564,8 @@ generated:
   - aws s3api get-bucket-location --bucket {bucket} --region {region} --profile {profile}
   - aws s3api get-bucket-versioning --bucket {bucket} --region {region} --profile {profile}
   S3-07:
-  - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   - aws s3api list-buckets --region {region} --profile {profile}
+  - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   - aws s3api get-bucket-encryption --bucket {bucket} --region {region} --profile {profile}
   - aws s3api get-bucket-location --bucket {bucket} --region {region} --profile {profile}
   S3-08:
@@ -582,17 +582,17 @@ generated:
   - aws s3api get-bucket-location --bucket {bucket} --region {region} --profile {profile}
   - aws s3api get-object-lock-configuration --bucket {bucket} --region {region} --profile {profile}
   SAGEMAKER-01:
+  - aws sagemaker list-notebook-instances --region {region} --profile {profile}
   - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   - aws sagemaker describe-notebook-instance --notebook-instance-name {notebook_instance_name} --region {region} --profile {profile}
-  - aws sagemaker list-notebook-instances --region {region} --profile {profile}
   SAGEMAKER-02:
-  - aws sagemaker describe-notebook-instance --notebook-instance-name {notebook_instance_name} --region {region} --profile {profile}
   - aws sagemaker list-notebook-instances --region {region} --profile {profile}
-  SAGEMAKER-03:
-  - aws sagemaker describe-domain --domain-id {domain_id} --region {region} --profile {profile}
   - aws sagemaker describe-notebook-instance --notebook-instance-name {notebook_instance_name} --region {region} --profile {profile}
+  SAGEMAKER-03:
   - aws sagemaker list-domains --region {region} --profile {profile}
   - aws sagemaker list-notebook-instances --region {region} --profile {profile}
+  - aws sagemaker describe-domain --domain-id {domain_id} --region {region} --profile {profile}
+  - aws sagemaker describe-notebook-instance --notebook-instance-name {notebook_instance_name} --region {region} --profile {profile}
   SECHUB-01:
   - aws securityhub describe-hub --region {region} --profile {profile}
   - aws securityhub get-enabled-standards --region {region} --profile {profile}
@@ -606,14 +606,14 @@ generated:
   - aws sesv2 list-email-identities --region {region} --profile {profile}
   - aws sesv2 get-email-identity --email-identity {email_identity} --region {region} --profile {profile}
   SM-01:
-  - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   - aws secretsmanager list-secrets --region {region} --profile {profile}
+  - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   SM-02:
   - aws secretsmanager list-secrets --region {region} --profile {profile}
   SNS-01:
-  - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   - aws sns list-subscriptions-by-topic --topic-arn {topic_arn} --region {region} --profile {profile}
   - aws sns list-topics --region {region} --profile {profile}
+  - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   - aws sns get-topic-attributes --topic-arn {topic_arn} --region {region} --profile {profile}
   SNS-02:
   - aws sns list-subscriptions-by-topic --topic-arn {topic_arn} --region {region} --profile {profile}
@@ -624,8 +624,8 @@ generated:
   - aws sns list-topics --region {region} --profile {profile}
   - aws sns get-topic-attributes --topic-arn {topic_arn} --region {region} --profile {profile}
   SQS-01:
-  - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   - aws sqs list-queues --region {region} --profile {profile}
+  - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   - aws sqs get-queue-attributes --queue-url {queue_url} --region {region} --profile {profile}
   SQS-02:
   - aws sqs list-queues --region {region} --profile {profile}
@@ -651,9 +651,9 @@ generated:
   VPC-07:
   - aws ec2 describe-network-acls --network-acl-ids {network_acl_ids?} --region {region} --profile {profile}
   WAF-01:
+  - aws cloudfront list-distributions --profile {profile}
   - aws elb describe-load-balancers --region {region} --profile {profile}
   - aws elbv2 describe-load-balancers --region {region} --profile {profile}
-  - aws cloudfront list-distributions --profile {profile}
   - aws apigateway get-rest-apis --region {region} --profile {profile}
   - aws apigateway get-stages --rest-api-id {rest_api_id} --region {region} --profile {profile}
   - aws wafv2 get-web-acl-for-resource --resource-arn {resource_arn} --region {region} --profile {profile}
@@ -663,4 +663,9 @@ generated:
   WORKSPACES-01:
   - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   - aws workspaces describe-workspaces --user-name {user_name?} --region {region} --profile {profile}
-overrides: {}
+overrides:
+  NFW-01:
+  - aws network-firewall list-firewalls --vpc-ids {vpc_ids?} --region {region} --profile {profile}
+  - aws ec2 describe-vpcs --vpc-ids {vpc_ids?} --region {region} --profile {profile}
+  - aws network-firewall list-vpc-endpoint-associations --region {region} --profile {profile}
+  - aws network-firewall describe-firewall --firewall-name {firewall_name} --region {region} --profile {profile}

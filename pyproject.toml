@@ -25,6 +25,7 @@ web = [
 dev = [
     "awsccr[web]",
     "httpx>=0.27",
+    "markdown-it-py>=3",
     "pytest>=8",
     "pytest-xdist>=3",
     "moto[all]>=5",

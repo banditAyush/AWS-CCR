@@ -840,3 +840,18 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - The generator now also renders *optional* resource-identifying parameters as `--flag {placeholder?}`: UserName, RoleName, InstanceIds, GroupIds, VpcIds, NetworkAclIds, DBInstanceIdentifier, DBClusterIdentifier, repositoryNames. This affects 68 commands.
 - `fill()` keeps such a flag only for a resource of a matching `resource_type`. IAM names come from the ARN path, other types use the resource ID. Otherwise the flag is dropped, so the command still runs account-wide. `ccr repro` without `--resource` drops them all.
 - The writer role now runs `./ccr repro <ID> --resource <token>` for each affected resource (at most five) and says what each output proves. Commands that need a value from an earlier step stay as printed, with the source named.
+
+### D-067 AWS CLI command names, command order, and Markdown that renders literally
+- **CLI names.** The generator used botocore service names, but the AWS CLI exposes some services under other names. In the evidence run every `aws config ...` command failed with "invalid choice". `CLI_SERVICE` now maps `config` to `configservice` and `codedeploy` to `deploy` (alongside `s3` to `s3api`).
+  - Findings drafted before the fix are handled too: evidence capture and the report rewrite the old name (`normalize_cli`), and `validate-work` reports it, so agents correct new drafts.
+  - `scripts/check_repro_cli.py` checks every catalog command offline against the installed AWS CLI (`--generate-cli-skeleton`: service, operation and every flag). Result: 161 of 161 valid. Run it after regenerating the catalog.
+- **Order.** Generated commands now list `list-*` first, then `describe-*`, then `get-*`, then the rest. Calls that need an identifier come after the listing that provides it.
+- **NFW-01 override.** `describe-firewall` needs a firewall name or ARN although the API model marks neither as required, so the override lists firewalls first and describes one only by name.
+- **Markdown export.**
+  - Agent-written text is escaped for Markdown (`&`, `<`, `>` as entities; `` \ ` * _ [ ] | # `` backslash-escaped). Before this, a description containing `--user-name <user>` was swallowed as an HTML tag in IAM-04.
+  - Every command is a fenced code block indented under its numbered step (indent follows the number width, so step 10+ stays in the list). The fence is longer than any backtick run in the output.
+  - Manual and refused notes are italic.
+  - Copy-paste fields stay plain text.
+  - Evidence passes structured `StepOutput` (code or note) to the renderer.
+- `markdown-it-py` (dev only) lets the tests render the Markdown the way GitHub and VS Code do.
+- Affects: `agents/{repro,report,validate}.py`, `evidence.py`, `web/ai.py`, `data/repro_commands.yaml`, new `scripts/check_repro_cli.py`, `pyproject.toml`.

@@ -19,7 +19,7 @@ from pydantic import ValidationError
 from awsccr import engagement as eng_mod
 from awsccr import evidence
 from awsccr.agents.backends import BackendConfig, BackendError, load_backends
-from awsccr.agents.report import EvidenceFor, fields, render_markdown
+from awsccr.agents.report import EvidenceFor, StepOutput, fields, render_markdown
 from awsccr.agents.runner import STAGE_ROLE, allowed_cloud_backends, backends_path
 from awsccr.agents.schemas import (
     IMPACT_ORDER,
@@ -252,9 +252,9 @@ def _reveal(text: str, tm: TokenMap, profile: str | None) -> str:
 
 
 def _evidence_for(captured: dict[tuple[str, int], evidence.StepEvidence]) -> EvidenceFor:
-    def lookup(check_id: str, step: int) -> str | None:
+    def lookup(check_id: str, step: int) -> StepOutput | None:
         item = captured.get((check_id, step))
-        return evidence.block(item) if item else None
+        return evidence.step_output(item) if item else None
 
     return lookup
 

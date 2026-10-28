@@ -26,7 +26,8 @@ from awsccr.core.catalog import REPO_ROOT, default_catalog
 from awsccr.policy.generator import SRC_ROOT, Operation, scan_sources
 
 REPRO_PATH = REPO_ROOT / "data" / "repro_commands.yaml"
-CLI_SERVICE = {"s3": "s3api", "sesv2": "sesv2"}
+# botocore service names that the AWS CLI exposes under another command name.
+CLI_SERVICE = {"s3": "s3api", "config": "configservice", "codedeploy": "deploy"}
 GLOBAL_CLI = {"iam", "cloudfront", "route53", "organizations", "sts"}  # no --region
 PLACEHOLDER_RE = re.compile(r"\{([a-z0-9_]+)\}")
 # Optional parameters that narrow a command to one resource (D-066). They are rendered as
@@ -192,17 +193,40 @@ def cli_command(op: Operation) -> str:
     return " ".join(parts)
 
 
+API_NAME_RE = re.compile(r"^(\s*aws\s+)(config|codedeploy)(?=\s)")
+
+
+def cli_name_problem(command: str) -> str | None:
+    """A command that uses an API service name the AWS CLI does not accept."""
+    m = API_NAME_RE.match(command)
+    if m is None:
+        return None
+    return (
+        f"uses the API name '{m.group(2)}'; the AWS CLI command is 'aws {CLI_SERVICE[m.group(2)]}'"
+    )
+
+
+def normalize_cli(command: str) -> str:
+    """Rewrite API service names to AWS CLI command names (e.g. config -> configservice)."""
+    return API_NAME_RE.sub(lambda m: m.group(1) + CLI_SERVICE[m.group(2)], command)
+
+
+def _rank(method: str) -> int:
+    for i, prefix in enumerate(("list_", "describe_", "get_")):
+        if method.startswith(prefix):
+            return i
+    return 3
+
+
 def build_catalog() -> dict[str, list[str]]:
     """Generated commands for every active check (no overrides)."""
     out: dict[str, list[str]] = {}
     for entry in default_catalog().active():
         module = f"awsccr.services.{entry.service_slug}.checks.{entry.module_name}"
         ops = operations_for_check(module)
-        # Listing operations first, then per-resource reads.
-        ordered = sorted(  # listing calls first; service breaks ties so output is stable
-            ops,
-            key=lambda o: (not o.method.startswith(("list_", "describe_")), o.method, o.service),
-        )
+        # Listing calls first (they need no identifier), then describe, then get and the rest;
+        # service breaks ties so output is stable.
+        ordered = sorted(ops, key=lambda o: (_rank(o.method), o.method, o.service))
         out[entry.check_id] = [cli_command(op) for op in ordered]
     return out
 

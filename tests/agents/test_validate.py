@@ -167,3 +167,41 @@ def test_cli_validate_work(eng: engagement.Engagement, capsys: pytest.CaptureFix
     write(eng, "work/triage", "S3-03.json", triage(potential_impact="Low"))
     assert cli.main(["agent", "--engagement", str(eng.root), "validate-work"]) == 1
     assert "problem:" in capsys.readouterr().out
+
+
+def test_validator_flags_api_service_names(eng: engagement.Engagement) -> None:
+    approve(eng, **{"S3-03": {"status": "approved", "rating_condition": "Bucket is public"}})
+    step = {
+        "description": "Read the recorders.",
+        "command": "aws config describe-delivery-channels",
+    }
+    write(eng, "report/findings", "S3-03.json", finding(steps_to_reproduce=[step]))
+    assert any("aws configservice" in p for p in validate_work(eng))
+
+
+def test_markdown_renders_agent_text_literally() -> None:
+    from markdown_it import MarkdownIt
+
+    from awsccr.agents.report import StepOutput
+    from awsccr.agents.schemas import Finding
+
+    steps = [{"description": f"Step {i}.", "command": f"aws iam get-user --user-name u{i}"}
+             for i in range(1, 11)]  # fmt: skip
+    steps[0] = {"description": "Add --user-name <user> for ayush_audience and *each* user.",
+                "command": "aws iam list-mfa-devices --profile {profile}"}  # fmt: skip
+    f = Finding.model_validate(finding(
+        check_id="IAM-04", finding_title="Console users without MFA",
+        description="Users a_b_c and <none> lack MFA.", steps_to_reproduce=steps))  # fmt: skip
+    code = "$ aws iam get-user --user-name u10\n# captured\nfound ``` in output"
+
+    def evidence(check_id: str, step: int) -> StepOutput | None:
+        return StepOutput(code=code) if step == 10 else None
+
+    html = MarkdownIt("commonmark").render(render_markdown([f], evidence))
+    assert "&lt;user&gt; for ayush_audience and *each* user." in html
+    assert "Users a_b_c and &lt;none&gt; lack MFA." in html
+    assert "<code>aws iam list-mfa-devices --profile {profile}" in html  # commands are code
+    assert html.count("<pre><code>") == 10  # every command, including step 10, is a code block
+    assert "found ``` in output" in html  # a longer fence keeps backticks in the output intact
+    ordered = html[html.index("<ol>") : html.index("</ol>")]
+    assert ordered.count("<li>") == 10  # one list; fences did not break it

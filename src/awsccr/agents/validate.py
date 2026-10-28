@@ -15,6 +15,7 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from awsccr import engagement as eng_mod
+from awsccr.agents.repro import cli_name_problem
 from awsccr.agents.schemas import (
     SEVERITY_TO_IMPACT,
     Approval,
@@ -151,7 +152,10 @@ def validate_finding(
         if not any(res == r or res in r or r in res for r in refs):
             problems.append(f"{rel}: affected resource '{res}' is not a resource of this check")
     for i, step in enumerate(f.steps_to_reproduce, 1):
-        if step.command and (why := command_problem(step.command)):
+        if not step.command:
+            continue
+        why = command_problem(step.command) or cli_name_problem(step.command)
+        if why:
             problems.append(f"{rel}: step {i} command {why}")
     return problems
 

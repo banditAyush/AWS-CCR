@@ -71,3 +71,17 @@ def test_ccr_repro(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     text = capsys.readouterr().out
     assert "get-bucket-logging --bucket S3-BUCKET-1 --region eu-west-1" in text
     assert cli.main([*argv[:-1], "S3-BUCKET-9"]) == 2
+
+
+def test_cli_service_names_and_listing_first() -> None:
+    """The AWS CLI calls AWS Config `configservice`; listing calls come before reads."""
+    from awsccr.agents.repro import cli_name_problem, normalize_cli
+
+    commands = [c for cmds in load().values() for c in cmds]
+    assert not [c for c in commands if c.startswith(("aws config ", "aws codedeploy "))]
+    assert load()["CONFIG-01"][0].startswith("aws configservice describe-configuration-")
+    assert load()["NFW-01"][0].startswith("aws network-firewall list-firewalls")
+    old = "aws config describe-delivery-channels --region ap-south-1 --profile {profile}"
+    assert normalize_cli(old) == old.replace("aws config ", "aws configservice ")
+    assert "aws configservice" in (cli_name_problem(old) or "")
+    assert cli_name_problem("aws configservice describe-delivery-channels") is None

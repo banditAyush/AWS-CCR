@@ -33,6 +33,8 @@ from typing import Any
 from pydantic import ValidationError
 
 from awsccr import engagement as eng_mod
+from awsccr.agents.report import StepOutput
+from awsccr.agents.repro import normalize_cli
 from awsccr.agents.schemas import Finding
 from awsccr.agents.validate import command_problem
 from awsccr.core.clock import now
@@ -169,6 +171,7 @@ def trim(text: str, limit: int = REPORT_LINES) -> str:
 
 def prepare(masked_command: str, tokens: TokenMap) -> tuple[list[str] | None, str, str]:
     """(argv or None, real command for display, reason when not runnable)."""
+    masked_command = normalize_cli(masked_command)
     real = PROFILE_RE.sub("", tokens.unmask(masked_command)).strip()
     if UNFILLED_RE.search(real):
         return None, real, "manual: needs a value from an earlier step's output; run by hand"
@@ -285,12 +288,9 @@ def latest(eng: eng_mod.Engagement) -> tuple[Path | None, dict[tuple[str, int], 
     return files[-1].parent, steps
 
 
-def block(item: StepEvidence) -> str:
-    """The evidence for one step, as it appears under the step in the report."""
+def step_output(item: StepEvidence) -> StepOutput:
+    """The evidence for one step as shown under it in the report."""
     if item.status in ("manual", "refused"):
-        return f"   ({item.status}: {item.note})"
+        return StepOutput(note=f"{item.status}: {item.note}")
     header = f"# captured {item.ran_at} · exit code {item.exit_code}"
-    body = "\n".join(
-        f"   {line}" for line in [f"$ {item.command}", header, *item.output.splitlines()]
-    )
-    return "   ```\n" + body + "\n   ```"
+    return StepOutput(code="\n".join([f"$ {item.command}", header, item.output]))
