@@ -195,6 +195,16 @@ def cmd_render_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_init(args: argparse.Namespace) -> int:
+    from awsccr.agents.render import render
+
+    eng = _engagement(args)
+    written = render(eng)
+    print(f"agent team rendered into {eng.root} ({len(written)} files)")
+    print(f"start it with:  cd {eng.root} && claude")
+    return 0
+
+
 # --------------------------------------------------------------------- wiring
 
 
@@ -203,6 +213,8 @@ def register(sub: Any) -> None:
     agent.add_argument("--engagement", help="engagement folder (default: current folder)")
     asub = agent.add_subparsers(dest="agent_command", required=True)
 
+    p = asub.add_parser("init", help="render the agent team (Claude Code) into the engagement")
+    p.set_defaults(func=_wrap(cmd_init))
     p = asub.add_parser("status", help="status counts and per-service table")
     p.set_defaults(func=_wrap(cmd_status))
     p = asub.add_parser("checks", help="list checks, optionally filtered")

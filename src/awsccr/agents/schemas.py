@@ -83,4 +83,4 @@ class Approval(Strict):
     note: str = ""
 
 
-SCHEMAS = {"triage": Triage, "finding": Finding, "qa": QaReport}
+SCHEMAS: dict[str, type[BaseModel]] = {"triage": Triage, "finding": Finding, "qa": QaReport}
