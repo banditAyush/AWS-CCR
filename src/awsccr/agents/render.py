@@ -120,7 +120,16 @@ def settings() -> dict[str, Any]:
                 "Bash(python *)",
                 "Bash(python3 *)",
                 *[f"Read({p})" for p in PRIVATE],
-                *[f"Edit({p})" for p in [*PRIVATE, "/masked/**", "/.claude/**", "/checks.yaml"]],
+                *[
+                    f"Edit({p})"
+                    for p in [
+                        *PRIVATE,
+                        "/masked/**",
+                        "/.claude/**",
+                        "/checks.yaml",
+                        "/backends.yaml",
+                    ]
+                ],
                 "Read(~/.aws/**)",
             ],
             "disableBypassPermissionsMode": "disable",
@@ -216,17 +225,20 @@ def _sha(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def spec_sha256() -> str:
+    """Hash of the versioned agent specs (roles, runbook, backend template)."""
+    return _sha(
+        "".join(p.read_text(encoding="utf-8") for p in sorted(AGENTS_DIR.rglob("*")) if p.is_file())
+    )
+
+
 def render(eng: eng_mod.Engagement) -> list[str]:
     """Write the agent files into an engagement; returns their relative paths."""
     files = rendered_files()
     manifest = {
         "tool_version": tool_version(),
         "git_commit": git_commit(),
-        "spec_sha256": _sha(
-            "".join(
-                p.read_text(encoding="utf-8") for p in sorted(AGENTS_DIR.rglob("*")) if p.is_file()
-            )
-        ),
+        "spec_sha256": spec_sha256(),
         "files": {path: _sha(text) for path, text in sorted(files.items())},
     }
     files[".claude/manifest.json"] = json.dumps(manifest, indent=2) + "\n"

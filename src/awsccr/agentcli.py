@@ -85,25 +85,13 @@ def cmd_checks(args: argparse.Namespace) -> int:
 
 
 def cmd_show(args: argparse.Namespace) -> int:
-    row, doc = _check_doc(_masked_run(_engagement(args)), args.check_id)
-    meta = doc.get("check", {})
-    out = {
-        "check_id": row["check_id"],
-        "title": row["check_title"],
-        "service": row["service"],
-        "status": row["status"],
-        "status_reason": row.get("status_reason"),
-        "severity": meta.get("severity"),
-        "rating_options": meta.get("rating_options", []),
-        "automation": meta.get("automation"),
-        "remarks": meta.get("remarks"),
-        "report": meta.get("report"),
-        "notes": doc.get("notes", []),
-        "errors": doc.get("errors", []),
-        "evidence": doc.get("evidence", []),
-        "resources": [r for r in doc.get("resources", []) if args.all or not r.get("compliant")],
-    }
-    print(json.dumps(out, indent=2, default=str))
+    from awsccr.agents.context import check_view
+
+    try:
+        view = check_view(_masked_run(_engagement(args)), args.check_id, args.all)
+    except KeyError as exc:
+        raise AgentCliError(f"{args.check_id} is not in the latest masked run") from exc
+    print(json.dumps(view, indent=2, default=str))
     return 0
 
 

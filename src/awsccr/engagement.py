@@ -11,6 +11,7 @@ Layout (D-054)::
       work/                  agent outputs (triage, QA)
       report/                draft findings (masked)
       exports/               final, re-identified deliverables
+      backends.yaml          model backends for structured mode (no keys; D-062)
 
 Closing an engagement means exporting what is needed and deleting the folder.
 """
@@ -25,11 +26,13 @@ from typing import Any
 
 import yaml
 
+from awsccr.core.catalog import REPO_ROOT
 from awsccr.core.clock import now
 from awsccr.core.config import DEFAULT_CHECKS_CONFIG, ChecksConfig, load_checks_config
 from awsccr.core.provenance import git_commit, tool_version
 
 META_FILE = "engagement.yaml"
+BACKENDS_TEMPLATE = REPO_ROOT / "agents" / "backends.yaml"
 SUBDIRS = ("runs", "masked", "vault", "work", "report", "exports")
 PRIVATE_DIRS = ("runs", "vault")  # owner-only permissions
 
@@ -96,6 +99,7 @@ def create(root: Path, client: str, notes: str = "", masking: bool = True) -> En
     for name in PRIVATE_DIRS:
         os.chmod(root / name, 0o700)
     shutil.copyfile(DEFAULT_CHECKS_CONFIG, root / "checks.yaml")
+    shutil.copyfile(BACKENDS_TEMPLATE, root / "backends.yaml")
     meta = {
         "client": client.strip(),
         "created_at": now().strftime("%Y-%m-%dT%H:%M:%SZ"),

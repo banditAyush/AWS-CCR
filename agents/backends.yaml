@@ -1,0 +1,86 @@
+# Model backends for structured mode (`awsccr ai run`), D-062.
+# Copied into each new engagement as backends.yaml; edit that copy per client.
+#
+# Every backend only ever receives masked data (tokens such as S3-BUCKET-1). Backends with
+# data_location: cloud are refused unless the engagement allows them by name (AI review
+# page, or allowed_cloud_backends in engagement.yaml) after the client has agreed.
+#
+# Keys: type (openai_compatible | anthropic | claude_code), base_url, model,
+# api_key_env (name of the environment variable holding the key; keys are never stored
+# in files), data_location (local | cloud), temperature, seed, json_mode (ask for a JSON
+# object reply; supported by OpenAI, Gemini, Ollama, vLLM), max_tokens, effort (Claude
+# only), timeout (seconds), description.
+#
+# Model names below are examples: set the ones your account or server actually serves.
+
+backends:
+  ollama:
+    description: Self-hosted model through Ollama on this laptop
+    type: openai_compatible
+    base_url: http://localhost:11434/v1
+    model: qwen2.5:14b-instruct
+    data_location: local
+    temperature: 0
+    seed: 7
+    json_mode: true
+
+  vllm:
+    description: Self-hosted model served by vLLM (OpenAI-compatible server)
+    type: openai_compatible
+    base_url: http://localhost:8000/v1
+    model: Qwen/Qwen2.5-32B-Instruct
+    data_location: local
+    temperature: 0
+    seed: 7
+    json_mode: true
+
+  lmstudio:
+    description: Model loaded in LM Studio's local server
+    type: openai_compatible
+    base_url: http://localhost:1234/v1
+    model: local-model
+    data_location: local
+    temperature: 0
+    seed: 7
+
+  openai:
+    description: ChatGPT models through the OpenAI API
+    type: openai_compatible
+    base_url: https://api.openai.com/v1
+    model: gpt-5
+    api_key_env: OPENAI_API_KEY  # pragma: allowlist secret (variable name, not a key)
+    data_location: cloud
+    temperature: null  # some OpenAI reasoning models accept only the default
+    seed: 7
+    json_mode: true
+
+  gemini:
+    description: Gemini through Google's OpenAI-compatible endpoint
+    type: openai_compatible
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai
+    model: gemini-2.5-pro
+    api_key_env: GEMINI_API_KEY  # pragma: allowlist secret (variable name, not a key)
+    data_location: cloud
+    temperature: 0
+    json_mode: true
+
+  claude-api:
+    description: Claude through the Anthropic API (pay-as-you-go key, not the Pro plan)
+    type: anthropic
+    base_url: https://api.anthropic.com
+    model: claude-opus-5-5
+    api_key_env: ANTHROPIC_API_KEY  # pragma: allowlist secret (variable name, not a key)
+    data_location: cloud
+    temperature: null  # not accepted by API version 2026-10-21
+    effort: high
+
+  claude-code:
+    description: Claude Code on your Pro login, agentic mode (run `claude` in the folder)
+    type: claude_code
+    data_location: cloud
+
+# Default backend per stage when --backend is not given.
+defaults:
+  triage: ollama
+  write: ollama
+  qa: ollama

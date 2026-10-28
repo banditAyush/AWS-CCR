@@ -198,6 +198,21 @@
 - Real-account runs: profile `ayush-personal`, region `ap-south-1`, standing read-only authorization. The testbed is destroyed (`ccr-test-vpc` remains in the account).
 - Run the full suite in parallel: `.venv/bin/pytest -q -n auto`.
 
+## Engagement kit (post-runbook; plan approved by the user)
+
+| Phase | What | State |
+|---|---|---|
+| A-C | Engagement folders, masking, local web UI (dashboard, branding) | done (D-054 to D-057) |
+| E1 | `ccr` agent commands on masked data | done (D-058) |
+| E2 | Agent output schemas, validate-work, render-report | done (D-059) |
+| E3 | Generated read-only reproduction commands | done (D-060) |
+| E4 | Claude Code role specs, rendering, guardrails | done (D-061) |
+| E4b | Pluggable model backends (`awsccr ai run`) | done (D-062) |
+| E5 | AI review page in the UI (backend picker, approvals, findings preview, export) | next |
+| E6 | Dry run on `~/engagements/trial-preview` | pending |
+| F | `docs/ENGAGEMENT_GUIDE.md`, README | pending |
+| D | Docker image (last) | pending |
+
 ## Next action
 
-None: the runbook is complete (see docs/FINAL_REPORT.md). Remaining items are the user's review tasks listed there.
+E5: build the AI review page (`/e/{slug}/ai`) per the approved plan: readiness panel, per-stage backend picker with run buttons (cloud backends disabled until allowed), triage approval queue writing `work/approvals.json`, findings preview with copy buttons and QA status, export via unmask into `exports/`.
