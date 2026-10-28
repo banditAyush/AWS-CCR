@@ -183,3 +183,51 @@ footer b { color: var(--accent); }
 @media (max-width: 900px) { .dash { grid-template-columns: 1fr; } }
 .legend li a > span:nth-child(2) { white-space: nowrap; }
 .donut { width: 170px; height: 170px; }
+
+/* ---------- AI review ---------- */
+button.small { padding: 5px 11px; font-size: 12.5px; }
+.small { font-size: 12.5px; }
+.checklist { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
+.checklist li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.checklist li::before { content: ""; width: 18px; height: 18px; border-radius: 50%; flex: none;
+  display: inline-grid; place-items: center; font-size: 11px; font-weight: 800; color: #fff; background: var(--neutral); }
+.checklist li.yes::before { content: "✓"; background: var(--good); }
+.checklist li.no::before { content: "!"; background: var(--serious); }
+.checklist form.inline { margin: 0; }
+.launch { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 6px; }
+.copyline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.copyline code { padding: 6px 10px; }
+.problems { margin: 8px 0; padding-left: 18px; color: var(--ink-2); font-size: 13px; }
+.table-wrap.flat { box-shadow: none; margin-bottom: 16px; }
+.tag.good { color: var(--good); border-color: color-mix(in srgb, var(--good) 45%, transparent); }
+.tag.warn { color: var(--warning); border-color: color-mix(in srgb, var(--warning) 45%, transparent); }
+.tag.bad { color: var(--critical); border-color: color-mix(in srgb, var(--critical) 45%, transparent); }
+.stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.stage { display: grid; gap: 8px; align-content: start; background: var(--surface); border: 1px solid var(--line);
+         border-radius: 10px; padding: 14px; margin: 0; }
+.job { margin-top: 16px; }
+.impact { font-size: 11.5px; font-weight: 700; padding: 1px 8px; border-radius: 5px; color: #fff; background: var(--neutral); }
+.impact.i-critical { background: var(--critical); } .impact.i-high { background: var(--serious); }
+.impact.i-medium { background: var(--warning); color: #0b0b0b; } .impact.i-low { background: var(--good); }
+details.tri { border-left: 3px solid var(--line-2); }
+details.tri.st-pending { border-left-color: var(--warning); }
+details.tri.st-invalid { border-left-color: var(--critical); }
+details.tri.st-approved { border-left-color: var(--good); }
+details.tri.st-rejected { border-left-color: var(--neutral); opacity: .85; }
+details.tri summary .state-pill { margin-left: auto; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.tag.dec-confirm { color: var(--critical); } .tag.dec-false_positive { color: var(--good); } .tag.dec-needs_info { color: var(--warning); }
+form.approve { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 8px; }
+form.approve .grow { flex: 1; min-width: 180px; }
+form.approve select { max-width: 380px; }
+.finding { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 12px 0; background: var(--surface); }
+.finding > header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+.finding > header div { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+dl.fields { grid-template-columns: 170px 1fr; gap: 0; margin: 0; }
+dl.fields dt, dl.fields dd { padding: 9px 0; border-top: 1px solid var(--line); }
+dl.fields dt { font-size: 12.5px; font-weight: 600; }
+dl.fields dd { display: flex; gap: 10px; align-items: start; }
+dl.fields .val { flex: 1; white-space: pre-wrap; overflow-wrap: anywhere; }
+button.copy { background: transparent; color: var(--muted); border: 1px solid var(--line); padding: 2px 9px; font-size: 11.5px; font-weight: 500; }
+button.copy:hover { color: var(--accent); border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+@media (max-width: 720px) { dl.fields { grid-template-columns: 1fr; } dl.fields dd { border-top: 0; padding-top: 0; } }

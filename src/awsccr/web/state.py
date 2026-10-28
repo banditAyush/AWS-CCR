@@ -53,6 +53,7 @@ class AppState:
     csrf_token: str
     access: dict[str, Access] = field(default_factory=dict)
     jobs: dict[str, Job] = field(default_factory=dict)
+    ai_jobs: dict[str, Job] = field(default_factory=dict)
     _registered: list[RegisteredCheck] | None = None
 
     def registered(self) -> list[RegisteredCheck]:
@@ -132,4 +133,40 @@ def start_scan(
             job.status = "failed"
 
     threading.Thread(target=work, name=f"scan-{slug}", daemon=True).start()
+    return job
+
+
+def start_ai_job(
+    state: AppState, slug: str, eng: eng_mod.Engagement, stage: str, backend: str
+) -> Job:
+    """Run one structured-mode stage in a background thread (D-063)."""
+    from awsccr.agents.runner import ItemResult, run_stage
+
+    job = Job()
+    state.ai_jobs[slug] = job
+    job.log(f"{stage}: starting on backend {backend}...")
+
+    def progress(result: ItemResult, n: int, total: int) -> None:
+        job.total, job.done = total, n
+        state_text = "ok" if result.ok else "FAILED"
+        job.log(f"[{n}/{total}] {result.check_id}: {state_text} ({result.attempts} attempt(s))")
+        for problem in result.problems:
+            job.log(f"    {problem}")
+
+    def work() -> None:
+        try:
+            results = run_stage(eng, stage, backend, on_item=progress)
+            failed = sum(not r.ok for r in results)
+            job.log(
+                "Nothing to do for this stage."
+                if not results
+                else f"Done: {len(results) - failed} written, {failed} failed."
+            )
+            job.status = "done"
+        except Exception as exc:  # the UI must show any failure
+            job.error = f"{type(exc).__name__}: {exc}"
+            job.log("Failed: " + str(exc))
+            job.status = "failed"
+
+    threading.Thread(target=work, name=f"ai-{slug}", daemon=True).start()
     return job

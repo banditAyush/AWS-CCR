@@ -23,10 +23,9 @@ document.querySelectorAll('[data-toggle-all]').forEach((box) => {
   sync();
 });
 
-// Run page: live progress over server-sent events.
-const job = document.getElementById('job');
-if (job) {
-  const log = document.getElementById('log');
+// Live progress over server-sent events (scan on the Run page, model runs on AI review).
+document.querySelectorAll('[data-events]').forEach((job) => {
+  const log = job.querySelector('.log');
   const bar = job.querySelector('.bar');
   const source = new EventSource(job.dataset.events);
   source.onmessage = (e) => {
@@ -35,16 +34,40 @@ if (job) {
   };
   source.addEventListener('progress', (e) => {
     const p = JSON.parse(e.data);
-    document.getElementById('count').textContent = `${p.done} / ${p.total}`;
-    document.getElementById('state').textContent = p.status;
+    job.querySelector('.count').textContent = `${p.done} / ${p.total}`;
+    job.querySelector('.state').textContent = p.status;
     bar.style.width = p.total ? `${Math.round((100 * p.done) / p.total)}%` : '0%';
     if (p.status !== 'running') {
       source.close();
-      document.getElementById('next').classList.remove('hidden');
+      job.querySelector('.next').classList.remove('hidden');
     }
   });
   source.addEventListener('idle', () => source.close());
-}
+});
+
+// Copy buttons: data-copy holds the text, data-copy-from names an element to copy.
+document.querySelectorAll('[data-copy], [data-copy-from]').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    const text = btn.dataset.copyFrom
+      ? document.getElementById(btn.dataset.copyFrom).textContent
+      : btn.dataset.copy;
+    const label = btn.textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      btn.textContent = 'Copied';
+    } catch (e) {
+      btn.textContent = 'Copy failed';
+    }
+    setTimeout(() => { btn.textContent = label; }, 1400);
+  });
+});
+
+// Buttons that need an explicit yes.
+document.querySelectorAll('[data-confirm]').forEach((btn) => {
+  btn.addEventListener('click', (e) => {
+    if (!window.confirm(btn.dataset.confirm)) e.preventDefault();
+  });
+});
 
 // Theme toggle (dark by default); remembered per browser when storage is available.
 const toggle = document.getElementById('theme-toggle');

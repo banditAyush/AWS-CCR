@@ -16,6 +16,7 @@ from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import boto3
 import yaml
@@ -23,14 +24,19 @@ from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from pydantic import ValidationError
 
 from awsccr import engagement as eng_mod
+from awsccr.agents.backends import BackendError, load_backends
+from awsccr.agents.runner import RunnerError, backends_path, check_policy
+from awsccr.agents.schemas import IMPACT_ORDER
 from awsccr.core.aws_helpers import AwsCallError
 from awsccr.core.catalog import default_catalog
 from awsccr.core.config import StaticCredentials, Target
 from awsccr.core.session import open_session
 from awsccr.reporting.summary import DONUT_RADIUS, STATUSES, by_service, donut
-from awsccr.web.state import Access, AppState, start_scan
+from awsccr.web import ai
+from awsccr.web.state import Access, AppState, Job, start_ai_job, start_scan
 
 HERE = Path(__file__).parent
 SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
@@ -294,14 +300,11 @@ def create_app(engagements_dir: Path) -> FastAPI:
     def run_page(request: Request, slug: str) -> Response:
         return page(request, "run.html", slug)
 
-    @app.get("/e/{slug}/run/events")
-    async def run_events(slug: str) -> StreamingResponse:
-        load(slug)
-
+    def job_stream(jobs: dict[str, Job], slug: str) -> StreamingResponse:
         async def stream() -> AsyncIterator[str]:
             sent = 0
             while True:
-                job = state.jobs.get(slug)
+                job = jobs.get(slug)
                 if job is None:
                     yield "event: idle\ndata: {}\n\n"
                     return
@@ -317,6 +320,11 @@ def create_app(engagements_dir: Path) -> FastAPI:
                 await asyncio.sleep(0.5)
 
         return StreamingResponse(stream(), media_type="text/event-stream")
+
+    @app.get("/e/{slug}/run/events")
+    async def run_events(slug: str) -> StreamingResponse:
+        load(slug)
+        return job_stream(state.jobs, slug)
 
     # ------------------------------------------------------------- results
 
@@ -375,15 +383,86 @@ def create_app(engagements_dir: Path) -> FastAPI:
     # ------------------------------------------------------------- AI review
 
     @app.get("/e/{slug}/ai")
-    def ai_page(request: Request, slug: str) -> Response:
+    def ai_page(
+        request: Request, slug: str, real: int = 0, msg: str = "", err: str = ""
+    ) -> Response:
         eng = load(slug)
-        files = sorted(
-            str(p.relative_to(eng.root))
-            for folder in ("work", "report")
-            for p in eng.path(folder).rglob("*") if p.is_file()
+        rows, defaults, config_error = ai.backends(eng)
+        triage = ai.triage_rows(eng)
+        return page(
+            request, "ai.html", slug,
+            ready=ai.readiness(eng), backends=rows, defaults=defaults,
+            config_error=config_error, stages=ai.STAGE_LABELS, buttons=ai.STAGE_BUTTONS,
+            ai_job=state.ai_jobs.get(slug),
+            triage=triage, impact_options=ai.impact_options, impacts=list(IMPACT_ORDER),
+            pending=sum(r.state == "pending" for r in triage),
+            findings=ai.finding_rows(eng, real=bool(real)), real=bool(real), msg=msg, err=err,
         )  # fmt: skip
-        masked = sorted(p.name for p in eng.path("masked").iterdir() if p.is_dir())
-        return page(request, "ai.html", slug, files=files, masked=masked)
+
+    @app.post("/e/{slug}/ai/init")
+    def ai_init(slug: str) -> Response:
+        from awsccr.agents.render import render
+
+        render(load(slug))
+        return go(f"/e/{slug}/ai?msg=Agent+team+rendered+into+the+engagement+folder")
+
+    @app.post("/e/{slug}/ai/allow")
+    def ai_allow(slug: str, name: str = Form(...), allow: str = Form("1")) -> Response:
+        try:
+            ai.set_allowed(load(slug), name, allow == "1")
+        except BackendError as exc:
+            return go(f"/e/{slug}/ai?err={quote(str(exc))}")
+        return go(f"/e/{slug}/ai#models")
+
+    @app.post("/e/{slug}/ai/run")
+    def ai_run(slug: str, stage: str = Form(...), backend: str = Form(...)) -> Response:
+        eng = load(slug)
+        job = state.ai_jobs.get(slug)
+        if job and job.status == "running":
+            return go(f"/e/{slug}/ai?err=A+model+run+is+already+in+progress#models")
+        if stage not in ai.STAGE_ROLE:
+            raise HTTPException(400, "unknown stage")
+        try:
+            check_policy(eng, load_backends(backends_path(eng)).get(backend, stage))
+        except (RunnerError, BackendError) as exc:
+            return go(f"/e/{slug}/ai?err={quote(str(exc))}#models")
+        start_ai_job(state, slug, eng, stage, backend)
+        return go(f"/e/{slug}/ai#models")
+
+    @app.get("/e/{slug}/ai/events")
+    async def ai_events(slug: str) -> StreamingResponse:
+        load(slug)
+        return job_stream(state.ai_jobs, slug)
+
+    @app.post("/e/{slug}/ai/approve")
+    def ai_approve(
+        slug: str,
+        check_id: str = Form(...),
+        status: str = Form(...),
+        rating_condition: str = Form(""),
+        potential_impact: str = Form(""),
+        note: str = Form(""),
+    ) -> Response:
+        try:
+            ai.save_approval(load(slug), check_id, status, rating_condition, potential_impact, note)
+        except (ValueError, ValidationError) as exc:
+            return go(f"/e/{slug}/ai?err={quote(str(exc)[:200])}#triage")
+        return go(f"/e/{slug}/ai#triage")
+
+    @app.post("/e/{slug}/ai/approve-all")
+    def ai_approve_all(slug: str) -> Response:
+        count = ai.approve_all_confirms(load(slug))
+        return go(f"/e/{slug}/ai?msg=Approved+{count}+confirmed+decision(s)#triage")
+
+    @app.post("/e/{slug}/ai/export")
+    def ai_export(slug: str) -> Response:
+        try:
+            path = ai.export_report(load(slug))
+        except ai.ExportError as exc:
+            return go(f"/e/{slug}/ai?err={quote(str(exc))}#findings")
+        return go(
+            f"/e/{slug}/ai?msg={quote('Exported ' + path.name + ' (see Downloads)')}#findings"
+        )
 
     # ------------------------------------------------------------- downloads
 

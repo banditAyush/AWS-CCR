@@ -208,11 +208,11 @@
 | E3 | Generated read-only reproduction commands | done (D-060) |
 | E4 | Claude Code role specs, rendering, guardrails | done (D-061) |
 | E4b | Pluggable model backends (`awsccr ai run`) | done (D-062) |
-| E5 | AI review page in the UI (backend picker, approvals, findings preview, export) | next |
-| E6 | Dry run on `~/engagements/trial-preview` | pending |
+| E5 | AI review page in the UI (backend picker, approvals, findings preview, export) | done (D-063) |
+| E6 | Dry run on `~/engagements/trial-preview` | next |
 | F | `docs/ENGAGEMENT_GUIDE.md`, README | pending |
 | D | Docker image (last) | pending |
 
 ## Next action
 
-E5: build the AI review page (`/e/{slug}/ai`) per the approved plan: readiness panel, per-stage backend picker with run buttons (cloud backends disabled until allowed), triage approval queue writing `work/approvals.json`, findings preview with copy buttons and QA status, export via unmask into `exports/`.
+E6 dry run on `~/engagements/trial-preview` (needs the user): run `claude` in the folder (agentic mode) and/or `awsccr ai run` on a local model; approve triage on the AI review page; export. Check that the guard blocks `aws ...` and reads of `runs/` and `vault/`. Then Phase F (ENGAGEMENT_GUIDE.md, README), then Phase D (container).
