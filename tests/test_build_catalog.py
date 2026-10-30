@@ -183,12 +183,12 @@ def test_master_tracker_untouched(tracker: Path, tmp_path: Path) -> None:
 
 
 def test_real_catalog_matches_expectations() -> None:
-    """The committed catalog: 174 checks, 43 services, expected flags."""
+    """The committed catalog: 189 checks, 44 services, expected flags."""
     with bc.DEFAULT_CATALOG.open(newline="", encoding="utf-8") as fh:
         rows = [r for r in csv.DictReader(fh) if r["retired"] != "true"]
-    assert len(rows) == 174
-    assert len({r["service"] for r in rows}) == 43
-    assert len({r["check_id"] for r in rows}) == 174
+    assert len(rows) == 189
+    assert len({r["service"] for r in rows}) == 44
+    assert len({r["check_id"] for r in rows}) == 189
     by_title = {(r["service"], r["title"]): r for r in rows}
     for key in [
         ("EC2", "Sensitive Data in Instance User Data"),

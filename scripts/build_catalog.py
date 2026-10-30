@@ -40,8 +40,8 @@ EXPECTED_HEADERS = (
     "Severity",
     "Remarks",
 )
-EXPECTED_TEST_CASES = 174
-EXPECTED_SERVICES = 43
+EXPECTED_TEST_CASES = 189
+EXPECTED_SERVICES = 44
 
 COLUMNS = [
     "check_id",
@@ -106,6 +106,7 @@ SERVICE_PREFIX: dict[str, str] = {
     "Backup": "BACKUP",
     "Amazon MQ": "MQ",
     "Amazon Neptune": "NEPTUNE",
+    "ECS (container)": "ECS",
 }
 
 # Service default scope (D-004). S3 is global listing with per-bucket region

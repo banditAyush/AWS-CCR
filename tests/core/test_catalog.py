@@ -15,7 +15,7 @@ HEADER = (
 
 def test_real_catalog_loads() -> None:
     cat = default_catalog()
-    assert len(cat.active()) == 174
+    assert len(cat.active()) == 189
     e = cat.get("EC2-04")
     assert e.module_name == "imdsv2_not_enabled"
     assert e.scope is Scope.REGIONAL
