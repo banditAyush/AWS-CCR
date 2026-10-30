@@ -1,4 +1,4 @@
-"""ACM-01 expired certificates and ACM-02 transparency logging."""
+"""ACM-01 expired certificates, ACM-02 transparency logging, ACM-03 renewal window."""
 
 from __future__ import annotations
 
@@ -11,6 +11,9 @@ import pytest
 from awsccr.core import clock
 from awsccr.core.models import Status
 from awsccr.core.session import AccountSession
+from awsccr.services.acm.checks.aws_acm_certificates_renewal_30_days_before_expiration import (
+    AwsAcmCertificatesRenewal30DaysBeforeExpiration,
+)
 from awsccr.services.acm.checks.expired_certificate_present import ExpiredCertificatePresent
 from awsccr.services.acm.checks.transparency_logging_disabled import TransparencyLoggingDisabled
 from awsccr.services.acm.collector import AcmCollector
@@ -94,7 +97,14 @@ def test_transparency_clean(session: AccountSession, acm: Any) -> None:
     assert status is Status.NOT_VULNERABLE
 
 
-@pytest.mark.parametrize("check", [ExpiredCertificatePresent, TransparencyLoggingDisabled])
+@pytest.mark.parametrize(
+    "check",
+    [
+        ExpiredCertificatePresent,
+        TransparencyLoggingDisabled,
+        AwsAcmCertificatesRenewal30DaysBeforeExpiration,
+    ],
+)
 def test_no_certificates_and_denied(
     session: AccountSession, aws: None, check: type, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -112,3 +122,46 @@ def test_describe_denied_is_error(
     deny(monkeypatch, AcmCollector, "describe", "acm")
     _, status = run_check(ExpiredCertificatePresent(), session, REGION)
     assert status is Status.ERROR
+
+
+def test_renewal_window(
+    session: AccountSession, aws: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = datetime.now(UTC)
+    certs = [
+        fake("arn:c/soon", NotAfter=now + timedelta(days=10), Status="ISSUED"),
+        fake("arn:c/gone", NotAfter=now - timedelta(days=2), Status="EXPIRED"),
+        fake(
+            "arn:c/failed",
+            NotAfter=now + timedelta(days=200),
+            Status="ISSUED",
+            RenewalSummary={"RenewalStatus": "FAILED"},
+        ),
+        fake("arn:c/nodate", Status="ISSUED"),
+        fake("arn:c/pending", Status="PENDING_VALIDATION"),
+        fake("arn:c/ok", NotAfter=now + timedelta(days=90), Status="ISSUED"),
+        fake(
+            "arn:c/imp",
+            NotAfter=now + timedelta(days=5),
+            Status="ISSUED",
+            Type="IMPORTED",
+            RenewalEligibility="INELIGIBLE",
+        ),
+    ]
+    monkeypatch.setattr(AcmCollector, "certificates", lambda self: certs)
+    result, status = run_check(AwsAcmCertificatesRenewal30DaysBeforeExpiration(), session, REGION)
+    assert status is Status.VULNERABLE
+    res = by_id(result)
+    assert not res["arn:c/soon"].compliant and "expires in" in res["arn:c/soon"].reason
+    assert not res["arn:c/gone"].compliant and "expired 2 day" in res["arn:c/gone"].reason
+    assert not res["arn:c/failed"].compliant and "FAILED" in res["arn:c/failed"].reason
+    assert not res["arn:c/nodate"].compliant
+    assert "Not eligible" in res["arn:c/imp"].reason
+    assert res["arn:c/pending"].compliant and res["arn:c/ok"].compliant
+    assert res["arn:c/ok"].details["renewal_window_days"] == 30
+
+
+def test_renewal_window_clean_with_moto(session: AccountSession, acm: Any) -> None:
+    request(acm, "a.example.com")
+    _, status = run_check(AwsAcmCertificatesRenewal30DaysBeforeExpiration(), session, REGION)
+    assert status is Status.NOT_VULNERABLE
