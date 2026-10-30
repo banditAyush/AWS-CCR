@@ -27,6 +27,15 @@ thresholds:
   admin_ports: [22, 3389]
   service_ports: [21, 23, 25, 135, 139, 445, 1433, 1521, 2049, 3306, 5432, 6379, 9200, 27017]
 
+  # ACM: flag certificates expiring within this many days (ACM-03)
+  acm_renewal_window_days: 30
+
+  # ECS: minimum container agent and Fargate platform versions (ECS-03, ECS-04).
+  # Update the agent baseline to the current release before each engagement.
+  ecs_min_agent_version: "1.88.0"
+  ecs_fargate_min_platform_version: "1.4.0"
+  ecs_fargate_min_windows_platform_version: "1.0.0"
+
   # Lambda: flag runtimes deprecated or deprecating within this many days (LAMBDA-08)
   runtime_deprecation_days: 180
 

@@ -9,6 +9,9 @@ generated:
   ACM-02:
   - aws acm list-certificates --region {region} --profile {profile}
   - aws acm describe-certificate --certificate-arn {certificate_arn} --region {region} --profile {profile}
+  ACM-03:
+  - aws acm list-certificates --region {region} --profile {profile}
+  - aws acm describe-certificate --certificate-arn {certificate_arn} --region {region} --profile {profile}
   APIGW-01:
   - aws apigateway get-rest-apis --region {region} --profile {profile}
   - aws apigateway get-stages --rest-api-id {rest_api_id} --region {region} --profile {profile}
@@ -215,6 +218,73 @@ generated:
   ECR-03:
   - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   - aws ecr describe-repositories --repository-names {repository_names?} --region {region} --profile {profile}
+  ECS-01:
+  - aws ecs list-clusters --region {region} --profile {profile}
+  - aws ecs list-services --region {region} --profile {profile}
+  - aws ecs list-task-definitions --region {region} --profile {profile}
+  - aws ecs describe-services --services {services} --region {region} --profile {profile}
+  - aws ecs describe-task-definition --task-definition {task_definition} --region {region} --profile {profile}
+  ECS-02:
+  - aws ecs list-clusters --region {region} --profile {profile}
+  - aws ecs list-services --region {region} --profile {profile}
+  - aws ecs describe-services --services {services} --region {region} --profile {profile}
+  ECS-03:
+  - aws ecs list-clusters --region {region} --profile {profile}
+  - aws ecs list-container-instances --region {region} --profile {profile}
+  - aws ecs describe-container-instances --container-instances {container_instances} --region {region} --profile {profile}
+  ECS-04:
+  - aws ecs list-clusters --region {region} --profile {profile}
+  - aws ecs list-services --region {region} --profile {profile}
+  - aws ecs describe-services --services {services} --region {region} --profile {profile}
+  ECS-05:
+  - aws ecs list-clusters --region {region} --profile {profile}
+  - aws ecs describe-clusters --region {region} --profile {profile}
+  ECS-06:
+  - aws ecs list-clusters --region {region} --profile {profile}
+  - aws ecs list-services --region {region} --profile {profile}
+  - aws ecs describe-services --services {services} --region {region} --profile {profile}
+  ECS-07:
+  - aws ecs list-clusters --region {region} --profile {profile}
+  - aws ecs list-services --region {region} --profile {profile}
+  - aws ecs list-task-definitions --region {region} --profile {profile}
+  - aws ecs describe-services --services {services} --region {region} --profile {profile}
+  - aws ecs describe-task-definition --task-definition {task_definition} --region {region} --profile {profile}
+  ECS-08:
+  - aws ecs list-clusters --region {region} --profile {profile}
+  - aws ecs list-services --region {region} --profile {profile}
+  - aws ecs list-task-definitions --region {region} --profile {profile}
+  - aws ecs describe-services --services {services} --region {region} --profile {profile}
+  - aws ecs describe-task-definition --task-definition {task_definition} --region {region} --profile {profile}
+  ECS-09:
+  - aws ecs list-clusters --region {region} --profile {profile}
+  - aws ecs list-services --region {region} --profile {profile}
+  - aws ecs list-task-definitions --region {region} --profile {profile}
+  - aws ecs describe-services --services {services} --region {region} --profile {profile}
+  - aws ecs describe-task-definition --task-definition {task_definition} --region {region} --profile {profile}
+  ECS-10:
+  - aws ecs list-clusters --region {region} --profile {profile}
+  - aws ecs list-services --region {region} --profile {profile}
+  - aws ecs list-task-definitions --region {region} --profile {profile}
+  - aws ecs describe-services --services {services} --region {region} --profile {profile}
+  - aws ecs describe-task-definition --task-definition {task_definition} --region {region} --profile {profile}
+  ECS-11:
+  - aws ecs list-clusters --region {region} --profile {profile}
+  - aws ecs list-services --region {region} --profile {profile}
+  - aws ecs list-task-definitions --region {region} --profile {profile}
+  - aws ecs describe-services --services {services} --region {region} --profile {profile}
+  - aws ecs describe-task-definition --task-definition {task_definition} --region {region} --profile {profile}
+  ECS-12:
+  - aws ecs list-clusters --region {region} --profile {profile}
+  - aws ecs list-services --region {region} --profile {profile}
+  - aws ecs list-task-definitions --region {region} --profile {profile}
+  - aws ecs describe-services --services {services} --region {region} --profile {profile}
+  - aws ecs describe-task-definition --task-definition {task_definition} --region {region} --profile {profile}
+  ECS-13:
+  - aws ecs list-clusters --region {region} --profile {profile}
+  - aws ecs list-services --region {region} --profile {profile}
+  - aws ecs list-task-definitions --region {region} --profile {profile}
+  - aws ecs describe-services --services {services} --region {region} --profile {profile}
+  - aws ecs describe-task-definition --task-definition {task_definition} --region {region} --profile {profile}
   EFS-01:
   - aws efs describe-file-systems --region {region} --profile {profile}
   - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
@@ -660,6 +730,11 @@ generated:
   WAF-02:
   - aws wafv2 list-web-acls --scope {scope} --region {region} --profile {profile}
   - aws wafv2 get-logging-configuration --resource-arn {resource_arn} --region {region} --profile {profile}
+  WAF-03:
+  - aws cloudfront list-distributions --profile {profile}
+  - aws waf-regional list-resources-for-web-acl --web-acl-id {web_acl_id} --region {region} --profile {profile}
+  - aws waf list-web-acls --profile {profile}
+  - aws waf-regional list-web-acls --region {region} --profile {profile}
   WORKSPACES-01:
   - aws kms describe-key --key-id {key_id} --region {region} --profile {profile}
   - aws workspaces describe-workspaces --user-name {user_name?} --region {region} --profile {profile}

@@ -190,10 +190,26 @@
 | NEPTUNE-02 | version_upgrade_disabled | done | moto/fixtures | lead |
 | NEPTUNE-03 | insufficient_backup_retention_period | done | moto/fixtures | lead |
 | NEPTUNE-04 | database_encryption | done | moto/fixtures | lead |
+| ACM-03 | aws_acm_certificates_renewal_30_days_before_expiration | done | fixtures + moto | lead (D-071) |
+| WAF-03 | wafv2_is_not_in_use | done | fixtures (moto has no WAF Classic) | lead (D-072) |
+| ECS-01 | amazon_ecs_task_log_driver_not_in_use | done | moto/fixtures | lead (D-073) |
+| ECS-02 | check_for_amazon_ecs_service_placement_strategy | done | moto/fixtures | lead (D-073) |
+| ECS-03 | check_for_ecs_container_instance_agent_version | done | moto/fixtures | lead (D-073) |
+| ECS-04 | check_for_fargate_platform_version | done | moto/fixtures | lead (D-073) |
+| ECS-05 | enable_cloudwatch_container_insights | done | moto/fixtures | lead (D-073) |
+| ECS-06 | ecs_services_should_not_have_public_ip_addresses_assigned_to_them_automatically | done | moto/fixtures | lead (D-073) |
+| ECS-07 | ecs_task_definitions_should_not_share_the_host_s_process_namespace | done | moto/fixtures | lead (D-073) |
+| ECS-08 | ecs_containers_should_run_as_non_privileged | done | moto/fixtures | lead (D-073) |
+| ECS-09 | ecs_task_definitions_should_configure_containers_to_be_limited_to_read_only_access_to_root_filesystems | done | moto/fixtures | lead (D-073) |
+| ECS-10 | secrets_should_not_be_passed_as_container_environment_variables | done | moto/fixtures | lead (D-073) |
+| ECS-11 | ecs_task_definitions_should_not_use_host_network_mode | done | moto/fixtures | lead (D-073) |
+| ECS-12 | ecs_task_definitions_should_configure_non_root_users_in_linux_container_definitions | done | moto/fixtures | lead (D-073) |
+| ECS-13 | ecs_task_definitions_should_configure_non_administrator_users_in_windows_container_definitions | done | moto/fixtures | lead (D-073) |
 
 ## Last session summary
 
-- Phases 1-6 done. Phase 7: every catalog check is implemented (174 registered, 0 missing, 0 deferred).
+- Phases 1-6 done. Phase 7: every catalog check is implemented (189 registered, 0 missing, 0 deferred).
+- 2026-10-30: updated tracker integrated (ACM-03, WAF-03, ECS-01..13; D-071 to D-073). No existing ID changed.
 - The last 29 services were built in parallel (lead plus three subagents, user decision) and integrated by the lead: D-049 to D-053.
 - Real-account runs: profile `ayush-personal`, region `ap-south-1`, standing read-only authorization. The testbed is destroyed (`ccr-test-vpc` remains in the account).
 - Run the full suite in parallel: `.venv/bin/pytest -q -n auto`.

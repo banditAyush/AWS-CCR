@@ -893,3 +893,24 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - `docs/COMMANDS.md` is a one-page quick reference of every command (CLI, `./ccr`, structured mode, evidence, maintenance scripts, environment variables). It marks which commands call AWS (all read-only). Every documented `awsccr` and `./ccr` command was parsed against the real CLI parser before commit.
 - The README leads with the engagement workflow and links both documents.
 - The guide documents one behaviour gap rather than changing code in this docs-only phase: `awsccr run --engagement` does not mask the scan (the UI does), so the guide says to run `awsccr mask` after a CLI scan.
+
+### D-071 Updated tracker: 15 new checks, catalog rebuilt in place
+- The user replaced the master tracker: 189 test cases, 44 services (was 174 / 43). New: ACM-03, WAF-03 and a new service "ECS (container)" (prefix ECS, regional, ECS-01..ECS-13). All 174 existing (service, title) keys matched, so no ID changed and nothing was retired; 78 existing rows moved down, which only changes `source_row` (the Excel reporter reads it from the catalog).
+- The ECS rows (241-253) have no S. No. in the tracker; they are listed under tracker anomalies. Row 251's title starts with a non-breaking space; it is kept verbatim so (service, title) matching stays stable.
+- ACM-03 (renewal within `acm_renewal_window_days`, default 30): flags certificates inside the window, already expired ones (overlaps ACM-01 by design, flag more), issued certificates with no expiry date, and any certificate whose managed renewal is FAILED regardless of expiry. Ineligibility for managed renewal is added to the reason.
+- Affects: catalog, ACM-03.
+
+### D-072 WAF-03 "WAFv2 is not in use" means WAF Classic still in use (user decision)
+- WAF-01 already evaluates WAFv2 coverage, so WAF-03 reports every WAF Classic web ACL as vulnerable (migrate to WAFv2), with the resources it protects: regional tasks read `waf-regional` (ALBs and API Gateway stages via ListResourcesForWebACL), the global pass reads `waf` and matches CloudFront distributions whose `WebACLId` is a bare Classic ID. An ACL with no associations is still flagged. No Classic ACLs is NOT_APPLICABLE with a pointer to WAF-01. This supersedes D-047's "WAF Classic is not read" for WAF-03 only.
+- One collector class per client (`WafClassicRegionalCollector`, `WafClassicGlobalCollector`) in `services/waf/collector.py`, which is where the policy and repro scanners look. A failed association lookup records an error and keeps the ACL flagged ("associations could not be read").
+- moto does not implement WAF Classic: tests use collector fixtures. `waf` added to `GLOBAL_CLI` (global endpoint).
+- Affects: WAF-03.
+
+### D-073 ECS check definitions
+- Task definition checks (ECS-01, 07-13) evaluate the newest ACTIVE revision of each family plus any revision a service is running; one resource per task definition with failing containers in `details`. If services cannot be read, an error is recorded and the latest revisions are still checked.
+- Insecure defaults fail: missing `readonlyRootFilesystem`, missing `logConfiguration`, missing `user` (Linux: image default, usually root; Windows: may be ContainerAdministrator). `root`, `0` and `0:<gid>` count as root. A task definition with no `runtimePlatform` is treated as Linux.
+- ECS-10 scans plain `environment` with `core.redact.scan_mapping` (sensitive key names or secret-looking values); only type, key and masked preview are stored. `secrets` references are compliant. `environmentFiles` (S3) are listed and noted for manual review, not read.
+- ECS-06: `assignPublicIp == ENABLED` fails; services without awsvpc config pass. ECS-02: applies to REPLICA services on EC2 capacity (launch type EC2 or non-Fargate capacity providers); Fargate, EXTERNAL and DAEMON services are skipped. ECS-05: cluster `containerInsights` must be `enabled` or `enhanced`; INACTIVE (deleted) clusters are skipped with a note.
+- Version baselines are not in the tracker and live in `config/checks.yaml`: `ecs_min_agent_version` 1.88.0 (ECS-03; update to the current agent release before each engagement), `ecs_fargate_min_platform_version` 1.4.0 and `ecs_fargate_min_windows_platform_version` 1.0.0 (ECS-04). LATEST or unset platform version passes; a missing agent version is flagged.
+- Tests: moto for task definitions and clusters; fixtures for services (moto needs real subnets) and container instances (no agent versions).
+- Affects: ECS-01..ECS-13.
