@@ -28,7 +28,7 @@ from awsccr.policy.generator import SRC_ROOT, Operation, scan_sources
 REPRO_PATH = REPO_ROOT / "data" / "repro_commands.yaml"
 # botocore service names that the AWS CLI exposes under another command name.
 CLI_SERVICE = {"s3": "s3api", "config": "configservice", "codedeploy": "deploy"}
-GLOBAL_CLI = {"iam", "cloudfront", "route53", "organizations", "sts"}  # no --region
+GLOBAL_CLI = {"iam", "cloudfront", "route53", "organizations", "sts", "waf"}  # no --region
 PLACEHOLDER_RE = re.compile(r"\{([a-z0-9_]+)\}")
 # Optional parameters that narrow a command to one resource (D-066). They are rendered as
 # ``--flag {placeholder?}`` and filled only for a resource of a matching type; otherwise

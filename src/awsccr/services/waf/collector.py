@@ -1,11 +1,14 @@
-"""AWS WAF (v2) API access.
+"""AWS WAF API access.
 
-REGIONAL web ACLs live in each region; CLOUDFRONT web ACLs live in us-east-1.
-WAF Classic is end-of-life and not read (D-047).
+WAFv2: REGIONAL web ACLs live in each region; CLOUDFRONT web ACLs live in
+us-east-1. WAF Classic is read only by WAF-03, to find what still needs moving
+to WAFv2, with one collector per client (D-072): ``waf-regional`` for regional
+web ACLs and their associations, ``waf`` (global endpoint) for CloudFront ACLs.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from awsccr.core import aws_helpers
@@ -66,3 +69,51 @@ class WafCollector(Collector):
             return resp.get("LoggingConfiguration") or None
 
         return self.memo(("logging", acl_arn), fetch)
+
+
+# ListResourcesForWebACL defaults to APPLICATION_LOAD_BALANCER only.
+REGIONAL_RESOURCE_TYPES = ("APPLICATION_LOAD_BALANCER", "API_GATEWAY")
+
+
+def _list_acls(list_page: Callable[..., dict[str, Any]]) -> list[dict[str, Any]]:
+    """Follow NextMarker; ``list_page`` makes one ListWebACLs call."""
+    out: list[dict[str, Any]] = []
+    marker: str | None = None
+    while True:
+        kw: dict[str, Any] = {"Limit": 100}
+        if marker:
+            kw["NextMarker"] = marker
+        resp = list_page(**kw)
+        out.extend(resp.get("WebACLs", []))
+        marker = resp.get("NextMarker")
+        if not marker or not resp.get("WebACLs"):
+            return out
+
+
+class WafClassicRegionalCollector(Collector):
+    service = "waf-regional"
+
+    def web_acls(self) -> list[dict[str, Any]]:
+        return self.memo("acls", lambda: _list_acls(lambda **kw: self.call("list_web_acls", **kw)))
+
+    def resources_for_acl(self, acl_id: str) -> list[str]:
+        """ALB and API Gateway stage ARNs associated with a Classic web ACL."""
+
+        def fetch() -> list[str]:
+            arns: list[str] = []
+            for rtype in REGIONAL_RESOURCE_TYPES:
+                resp = self.call("list_resources_for_web_acl", WebACLId=acl_id, ResourceType=rtype)
+                arns.extend(str(a) for a in resp.get("ResourceArns", []))
+            return arns
+
+        return self.memo(("resources", acl_id), fetch)
+
+
+class WafClassicGlobalCollector(Collector):
+    service = "waf"
+
+    def web_acls(self) -> list[dict[str, Any]]:
+        def page(**kw: Any) -> dict[str, Any]:
+            return aws_helpers.call(self.client(region=CLOUDFRONT_REGION), "list_web_acls", **kw)
+
+        return self.memo("acls", lambda: _list_acls(page))
