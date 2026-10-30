@@ -16,6 +16,8 @@ from awsccr.core.catalog import CatalogEntry
 from awsccr.core.collector import CollectorCache
 from awsccr.core.config import ChecksConfig
 from awsccr.core.models import CheckError, CheckResult, Scope, Status
+from awsccr.core.postprocess import PostContext, PostOptions
+from awsccr.core.postprocess import apply as apply_postprocess
 from awsccr.core.provenance import provenance
 from awsccr.core.redact import scrub_text
 from awsccr.core.registry import RegisteredCheck
@@ -83,6 +85,12 @@ class RunResult:
     info: RunInfo
     outcomes: list[CheckOutcome]
     operations: list[RecordedOperation] = field(default_factory=list)
+    # Filled by post-process steps (D-074): run-level documents written next to
+    # summary.json as <name>.json (+ <name>.csv when they hold a "resources"
+    # list), top-level summary fields, and per-check summary fields.
+    artifacts: dict[str, dict[str, Any]] = field(default_factory=dict)
+    summary_extras: dict[str, Any] = field(default_factory=dict)
+    check_extras: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 def now() -> str:
@@ -155,6 +163,7 @@ def execute(
     concurrency: int = 8,
     global_home_region: str = "us-east-1",
     progress: Callable[[Task, CheckResult], None] | None = None,
+    post: PostOptions | None = None,
 ) -> RunResult:
     config = config or ChecksConfig()
     enabled = [c for c in checks if c.entry.check_id not in config.disabled]
@@ -218,5 +227,8 @@ def execute(
                 ended_at=ended.get(cid, info.started_at),
             )
         )
+    run = RunResult(info=info, outcomes=outcomes)
+    apply_postprocess(run, PostContext(collectors, config, post or PostOptions()))
     info.ended_at = now()
-    return RunResult(info=info, outcomes=outcomes, operations=RECORDER.operations())
+    run.operations = RECORDER.operations()
+    return run

@@ -109,6 +109,7 @@ def start_scan(
                 config=config,
                 global_home_region=access.session.home_region,
                 progress=progress,
+                post=eng.post_options(),
             )
             job.run_dir = write_run(result, eng.path("runs"))
             job.log(f"Output written: {job.run_dir.relative_to(eng.root)}")

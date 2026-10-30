@@ -33,9 +33,13 @@ class Resource:
     reason: str = ""
     arn: str = ""
     details: dict[str, Any] = field(default_factory=dict)
+    # Set by post-process steps only (D-074); omitted from output when unset.
+    severity: str | None = None
+    severity_source: str | None = None
+    mute: dict[str, Any] | None = None
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        data: dict[str, Any] = {
             "resource_type": self.resource_type,
             "resource_name": self.name,
             "resource_id": self.id,
@@ -46,6 +50,12 @@ class Resource:
             "reason": self.reason,
             "details": self.details,
         }
+        if self.severity is not None:
+            data["severity"] = self.severity
+            data["severity_source"] = self.severity_source
+        if self.mute is not None:
+            data["mute"] = self.mute
+        return data
 
 
 @dataclass

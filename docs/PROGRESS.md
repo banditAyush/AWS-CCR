@@ -229,6 +229,19 @@
 | F | `docs/ENGAGEMENT_GUIDE.md`, `docs/COMMANDS.md`, README | done (D-070) |
 | D | Docker image (last) | pending |
 
+## Feature batch (2026-10-30, plan approved; parallel subagents)
+
+| Package | What | State |
+|---|---|---|
+| 0 | Post-process seams (D-074) | done |
+| A | Retest / scan diff | pending |
+| B | Optional client context resolves TBD severity | pending |
+| C | Accepted-risk mutelist | pending |
+| D | AWS Organizations multi-account (CLI + UI, no org checks) | pending |
+| E | Internet exposure inventory | pending |
+| G | Web UI for A-E | pending (after A-E merge) |
+| F | Secrets checks (Lambda env, CFN params/outputs, Glue args, CodeBuild) | waiting on the user's tracker rows |
+
 ## Next action
 
 Phase D (container), when the user asks. Decide first: whether the image includes the AWS CLI (evidence capture needs it), and keep Claude Code on the host working in the mounted engagement folder. Open from E6 (user, optional): redraft IAM-04 and NFW-01 in `trial-preview`, then capture evidence again and export. Possible follow-up: make `awsccr run --engagement` mask automatically, like the UI (D-070).

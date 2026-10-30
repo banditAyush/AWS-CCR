@@ -14,6 +14,7 @@ from awsccr.core.catalog import Catalog, default_catalog
 from awsccr.core.config import ChecksConfig, Settings, Target, load_checks_config, load_settings
 from awsccr.core.coverage import coverage, load_deferred
 from awsccr.core.models import CheckResult, Scope
+from awsccr.core.postprocess import PostOptions
 from awsccr.core.registry import RegisteredCheck, RegistryError, discover
 from awsccr.core.runner import AccountTarget, Task, execute
 from awsccr.core.session import open_session
@@ -138,6 +139,11 @@ def cmd_run(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
         targets.append(AccountTarget(session=session, regions=regions, skipped_regions=skipped))
+    post = eng.post_options() if eng else PostOptions()
+    if args.context:
+        post.context_path = Path(args.context)
+    if args.mutelist:
+        post.mutelist_path = Path(args.mutelist)
     client = args.client or (eng.client if eng else None) or settings.client
     if not client:
         raise UsageError("--client is required")
@@ -149,6 +155,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         concurrency=settings.concurrency,
         global_home_region=settings.global_home_region,
         progress=_progress,
+        post=post,
     )
     output_dir = Path(args.output_dir) if args.output_dir else settings.output_dir
     if eng and not args.output_dir:
@@ -386,6 +393,12 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--engagement",
         help="engagement folder: uses its client, checks.yaml and runs/ (see `engagement new`)",
+    )
+    run.add_argument(
+        "--context", help="optional client context YAML (default: the engagement's context.yaml)"
+    )
+    run.add_argument(
+        "--mutelist", help="optional accepted-risk YAML (default: the engagement's mutelist.yaml)"
     )
     run.set_defaults(func=cmd_run)
 

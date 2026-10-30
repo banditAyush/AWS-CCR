@@ -54,6 +54,14 @@ class Collector:
     ) -> Iterator[dict[str, Any]]:
         return aws_helpers.iter_pages(self.client(service), method, **kwargs)
 
+    def peek(self, key: Any) -> tuple[bool, Any] | None:
+        """Cached ``(ok, value_or_error)`` for ``key``, or ``None`` if never fetched.
+
+        Never calls AWS. Used by post-process steps (D-074).
+        """
+        with self._guard:
+            return self._memo.get(key)
+
     def memo(self, key: Any, fn: Callable[[], T]) -> T:
         """Compute ``fn()`` once per key. API failures are cached and re-raised."""
         with self._guard:
@@ -88,3 +96,9 @@ class CollectorCache:
             item = self._items[key]
         assert isinstance(item, cls)
         return item
+
+    def cached(self, cls: type[C]) -> list[C]:
+        """Every instance of ``cls`` created during the run (no new instances)."""
+        with self._lock:
+            items = [c for (k, _, _), c in self._items.items() if k is cls]
+        return [c for c in items if isinstance(c, cls)]

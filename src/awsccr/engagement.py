@@ -29,6 +29,7 @@ import yaml
 from awsccr.core.catalog import REPO_ROOT
 from awsccr.core.clock import now
 from awsccr.core.config import DEFAULT_CHECKS_CONFIG, ChecksConfig, load_checks_config
+from awsccr.core.postprocess import PostOptions
 from awsccr.core.provenance import git_commit, tool_version
 
 META_FILE = "engagement.yaml"
@@ -53,6 +54,15 @@ class Engagement:
     @property
     def checks_path(self) -> Path:
         return self.root / "checks.yaml"
+
+    def post_options(self) -> PostOptions:
+        """Optional context.yaml and mutelist.yaml at the root (D-074); absent = off."""
+        context = self.root / "context.yaml"
+        mutelist = self.root / "mutelist.yaml"
+        return PostOptions(
+            context_path=context if context.is_file() else None,
+            mutelist_path=mutelist if mutelist.is_file() else None,
+        )
 
     def path(self, name: str) -> Path:
         if name not in SUBDIRS:

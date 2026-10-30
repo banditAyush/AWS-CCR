@@ -914,3 +914,11 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - Version baselines are not in the tracker and live in `config/checks.yaml`: `ecs_min_agent_version` 1.88.0 (ECS-03; update to the current agent release before each engagement), `ecs_fargate_min_platform_version` 1.4.0 and `ecs_fargate_min_windows_platform_version` 1.0.0 (ECS-04). LATEST or unset platform version passes; a missing agent version is flagged.
 - Tests: moto for task definitions and clusters; fixtures for services (moto needs real subnets) and container instances (no agent versions).
 - Affects: ECS-01..ECS-13.
+
+### D-074 Post-process seams for the feature batch (diff, context, mutelist, Organizations, exposure, secrets)
+- User picked roadmap items 1, 2, 3, 5, 6 and 10 (2026-10-30); plan in `~/.claude/plans/what-new-features-do-flickering-axolotl.md`. Built by parallel subagents on top of shared seams, so feature packages never edit `runner.py` or `output.py`.
+- `core/postprocess.py`: steps registered with `@step(order)` run at the end of `execute()` while the collector cache is alive. They read collector data via `CollectorCache.cached()` / `Collector.peek()` and never call AWS. A failing step does not fail the run; it is recorded in `summary.json` `postprocess_errors`.
+- `RunResult.artifacts` are written as `<name>.json` (+ `<name>.csv` with identity columns first and flat fields only) next to `summary.json`; `summary_extras` and `check_extras` add summary fields. Masking picks the new files up automatically (every `.json`/`.csv`).
+- `Resource` gains optional `severity`, `severity_source`, `mute`; omitted from JSON when unset, so default output is unchanged. The CSV `severity` column shows the per-resource severity when set; CSV columns are unchanged.
+- `PostOptions` carries optional `context.yaml` / `mutelist.yaml` paths: engagement root by default, `--context` / `--mutelist` on `awsccr run`. Absent files mean the feature is off.
+- `reporting/runio.py` `load_run()` is a typed read-back of a run (raw or masked) for diff and UI use.

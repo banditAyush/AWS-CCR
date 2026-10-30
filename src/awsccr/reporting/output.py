@@ -72,6 +72,39 @@ def summary_row(run_dir: Path, outcome: CheckOutcome) -> dict[str, Any]:
     }
 
 
+ARTIFACT_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
+RESERVED_ARTIFACTS = {"summary", "operations"}
+IDENTITY_COLUMNS = [
+    "resource_type",
+    "resource_name",
+    "resource_id",
+    "resource_arn",
+    "account_id",
+    "region",
+]
+
+
+def artifact_columns(resources: list[dict[str, Any]]) -> list[str]:
+    """Identity columns first, then every other flat (non-nested) key, sorted."""
+    flat = {
+        k
+        for r in resources
+        for k, v in r.items()
+        if not isinstance(v, dict | list) and k not in IDENTITY_COLUMNS
+    }
+    return [c for c in IDENTITY_COLUMNS if any(c in r for r in resources)] + sorted(flat)
+
+
+def write_artifact(run_dir: Path, name: str, document: dict[str, Any]) -> None:
+    """Write a post-process artifact as ``<name>.json`` (+ ``<name>.csv``)."""
+    if not ARTIFACT_NAME.match(name) or name in RESERVED_ARTIFACTS:
+        raise ValueError(f"invalid artifact name {name!r}")
+    write_json(run_dir / f"{name}.json", document)
+    resources = document.get("resources")
+    if isinstance(resources, list) and all(isinstance(r, dict) for r in resources):
+        write_atomic(run_dir / f"{name}.csv", render(resources, artifact_columns(resources)))
+
+
 def write_run(run: RunResult, output_dir: Path, timestamp: str | None = None) -> Path:
     run_dir = output_dir / slug(run.info.client) / (timestamp or run_timestamp())
     if run_dir.exists() and any(run_dir.iterdir()):
@@ -94,9 +127,19 @@ def write_run(run: RunResult, output_dir: Path, timestamp: str | None = None) ->
             "provenance": run.info.provenance,
         },
         "status_counts": dict(sorted(counts.items())),
-        "checks": [{**summary_row(run_dir, o), "check": check_metadata(o)} for o in run.outcomes],
+        "checks": [
+            {
+                **summary_row(run_dir, o),
+                **run.check_extras.get(o.entry.check_id, {}),
+                "check": check_metadata(o),
+            }
+            for o in run.outcomes
+        ],
+        **run.summary_extras,
     }
     write_json(run_dir / "summary.json", summary)
+    for name, document in sorted(run.artifacts.items()):
+        write_artifact(run_dir, name, document)
     # Every AWS operation the run invoked; `awsccr gen-policy --run` can merge these.
     write_json(
         run_dir / "operations.json",

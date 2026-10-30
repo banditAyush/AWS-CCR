@@ -52,7 +52,7 @@ def resource_row(outcome: CheckOutcome, r: Resource) -> dict[str, str]:
         "account_id": r.account_id,
         "region": r.region or GLOBAL_REGION_LABEL,
         "status": "NOT_VULNERABLE" if r.compliant else "VULNERABLE",
-        "severity": outcome.rating.severity,
+        "severity": r.severity or outcome.rating.severity,
         "reason": r.reason,
     }
 
