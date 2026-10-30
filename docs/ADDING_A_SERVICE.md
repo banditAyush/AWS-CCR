@@ -2,6 +2,19 @@
 
 The pattern frozen after the Phase 5 trial run (EC2 and IAM against a real account). Follow it for every service in Phase 7. No central file is edited: a service is a folder.
 
+## 0. New service or new check: get an ID from the tracker
+
+The catalog is generated from the tracker (`data/source/AWS_Config_Review_Tracker_Master.xlsx`), so a check that is not in the tracker has no ID. Do not add catalog rows by hand: `build_catalog.py` marks any row it cannot match to the tracker as retired, `new_check.py` refuses IDs it cannot find, and the Excel reporter has no `source_row` to write to.
+
+1. Add the test case to the tracker's Test Cases sheet: Service, Test Case, one Condition / Impact / Likelihood / Severity row per context, and Remarks. A remark containing "manual" makes the check manual, and "do not report" sets `report = false`. This edits the source tracker. The "never modified" rule is about the master copy that reports are written from.
+2. New service only: in `scripts/build_catalog.py`, add the tracker service name to `SERVICE_PREFIX` (an unknown name fails the build). Add it to `GLOBAL_SERVICES` if it is account-global.
+3. Update `EXPECTED_TEST_CASES` (and `EXPECTED_SERVICES` for a new service). Add `SCOPE_OVERRIDES`, `AUTOMATION_OVERRIDES` or an `OVERLAP_GROUPS` entry where one applies.
+4. Run `.venv/bin/python scripts/build_catalog.py` and review the diff in `data/checks_catalog.csv` and `docs/CATALOG_REVIEW.md`. Expect only new IDs: existing IDs are matched by (service, title) and kept, and nothing should be retired. Renaming a test case in the tracker retires the old ID and issues a new one.
+
+A new check for an existing service follows the same steps without step 2. The scaffolder reuses the existing collector, which you extend with the new API methods.
+
+Services that span several boto3 clients (for example Bedrock: `bedrock`, `bedrock-agent`) need either one collector class per client in the service folder, or explicit `self.client(...)` calls. Log the choice in `docs/DECISIONS.md`.
+
 ## 1. Read the catalog rows
 
 ```bash
@@ -71,6 +84,12 @@ Regenerate the audit policy (a test fails if it is stale) and add any IAM action
 
 ```bash
 .venv/bin/awsccr gen-policy
+```
+
+Regenerate the "Steps to reproduce" commands and check them against the installed AWS CLI (a test fails if the file is stale). If the AWS CLI service name differs from the boto3 name, add it to `CLI_SERVICE` in `src/awsccr/agents/repro.py`. For a global service, add it to `GLOBAL_CLI` as well:
+
+```bash
+.venv/bin/python scripts/build_repro.py && .venv/bin/python scripts/check_repro_cli.py
 ```
 
 Then update `docs/PROGRESS.md` (one row per check), log decisions in `docs/DECISIONS.md`, and commit the service on its own (`git commit -m "Phase 7: <Service> checks (<IDs>)"`). Never push.

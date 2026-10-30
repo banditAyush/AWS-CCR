@@ -14,7 +14,7 @@ Private template repo for automated AWS configuration reviews for clients (owner
 - **Do not silently change the plan.** If a decision in `docs/PLAN.md` must change, record the proposal in `docs/DECISIONS.md`.
 - **Commit locally** at the end of each phase (and after each service in Phase 7). Never push.
 - Use a virtual environment (`python3.12 -m venv .venv`). Install with `pip install -e ".[dev]"`.
-- Before marking any task done run `ruff check`, `ruff format --check`, `mypy`, and `pytest`. Do not claim something works without running it.
+- Before marking any task done run `ruff check`, `ruff format --check`, `mypy`, and `pytest`. Do not claim something works without running it. But if you have not made changes to the code like changes made only in docs, README.md or something like that, skip running `pytest`. Always ask before running `pytest`.
 - **Never call AWS before Phase 5**, and only with the profile the user names and confirms there. All AWS calls are read-only.
 - Keep `docs/PROGRESS.md` current after every task so any session can resume.
 
