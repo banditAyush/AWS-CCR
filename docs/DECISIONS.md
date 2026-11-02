@@ -975,3 +975,28 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - Elastic IPs: `Ec2Collector.addresses()` (DescribeAddresses) was added to the code and the policy, but no check calls it yet, so `ec2_addresses` shows as `not_collected`. Attached Elastic IPs are still found through instance and interface data. Unattached ones need a future tracker check.
 - Not covered yet: Neptune, DocumentDB, OpenSearch, SageMaker, Global Accelerator, Lightsail, VPC endpoints, and resource-policy exposure (SNS, SQS, KMS, ECR, SES; other checks cover those).
 - Masking: `endpoint` and `endpoints` were added to `NAME_KEYS`, and `.aws` to the host pattern. This also masks Lambda URL hosts in LAMBDA-01 output.
+
+### D-078 AWS Organizations targets (extends PLAN §3 Accounts)
+- **Config.** A target may be `{name, organization: {...}}`. It needs org-reader credentials, given as `profile`, or as `source_profile` + `role_arn` with optional `reader_external_id` and `mfa_serial`. Other keys:
+  - `member_role_name`
+  - `external_id`: the ExternalId for the **member** role
+  - `include_accounts` / `exclude_accounts`
+  - `include_management` (default true)
+  - `Target.from_dict` stays strict.
+- **Enumeration.** `DescribeOrganization` + `ListAccounts` from the reader, through the read-only wrappers.
+  - Only ACTIVE accounts are scanned; SUSPENDED and closing accounts are SKIPPED with their state.
+  - E-mail addresses are never kept.
+  - Not in an organization, or not the management / delegated-admin account, is a clear error.
+- **Member sessions.** The tool assumes `role/<member_role_name>` from the reader session (role chaining, at most 3600 s).
+  - Credentials refresh automatically before they expire, and MFA is asked only for the reader.
+  - The assumed account must match the target account.
+  - The reader's own account reuses the reader credentials.
+  - Accounts are opened in a pool of 4.
+- **Failures never read as clean.** A failed assume, an included account that is not in the organization, or an unreadable organization each becomes an account with `status: ERROR` in `run.accounts` and in `summary.json` `accounts_status` (per-account check-status counts, failed and skipped accounts, totals).
+  - The other accounts still run.
+  - `awsccr run` exits 1 when any account failed; output is still written.
+  - If no account can be opened at all, it is a usage error.
+- An organization account already covered by another target is skipped ("already scanned by target X"). Plain targets behave exactly as before.
+- **Policy.** `organizations:DescribeOrganization` and `ListAccounts` are in the generated policy; only the reader needs them. `iam-policy/member-role-stackset.example.yaml` documents the member role. It is documentation only and is never deployed by the tool.
+- **Limitation.** If the reader is an assumed role with MFA, its own session is not refreshed. Member re-assumes after the reader expires are then reported as ERROR.
+- No org-level checks (SCPs, delegated admins) in this batch; they need tracker rows first. The web UI is package G.
