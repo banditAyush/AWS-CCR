@@ -35,6 +35,7 @@ from awsccr.core.catalog import default_catalog
 from awsccr.core.config import ACCOUNT_ID_RE, OrganizationSource, StaticCredentials, Target
 from awsccr.core.org import OrganizationError, enumerate_organization
 from awsccr.core.session import open_session
+from awsccr.reportcli import export_name
 from awsccr.reporting.summary import DONUT_RADIUS, STATUSES, by_service, donut
 from awsccr.web import ai, views
 from awsccr.web.state import (
@@ -50,6 +51,7 @@ HERE = Path(__file__).parent
 SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
 ALLOWED_HOSTS = {"localhost", "127.0.0.1", "[::1]", "testserver"}
 DOWNLOAD_DIRS = ("runs", "masked", "report", "exports", "work")
+INLINE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox"
 
 
 def _ids(text: str, label: str) -> tuple[str, ...]:
@@ -723,6 +725,10 @@ def create_app(engagements_dir: Path) -> FastAPI:
         eng = load(slug)
         exports = sorted(p.name for p in eng.path("exports").iterdir() if p.is_file())
         reports = ai.exports(eng)
+        html_reports = sorted(
+            (e for e in exports if e.startswith("executive_report_") and e.endswith(".html")),
+            reverse=True,
+        )
         latest = eng.latest_run()
         excel = sorted(latest.glob("*.xlsx")) if latest else []
         return page(
@@ -730,10 +736,25 @@ def create_app(engagements_dir: Path) -> FastAPI:
             "downloads.html",
             slug,
             reports=reports,
-            exports=[e for e in exports if e not in reports],
+            html_reports=html_reports,
+            html_latest=export_name(latest) if latest else "",
+            exports=[e for e in exports if e not in reports and e not in html_reports],
             latest=latest,
             excel=[str(p.relative_to(eng.root)) for p in excel],
         )
+
+    @app.post("/e/{slug}/report-html")
+    def report_html(slug: str) -> Response:
+        """Executive report from the latest RAW run (real identifiers) into exports/."""
+        from awsccr.reporting.html_report import write_report_html
+        from awsccr.reporting.runio import load_run
+
+        eng = load(slug)
+        latest = eng.latest_run()
+        if latest is None:
+            raise HTTPException(400, "run a scan first")
+        write_report_html(load_run(latest), eng.path("exports") / export_name(latest), force=True)
+        return go(f"/e/{slug}/downloads")
 
     @app.post("/e/{slug}/excel")
     def excel(slug: str) -> Response:
@@ -763,12 +784,21 @@ def create_app(engagements_dir: Path) -> FastAPI:
         return go(f"/e/{slug}/downloads")
 
     @app.get("/e/{slug}/file")
-    def download(slug: str, path: str) -> FileResponse:
+    def download(slug: str, path: str, inline: str = "") -> FileResponse:
         eng = load(slug)
         target = (eng.root / path).resolve()
         allowed = [eng.path(d).resolve() for d in DOWNLOAD_DIRS]
         if not any(target.is_relative_to(a) for a in allowed) or not target.is_file():
             raise HTTPException(404, "not available")
+        if inline and target.suffix.lower() == ".html":
+            # View in a tab: no scripts, no network, sandboxed (the report needs none).
+            return FileResponse(
+                target,
+                filename=target.name,
+                media_type="text/html; charset=utf-8",
+                content_disposition_type="inline",
+                headers={"Content-Security-Policy": INLINE_CSP},
+            )
         return FileResponse(target, filename=target.name)
 
     return app

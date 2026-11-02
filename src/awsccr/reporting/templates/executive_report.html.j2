@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="aws-ccr {{ cover.generator_version }}">
+<title>{{ cover.title }}</title>
+<style>
+/* aws-ccr executive report (D-083). Self-contained: no external fonts, scripts or images.
+   Light by default (screen and print); a dark variant applies on screen only.
+   Severity is always shown as text as well as colour. */
+:root {
+  --page: #eef1f5; --paper: #ffffff; --raised: #f6f8fb; --line: #d9e0e8; --line-2: #b9c4d0;
+  --ink: #142030; --ink-2: #3c4a5b; --muted: #5b6878;
+  --accent: #0b6e85; --accent-soft: #e3f1f4;
+  --crit: #8e1b22; --crit-ink: #8e1b22; --crit-soft: #f8e3e4;
+  --high: #c2461a; --high-ink: #a33a12; --high-soft: #fbe9e1;
+  --med: #d9a21b; --med-ink: #7a5600; --med-soft: #fbf2da;
+  --low: #2e6db0; --low-ink: #245a93; --low-soft: #e2edf8;
+  --info: #6b7684; --info-ink: #4f5965; --info-soft: #eceef1;
+  --tbd: #6b4bb3; --tbd-ink: #5a3c9e; --tbd-soft: #eee8f8;
+  --st-vulnerable: #b4232c; --st-error: #9b3fb5; --st-manual_review: #c98a00;
+  --st-not_vulnerable: #2d8a46; --st-not_applicable: #a3adb9;
+  --good-ink: #1f6f35;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    --page: #0f151c; --paper: #17202a; --raised: #1e2934; --line: #2c3a48; --line-2: #3d4e60;
+    --ink: #e8edf2; --ink-2: #bcc6d0; --muted: #94a2b1;
+    --accent: #6fd3e6; --accent-soft: #15323a;
+    --crit-ink: #ff8a8a; --crit-soft: #3a1c1f; --high-ink: #f6a07a; --high-soft: #3a2519;
+    --med-ink: #f3c95a; --med-soft: #372d14; --low-ink: #8cbcf0; --low-soft: #182b40;
+    --info-ink: #b4bdc8; --info-soft: #252d36; --tbd-ink: #c2a8f2; --tbd-soft: #2a2140;
+    --crit: #e05a5a; --high: #ec835a; --low: #5a9be0; --info: #8a95a3; --tbd: #9b7ae0;
+    --st-not_applicable: #5d6c7d; --good-ink: #5fd07a;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html { background: var(--page); }
+body { margin: 0; background: var(--page); color: var(--ink); font: 400 14.5px/1.55 var(--sans);
+       -webkit-font-smoothing: antialiased; }
+.doc { max-width: 980px; margin: 0 auto; padding: 28px 16px 64px; }
+.sheet { background: var(--paper); border: 1px solid var(--line); border-radius: 14px;
+         padding: 40px 48px; margin-bottom: 24px; box-shadow: 0 6px 22px rgba(20, 32, 48, .06); }
+h1, h2, h3 { line-height: 1.2; letter-spacing: -.01em; margin: 0; }
+h2 { font-size: 22px; font-weight: 750; margin-bottom: 4px; }
+h2 .n { color: var(--accent); font-variant-numeric: tabular-nums; margin-right: 10px; }
+h3 { font-size: 16px; font-weight: 700; margin: 26px 0 10px; }
+p { margin: 0 0 10px; }
+.lede { color: var(--ink-2); margin: 6px 0 22px; max-width: 70ch; }
+.muted { color: var(--muted); }
+.small { font-size: 12.5px; }
+.num { font-variant-numeric: tabular-nums lining-nums; }
+code { font-family: var(--mono); font-size: .86em; background: var(--raised); border: 1px solid var(--line);
+       border-radius: 4px; padding: 0 5px; overflow-wrap: anywhere; }
+a { color: var(--accent); }
+.note { border: 1px solid var(--line); border-left: 4px solid var(--med); background: var(--med-soft);
+        border-radius: 8px; padding: 10px 14px; margin: 12px 0; color: var(--ink); }
+.note.na { border-left-color: var(--info); background: var(--raised); }
+.note b { font-weight: 700; }
+.ok { color: var(--good-ink); font-weight: 600; }
+
+/* ---------- cover ---------- */
+.cover { padding: 56px 56px 44px; position: relative; overflow: hidden; }
+.cover::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 8px;
+                 background: linear-gradient(90deg, var(--accent), var(--low) 60%, var(--tbd)); }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--ink-2); font-weight: 650; }
+.brand svg { width: 34px; height: 34px; }
+.brand b { color: var(--ink); }
+.cover .kicker { margin-top: 64px; text-transform: uppercase; letter-spacing: .14em; font-size: 12px;
+                 font-weight: 700; color: var(--accent); }
+.cover h1 { font-size: 40px; font-weight: 800; margin: 10px 0 8px; letter-spacing: -.02em; max-width: 22ch; }
+.cover .client { font-size: 20px; color: var(--ink-2); margin-bottom: 40px; }
+.meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px;
+        border-top: 1px solid var(--line); }
+.meta div { padding: 11px 0; border-bottom: 1px solid var(--line); }
+.meta dt { font-size: 11.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 650; }
+.meta dd { margin: 2px 0 0; font-weight: 550; overflow-wrap: anywhere; }
+.toc { margin-top: 32px; columns: 2; column-gap: 32px; padding: 0; list-style: none; counter-reset: toc; }
+.toc li { counter-increment: toc; padding: 4px 0; break-inside: avoid; }
+.toc li::before { content: counter(toc, decimal-leading-zero); color: var(--accent); font-weight: 700;
+                  margin-right: 10px; font-variant-numeric: tabular-nums; }
+.toc a { color: var(--ink); text-decoration: none; }
+.confidential { margin-top: 36px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 12px; }
+
+/* ---------- KPIs and charts ---------- */
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 18px 0; }
+.kpi { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--raised);
+       break-inside: avoid; }
+.kpi b { display: block; font-size: 28px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.kpi span { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.kpi.sev { border-top: 4px solid var(--c); }
+.kpi.sev b { color: var(--ci); }
+.kpi.alert { border-top: 4px solid var(--st-error); }
+.kpis.sevs { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.charts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 16px; margin: 18px 0; }
+.chart { border: 1px solid var(--line); border-radius: 10px; padding: 16px; break-inside: avoid; }
+.chart h3 { margin: 0 0 10px; font-size: 14px; }
+.donut-wrap { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.donut { width: 168px; height: 168px; flex: none; }
+.donut .track { stroke: var(--raised); }
+.donut .total { font: 800 30px var(--sans); fill: var(--ink); }
+.donut .cap { font: 600 11px var(--sans); fill: var(--muted); }
+.legend { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.legend li { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.legend i { width: 11px; height: 11px; border-radius: 3px; background: var(--c); flex: none;
+            -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.legend b { margin-left: auto; font-variant-numeric: tabular-nums; padding-left: 12px; }
+.st-VULNERABLE { --c: var(--st-vulnerable); } .st-ERROR { --c: var(--st-error); }
+.st-MANUAL_REVIEW { --c: var(--st-manual_review); } .st-NOT_VULNERABLE { --c: var(--st-not_vulnerable); }
+.st-NOT_APPLICABLE { --c: var(--st-not_applicable); }
+.donut .seg { stroke: var(--c); }
+.bars text { font: 600 12.5px var(--sans); fill: var(--ink-2); }
+.bars .count { fill: var(--ink); font-weight: 750; }
+.bars .bar { fill: var(--c); } .bars .rail { fill: var(--raised); }
+svg { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.bullets { margin: 4px 0 0; padding: 0; list-style: none; }
+.bullets li { position: relative; padding: 9px 0 9px 26px; border-bottom: 1px solid var(--line); }
+.bullets li:last-child { border-bottom: 0; }
+.bullets li::before { content: ""; position: absolute; left: 4px; top: 16px; width: 9px; height: 9px;
+                      border-radius: 2px; background: var(--accent); transform: rotate(45deg); }
+
+/* ---------- severity system ---------- */
+.sev-critical { --c: var(--crit); --ci: var(--crit-ink); --cs: var(--crit-soft); }
+.sev-high { --c: var(--high); --ci: var(--high-ink); --cs: var(--high-soft); }
+.sev-medium { --c: var(--med); --ci: var(--med-ink); --cs: var(--med-soft); }
+.sev-low { --c: var(--low); --ci: var(--low-ink); --cs: var(--low-soft); }
+.sev-informational { --c: var(--info); --ci: var(--info-ink); --cs: var(--info-soft); }
+.sev-tbd { --c: var(--tbd); --ci: var(--tbd-ink); --cs: var(--tbd-soft); }
+.tag { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 1px 8px; border-radius: 999px;
+       border: 1px solid var(--line-2); color: var(--ink-2); white-space: nowrap; vertical-align: 1px; }
+.tag.sev { color: var(--ci); border-color: var(--c); background: var(--cs); }
+.tag.sev::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+                   background: var(--c); margin-right: 6px; vertical-align: 1px;
+                   -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.tag.accepted { border-style: dashed; }
+
+/* ---------- findings and paths ---------- */
+.card { border: 1px solid var(--line); border-left: 5px solid var(--c, var(--line-2)); border-radius: 10px;
+        padding: 14px 18px; margin: 12px 0; break-inside: avoid; page-break-inside: avoid; background: var(--paper); }
+.card header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin-bottom: 6px; }
+.card h4 { margin: 0; font-size: 15px; font-weight: 700; flex: 1 1 320px; }
+.card .id { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 12.5px; color: var(--ink-2); margin: 2px 0 8px; }
+.facts b { color: var(--ink); }
+.names { margin: 4px 0 6px; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 5px; }
+.names li { font-family: var(--mono); font-size: 12px; background: var(--raised); border: 1px solid var(--line);
+            border-radius: 5px; padding: 1px 7px; overflow-wrap: anywhere; }
+.remarks { font-size: 13px; color: var(--ink-2); margin: 6px 0 0; }
+.steps { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.steps li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; font-size: 13px;
+            padding: 6px 10px; border-radius: 6px; background: var(--raised); }
+.steps .stage { font-size: 11px; font-weight: 750; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
+.steps .ev { color: var(--ink-2); font-size: 12.5px; }
+.narrative { margin: 2px 0 0; }
+
+/* ---------- tables ---------- */
+.table-wrap { overflow-x: auto; margin: 10px 0; }
+table { width: 100%; border-collapse: collapse; font-size: 12.8px; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; page-break-inside: avoid; }
+th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+     font-weight: 700; border-bottom: 2px solid var(--line-2); padding: 7px 8px; }
+td { border-bottom: 1px solid var(--line); padding: 7px 8px; vertical-align: top; overflow-wrap: anywhere; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+tr.dim td { color: var(--muted); }
+
+/* ---------- heatmap ---------- */
+table.heat td.cell { text-align: center; font-weight: 750; font-variant-numeric: tabular-nums;
+                     color: var(--ci); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+table.heat td.cell.l0 { color: var(--muted); font-weight: 400; }
+table.heat td.l1 { background: color-mix(in srgb, var(--c) 12%, transparent); }
+table.heat td.l2 { background: color-mix(in srgb, var(--c) 22%, transparent); }
+table.heat td.l3 { background: color-mix(in srgb, var(--c) 34%, transparent); }
+table.heat td.l4 { background: color-mix(in srgb, var(--c) 48%, transparent); color: var(--ink); }
+table.heat th.sevh { text-align: center; color: var(--ci); }
+.heat-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.heat-legend i { width: 22px; height: 12px; border-radius: 3px; border: 1px solid var(--line);
+                 -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+.cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.box { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; break-inside: avoid; }
+.box h3 { margin-top: 0; }
+.gap-list { margin: 0; padding-left: 18px; }
+.gap-list li { margin: 3px 0; }
+footer.end { text-align: center; color: var(--muted); font-size: 12px; margin-top: 8px; }
+
+@media (max-width: 720px) {
+  .sheet { padding: 24px 18px; } .cover { padding: 32px 20px; }
+  .kpis, .kpis.sevs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .charts, .cols, .meta { grid-template-columns: minmax(0, 1fr); }
+  .toc { columns: 1; } .cover h1 { font-size: 30px; }
+}
+
+/* ---------- print (A4) ---------- */
+@page { size: A4; margin: 15mm 14mm 16mm; }
+@media print {
+  html, body { background: #fff; }
+  body { font-size: 10.5pt; }
+  .doc { max-width: none; padding: 0; }
+  .sheet { border: 0; border-radius: 0; box-shadow: none; padding: 0; margin: 0; }
+  .sheet + .sheet { break-before: page; page-break-before: always; }
+  .cover { min-height: 260mm; padding: 10mm 4mm 0; }
+  .cover::before { height: 6px; }
+  h2, h3 { break-after: avoid; page-break-after: avoid; }
+  .card, .kpi, .chart, .box { break-inside: avoid; page-break-inside: avoid; }
+  .table-wrap { overflow: visible; }
+  a { color: inherit; text-decoration: none; }
+  .kpis.sevs { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+</style>
+</head>
+<body>
+<main class="doc">
+
+{# ================================================================ cover #}
+<section class="sheet cover" id="cover" aria-label="Cover">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.5 4.5 7.3v7.9c0 7 4.9 13 11.5 14.6 6.6-1.6 11.5-7.6 11.5-14.6V7.3z" fill="#0b6e85"/><path d="M10.5 15.2h11M10.5 15.2c0 2.4 1.5 3.6 3.4 3.6 1.5 0 2.1-1 2.1-2.1 0 1.1.6 2.1 2.1 2.1 1.9 0 3.4-1.2 3.4-3.6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span><b>aws-ccr</b> · banditAyush</span>
+  </div>
+  <p class="kicker">Executive report</p>
+  <h1>{{ cover.title }}</h1>
+  <p class="client">Prepared for {{ cover.client }}</p>
+  <dl class="meta">
+    <div><dt>Report date</dt><dd>{{ cover.report_date }}</dd></div>
+    <div><dt>Scan time (UTC)</dt><dd class="num">{{ cover.started_at }} to {{ cover.ended_at }}</dd></div>
+    <div><dt>Accounts</dt><dd class="num">{{ cover.account_count }}{% if cover.scanned_count != cover.account_count %} ({{ cover.scanned_count }} scanned){% endif %}: {% for a in cover.accounts %}{{ a.account_id or a.name }}{{ ", " if not loop.last }}{% else %}none recorded{% endfor %}</dd></div>
+    <div><dt>Regions</dt><dd>{{ cover.regions|length }}: {{ cover.regions|join(", ") if cover.regions else "global services only" }}</dd></div>
+    <div><dt>Tool</dt><dd class="num">aws-ccr {{ cover.tool_version }} · commit <code>{{ cover.git_commit }}</code></dd></div>
+    <div><dt>Scan reference</dt><dd class="num"><code>{{ cover.run_name }}</code></dd></div>
+  </dl>
+  <ol class="toc">
+    <li><a href="#summary">Executive summary</a></li>
+    <li><a href="#risks">Top risks</a></li>
+    <li><a href="#heatmap">Findings by service</a></li>
+    <li><a href="#exposure">Exposure and identity</a></li>
+    <li><a href="#accepted">Accepted risks</a></li>
+    <li><a href="#coverage">Coverage and limitations</a></li>
+    <li><a href="#appendix">Appendix</a></li>
+  </ol>
+  <p class="confidential">Prepared with aws-ccr · banditAyush. Confidential: this report contains real account IDs and resource names of {{ cover.client }}. It is based on a read-only review of the configuration at the time of the scan.</p>
+</section>
+
+{# ================================================================ summary #}
+<section class="sheet" id="summary">
+  <h2><span class="n">01</span>Executive summary</h2>
+  <p class="lede">What the automated, read-only configuration review found across {{ cover.account_count }} account(s) and {{ cover.regions|length }} region(s).</p>
+  <ul class="bullets">
+    {% for b in bullets %}<li>{{ b }}</li>{% endfor %}
+  </ul>
+  <div class="kpis">
+    <div class="kpi"><b>{{ kpi.checks_run }}</b><span>Checks run{% if kpi.not_reported %} ({{ kpi.not_reported }} not reported){% endif %}</span></div>
+    <div class="kpi"><b style="color: var(--st-vulnerable)">{{ kpi.vulnerable }}</b><span>Checks with findings · {{ kpi.resources }} resource(s)</span></div>
+    <div class="kpi {{ 'alert' if kpi.errors }}"><b>{{ kpi.errors }}</b><span>Checks in error (result unknown)</span></div>
+    <div class="kpi"><b>{{ kpi.manual }}</b><span>Need manual review</span></div>
+  </div>
+  <div class="kpis sevs" aria-label="Findings by severity">
+    {% for s in severities %}
+    <div class="kpi sev {{ s|sevclass }}"><b>{{ kpi.by_severity[s] }}</b><span>{{ "To be confirmed" if s == "TBD" else s }}</span></div>
+    {% endfor %}
+  </div>
+  <div class="charts">
+    <figure class="chart" style="margin: 0;">
+      <h3>Results of all checks run</h3>
+      <div class="donut-wrap">
+        {% set r = status_chart.radius %}
+        <svg class="donut" viewBox="0 0 180 180" role="img" aria-label="Check results: {% for l in status_chart.legend %}{{ l.label }} {{ l.count }}{{ ', ' if not loop.last }}{% endfor %}">
+          <circle class="track" cx="90" cy="90" r="{{ r }}" fill="none" stroke-width="22"/>
+          {% for s in status_chart.segments %}
+          <circle class="seg st-{{ s.status }}" cx="90" cy="90" r="{{ r }}" fill="none" stroke-width="22" stroke-dasharray="{{ s.dash }}" stroke-dashoffset="{{ s.offset }}" transform="rotate(-90 90 90)"><title>{{ s.label }}: {{ s.count }} ({{ s.share }}%)</title></circle>
+          {% endfor %}
+          <text class="total" x="90" y="94" text-anchor="middle">{{ status_chart.total }}</text>
+          <text class="cap" x="90" y="113" text-anchor="middle">checks</text>
+        </svg>
+        <ul class="legend">
+          {% for l in status_chart.legend %}<li class="st-{{ l.status }}"><i></i>{{ l.label }}<b>{{ l.count }}</b></li>{% endfor %}
+        </ul>
+      </div>
+    </figure>
+    <figure class="chart" style="margin: 0;">
+      <h3>Checks with findings, by severity</h3>
+      {% set sc = severity_chart %}
+      <svg class="bars" viewBox="0 0 400 {{ sc.height }}" width="100%" role="img" aria-label="Checks with findings by severity: {% for b in sc.bars %}{{ b.label }} {{ b.count }}{{ ', ' if not loop.last }}{% endfor %}">
+        {% for b in sc.bars %}
+        <g class="{{ b.severity|sevclass }}" transform="translate(0,{{ b.y }})">
+          <text x="0" y="19">{{ b.label }}</text>
+          <rect class="rail" x="120" y="6" width="{{ sc.bar_max }}" height="18" rx="4"/>
+          {% if b.count %}<rect class="bar" x="120" y="6" width="{{ b.width }}" height="18" rx="4"/>{% endif %}
+          <text class="count" x="{{ 128 + sc.bar_max }}" y="19">{{ b.count }}</text>
+        </g>
+        {% endfor %}
+      </svg>
+    </figure>
+  </div>
+</section>
+
+{# ================================================================ top risks #}
+<section class="sheet" id="risks">
+  <h2><span class="n">02</span>Top risks</h2>
+  <p class="lede">Attack paths first (findings that chain into a route an attacker could use), then every reported check with vulnerable resources, most severe first. "{{ tbd_label }}" means the rating depends on context the reviewer must confirm.</p>
+
+  <h3>Attack paths</h3>
+  {% if attack is none %}
+  <p class="note na"><b>{{ unavailable }}.</b> This scan has no attack-path analysis (it was produced by an older version of the tool). Absence of paths here does not mean there are none.</p>
+  {% else %}
+  {% if attack.partial %}<p class="note"><b>Partial analysis.</b> {{ attack.not_evaluated|length }} of {{ attack.rules }} rule(s) could not be fully evaluated because some inputs were not collected; paths may be missing (see Coverage and limitations).</p>{% endif %}
+  {% for p in attack.major %}
+  <article class="card {{ p.severity|sevclass }}">
+    <header><span class="tag sev">{{ p.severity|sevlabel }}</span><h4>{{ p.title }}</h4>
+      {% if p.accepted %}<span class="tag accepted">includes accepted risk</span>{% endif %}</header>
+    <div class="facts"><span>Account <b class="num">{{ p.account_id }}</b></span><span>Region <b>{{ p.region }}</b></span>{% if p.related %}<span>Related checks <b>{{ p.related|join(", ") }}</b></span>{% endif %}</div>
+    <p class="narrative">{{ p.narrative }}</p>
+    {% if p.steps %}
+    <ol class="steps">
+      {% for s in p.steps %}<li><span class="stage">{{ s.stage }}</span><span><b>{{ s.name }}</b> <span class="muted small">{{ s.type }}{{ " · accepted risk" if s.muted }}</span><br><span class="ev">{{ s.evidence }}</span></span></li>{% endfor %}
+    </ol>
+    {% endif %}
+  </article>
+  {% endfor %}
+  {% if attack.major_hidden %}<p class="muted small">{{ attack.major_hidden }} further Critical/High path(s) are listed in the table below.</p>{% endif %}
+  {% if attack.minor %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Severity</th><th>Path</th><th>Account · region</th></tr></thead>
+    <tbody>{% for p in attack.minor %}<tr><td><span class="tag sev {{ p.severity|sevclass }}">{{ p.severity|sevlabel }}</span></td><td><b>{{ p.title }}</b><br><span class="small muted">{{ p.narrative }}</span></td><td class="num">{{ p.account_id }} · {{ p.region }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+  {% if not attack.total %}<p class="muted">No attack paths were found in the collected data{{ ", but some rules could not be fully evaluated" if attack.partial }}.</p>{% endif %}
+  {% endif %}
+
+  <h3>Findings <span class="muted">({{ findings|length }})</span></h3>
+  {% for f in findings %}
+  <article class="card {{ f.severity|sevclass }}">
+    <header><span class="tag sev">{{ f.severity_label }}</span><h4>{{ f.title }}</h4><span class="id">{{ f.check_id }}</span></header>
+    <div class="facts">
+      <span>Service <b>{{ f.service }}</b></span>
+      <span>Affected resources <b class="num">{{ f.affected }}</b>{% if f.muted %} ({{ f.muted }} accepted risk){% endif %}</span>
+      {% if f.options_text %}<span>Possible ratings <b>{{ f.options_text }}</b></span>{% endif %}
+      {% if f.cis %}<span>CIS <b>{{ f.cis }}</b></span>{% endif %}
+      {% if f.errors %}<span>Errors <b class="num">{{ f.errors }}</b> (some locations not evaluated)</span>{% endif %}
+    </div>
+    {% if f.fully_muted %}<p class="small"><span class="tag accepted">all affected resources are accepted risk</span></p>{% endif %}
+    {% if f.names %}
+    <ul class="names">{% for n in f.names %}<li>{{ n }}</li>{% endfor %}{% if f.more %}<li class="muted">+{{ f.more }} more</li>{% endif %}</ul>
+    {% endif %}
+    {% if f.remarks %}<p class="remarks">{{ f.remarks }}</p>{% elif f.reason %}<p class="remarks">{{ f.reason }}</p>{% endif %}
+  </article>
+  {% else %}
+  <p class="muted">No reported check found vulnerable resources in the data that could be collected. See Coverage and limitations for anything that could not be evaluated.</p>
+  {% endfor %}
+</section>
+
+{# ================================================================ heatmap #}
+<section class="sheet" id="heatmap">
+  <h2><span class="n">03</span>Findings by service</h2>
+  <p class="lede">Number of checks with vulnerable resources, per service and severity. Darker cells hold more findings; every cell shows its count.</p>
+  {% if heatmap.rows %}
+  <div class="table-wrap"><table class="heat">
+    <thead><tr><th scope="col">Service</th>{% for s in heatmap.severities %}<th scope="col" class="sevh {{ s|sevclass }}">{{ "TBD" if s == "TBD" else s }}</th>{% endfor %}<th scope="col" class="n">Total</th></tr></thead>
+    <tbody>
+    {% for r in heatmap.rows %}
+      <tr><th scope="row" style="text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--ink); border-bottom: 1px solid var(--line);">{{ r.service }}</th>
+        {% for c in r.cells %}<td class="cell {{ c.severity|sevclass }} l{{ c.level }}" aria-label="{{ r.service }} {{ c.severity|sevlabel }}: {{ c.count }}">{{ c.count if c.count else "·" }}</td>{% endfor %}
+        <td class="n"><b>{{ r.total }}</b></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <div class="heat-legend"><span>Fewer</span>{% for l in range(1, 5) %}<i class="sev-informational l{{ l }}" style="background: color-mix(in srgb, var(--accent) {{ [12, 22, 34, 48][l - 1] }}%, transparent);"></i>{% endfor %}<span>More</span><span style="margin-left: 14px;">TBD = {{ tbd_label|lower }} · "·" = none</span></div>
+  {% else %}
+  <p class="muted">No service has checks with vulnerable resources.</p>
+  {% endif %}
+</section>
+
+{# ================================================================ exposure and IAM #}
+<section class="sheet" id="exposure">
+  <h2><span class="n">04</span>Exposure and identity</h2>
+  <p class="lede">Internet-reachable assets and powerful identities, built only from data the scan collected.</p>
+  <h3>Internet exposure</h3>
+  {% if exposure is none %}
+  <p class="note na"><b>{{ unavailable }}.</b> This scan has no exposure inventory. Absence of data here does not mean nothing is exposed.</p>
+  {% else %}
+  {% if exposure.partial %}<p class="note"><b>Partial inventory.</b> {{ exposure.not_collected|length }} source(s) were not collected and {{ exposure.errors|length }} failed. An asset missing from this list may still be exposed.</p>{% endif %}
+  <div class="kpis">
+    <div class="kpi"><b>{{ exposure.total }}</b><span>Exposed assets</span></div>
+    <div class="kpi"><b style="color: var(--crit-ink)">{{ exposure.admin }}</b><span>SSH / RDP open to the internet</span></div>
+    <div class="kpi"><b>{{ exposure.open }}</b><span>With open ports</span></div>
+    <div class="kpi"><b>{{ exposure.unknown }}</b><span>Open ports unknown</span></div>
+  </div>
+  {% if exposure.by_type %}<p class="small">{% for t in exposure.by_type %}<span class="tag">{{ t.label }}: {{ t.count }}</span> {% endfor %}</p>{% endif %}
+  {% if exposure.top %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Asset</th><th>Account · region</th><th>Endpoint</th><th>Open to the internet</th></tr></thead>
+    <tbody>{% for a in exposure.top %}<tr><td><b>{{ a.name }}</b><br><span class="small muted">{{ a.type }} · {{ a.exposure_type }}</span></td><td class="num">{{ a.account_id }}<br><span class="small muted">{{ a.region }}</span></td><td><code>{{ a.endpoint or "-" }}</code></td><td>{% if a.admin %}<span class="tag sev sev-critical">admin port</span> {% endif %}{{ a.ports }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% elif exposure.total %}<p class="muted">No exposed asset has ports open to the internet.</p>
+  {% else %}<p class="muted">No internet-reachable assets in the collected data{{ " (coverage is partial)" if exposure.partial }}.</p>{% endif %}
+  {% endif %}
+
+  <h3>IAM privilege analysis</h3>
+  {% if iam is none %}
+  <p class="note na"><b>{{ unavailable }}.</b> This scan has no IAM privilege analysis. Absence of data here does not mean there are no over-privileged identities.</p>
+  {% else %}
+  {% if iam.partial %}<p class="note"><b>Partial analysis.</b> IAM data for {{ iam.not_collected|length + iam.errors|length }} account(s) could not be analysed; principals there are not counted below.</p>{% endif %}
+  <div class="kpis">
+    <div class="kpi"><b>{{ iam.principals_analysed }}</b><span>Principals analysed</span></div>
+    <div class="kpi"><b style="color: var(--crit-ink)">{{ iam.admins }}</b><span>Full administrators</span></div>
+    <div class="kpi"><b style="color: var(--high-ink)">{{ iam.privesc }}</b><span>Can escalate privileges</span></div>
+    <div class="kpi"><b>{{ iam.accounts_analysed|length }}</b><span>Accounts analysed</span></div>
+  </div>
+  {% if iam.categories %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Category</th><th class="n">Principals</th><th class="n">Findings</th></tr></thead>
+    <tbody>{% for c in iam.categories %}<tr><td>{{ c.label }}</td><td class="n">{{ c.principals }}</td><td class="n">{{ c.findings }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+  <div class="cols">
+    <div class="box"><h3>Administrators</h3>
+      {% if iam.admin_list %}<ul class="gap-list">{% for a in iam.admin_list %}<li><b>{{ a.name }}</b> <span class="small muted">{{ a.type }} · {{ a.account_id }}</span></li>{% endfor %}</ul>{% if iam.admins > iam.admin_list|length %}<p class="small muted">+{{ iam.admins - iam.admin_list|length }} more</p>{% endif %}
+      {% else %}<p class="muted">None found.</p>{% endif %}</div>
+    <div class="box"><h3>Privilege escalation</h3>
+      {% if iam.privesc_list %}<ul class="gap-list">{% for p in iam.privesc_list %}<li><b>{{ p.name }}</b> <span class="small muted">{{ p.type }} · {{ p.account_id }}</span><br><span class="small">{{ p.rules }}</span></li>{% endfor %}</ul>{% if iam.privesc > iam.privesc_list|length %}<p class="small muted">+{{ iam.privesc - iam.privesc_list|length }} more</p>{% endif %}
+      {% else %}<p class="muted">None found.</p>{% endif %}</div>
+  </div>
+  {% endif %}
+</section>
+
+{# ================================================================ accepted risks #}
+<section class="sheet" id="accepted">
+  <h2><span class="n">05</span>Accepted risks</h2>
+  <p class="lede">Vulnerable resources the client has formally accepted (mutelist). They remain findings: acceptance is recorded, not hidden.</p>
+  {% if not accepted.applied %}
+  <p class="muted">No accepted-risk list (mutelist) was applied to this scan.</p>
+  {% else %}
+  <p class="small muted">{{ accepted.entries }} entr{{ "y" if accepted.entries == 1 else "ies" }} in the list, {{ accepted.active }} active on {{ accepted.evaluated_on }}.</p>
+  {% if accepted.rows %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Check</th><th>Resource</th><th>Reason</th><th>Approved by</th><th>Expires</th></tr></thead>
+    <tbody>{% for a in accepted.rows %}<tr><td><code>{{ a.check_id }}</code><br><span class="small muted">{{ a.title }}</span></td><td>{{ a.resource }}</td><td>{{ a.reason }}</td><td>{{ a.approved_by }}</td><td class="num">{{ a.expires }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No vulnerable resource matched an active entry.</p>{% endif %}
+  {% if accepted.expired %}
+  <h3>Expired entries <span class="muted">({{ accepted.expired|length }})</span></h3>
+  <p class="small">These acceptances have expired, so the resources they covered are reported as normal findings again.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th class="n">Entry</th><th>Check</th><th>Resource pattern</th><th>Expired</th></tr></thead>
+    <tbody>{% for e in accepted.expired %}<tr><td class="n">{{ e.entry }}</td><td><code>{{ e.check }}</code></td><td>{{ e.resource }}</td><td class="num">{{ e.expires }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+  {% if accepted.unused %}<p class="small muted">{{ accepted.unused|length }} active entr{{ "y" if accepted.unused|length == 1 else "ies" }} matched no resource in this scan.</p>{% endif %}
+  {% endif %}
+</section>
+
+{# ================================================================ coverage #}
+{% set cov = coverage %}
+<section class="sheet" id="coverage">
+  <h2><span class="n">06</span>Coverage and limitations</h2>
+  <p class="lede">What could not be evaluated. A gap below means the result is unknown, never that it is clean.</p>
+  {% if not cov.gaps %}<p class="ok">Every check completed, every account was scanned and every analysis had its inputs.</p>{% endif %}
+  {% if cov.missing %}<p class="note na"><b>Not available for this scan:</b> {{ cov.missing|join(", ") }}. The scan was produced by an older version of the tool.</p>{% endif %}
+
+  <h3>Checks that could not complete <span class="muted">({{ cov.error_checks|length }})</span></h3>
+  {% if cov.error_checks %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Check</th><th>Service</th><th>Reason</th></tr></thead>
+    <tbody>{% for c in cov.error_checks %}<tr><td><code>{{ c.check_id }}</code> {{ c.title }}</td><td>{{ c.service }}</td><td>{{ c.reason or "Error (see run output)" }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="ok">None.</p>{% endif %}
+
+  {% if cov.partial_checks %}
+  <h3>Checks with errors in some locations <span class="muted">({{ cov.partial_checks|length }})</span></h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Check</th><th>Service</th><th class="n">Errors</th></tr></thead>
+    <tbody>{% for c in cov.partial_checks %}<tr><td><code>{{ c.check_id }}</code> {{ c.title }}</td><td>{{ c.service }}</td><td class="n">{{ c.errors }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+
+  <h3>Accounts not scanned <span class="muted">({{ cov.unscanned|length }})</span></h3>
+  {% if cov.unscanned %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Account</th><th>Status</th><th>Detail</th></tr></thead>
+    <tbody>{% for a in cov.unscanned %}<tr><td class="num">{{ a.account_id }} <span class="muted">{{ a.name }}</span></td><td>{{ a.status }}</td><td>{{ a.detail }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="ok">None.</p>{% endif %}
+  {% if cov.skipped_regions %}
+  <p class="small"><b>Regions skipped:</b> {% for s in cov.skipped_regions %}{{ s.account_id }}: {{ s.regions }}{{ "; " if not loop.last }}{% endfor %}.</p>
+  {% endif %}
+
+  {% if cov.manual %}
+  <h3>Checks that need manual review <span class="muted">({{ cov.manual|length }})</span></h3>
+  <p class="small">These controls cannot be fully decided automatically; the evidence is in the run output for the reviewer.</p>
+  <p class="small">{% for c in cov.manual %}<code>{{ c.check_id }}</code> {{ c.title }}{{ "; " if not loop.last }}{% endfor %}</p>
+  {% endif %}
+
+  <div class="cols">
+    <div class="box"><h3>Exposure inventory</h3>
+      {% if exposure is none %}<p class="muted">{{ unavailable }}.</p>
+      {% elif exposure.partial %}<ul class="gap-list small">
+        {% for n in exposure.not_collected %}<li>Not collected: <code>{{ n.source }}</code> {{ n.account_id }} · {{ n.region or "global" }}: {{ n.reason }}</li>{% endfor %}
+        {% for e in exposure.errors %}<li>Error: <code>{{ e.source }}</code> {{ e.account_id }} · {{ e.region or "global" }}: {{ e.error_type }} {{ e.operation }}</li>{% endfor %}
+      </ul>{% else %}<p class="ok">Every source was collected.</p>{% endif %}</div>
+    <div class="box"><h3>Attack-path rules not evaluated</h3>
+      {% if attack is none %}<p class="muted">{{ unavailable }}.</p>
+      {% elif attack.not_evaluated %}<ul class="gap-list small">{% for n in attack.not_evaluated %}<li><span class="tag sev {{ n.severity|sevclass }}">{{ n.severity|sevlabel }}</span> {{ n.title }} <span class="muted">({{ n.gaps }} missing input(s))</span></li>{% endfor %}</ul>
+      {% else %}<p class="ok">Every rule was evaluated.</p>{% endif %}</div>
+    <div class="box"><h3>IAM analysis</h3>
+      {% if iam is none %}<p class="muted">{{ unavailable }}.</p>
+      {% else %}
+      {% if iam.partial %}<ul class="gap-list small">
+        {% for n in iam.not_collected %}<li>Not collected: {{ n.account_id }}: {{ n.reason }}</li>{% endfor %}
+        {% for e in iam.errors %}<li>Error: {{ e.account_id }}: {{ e.error_type }} {{ e.operation }}</li>{% endfor %}
+      </ul>{% else %}<p class="ok">All accounts analysed.</p>{% endif %}
+      {% if iam.limitations %}<p class="small muted">{{ iam.limitations|join(" ") }}</p>{% endif %}
+      {% endif %}</div>
+    <div class="box"><h3>Post-processing</h3>
+      {% if cov.postprocess %}<ul class="gap-list small">{% for e in cov.postprocess %}<li><code>{{ e.step }}</code>: {{ e.error }}</li>{% endfor %}</ul>
+      {% else %}<p class="ok">No post-processing step failed.</p>{% endif %}
+      {% if cov.disabled %}<p class="small"><b>Disabled by scope:</b> {{ cov.disabled|join(", ") }}</p>{% endif %}</div>
+  </div>
+  {% if attack is not none and attack.limitations %}
+  <h3>Attack-path limitations</h3>
+  <ul class="gap-list small">{% for l in attack.limitations %}<li>{{ l }}</li>{% endfor %}</ul>
+  {% endif %}
+</section>
+
+{# ================================================================ appendix #}
+<section class="sheet" id="appendix">
+  <h2><span class="n">07</span>Appendix</h2>
+  <h3>All checks <span class="muted">({{ appendix|length }})</span></h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Check</th><th>Title</th><th>Severity</th><th>Status</th><th class="n">Affected</th></tr></thead>
+    <tbody>
+    {% for a in appendix %}
+      <tr class="{{ 'dim' if not a.report }}"><td><code>{{ a.check_id }}</code></td><td>{{ a.title }}{% if not a.report %} <span class="tag">not reported</span>{% endif %}</td><td><span class="tag sev {{ a.severity|sevclass }}">{{ a.severity_label }}</span></td><td>{{ a.status_label }}</td><td class="n">{{ a.affected }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if not_reported %}
+  <p class="small"><b>Run but not reported per tracker ({{ not_reported|length }}):</b> {% for c in not_reported %}<code>{{ c.check_id }}</code> {{ c.title }} ({{ c.status }}){{ "; " if not loop.last }}{% endfor %}. These controls are marked "do not report" in the review tracker; they ran, but are excluded from the findings above.</p>
+  {% endif %}
+  <h3>Methodology</h3>
+  <ul class="gap-list small">
+    <li>The review is automated and read-only: the tool only calls AWS list, describe and get APIs and never changes the environment.</li>
+    <li>Each check maps to a control in the review tracker; severity comes from the tracker's rating rows. Where the rating depends on context the severity is shown as "{{ tbd_label }}" for the reviewer to decide.</li>
+    <li>A check that could not collect its data (access denied, throttling, service unavailable) is reported as an error, never as clean.</li>
+    <li>Exposure, IAM and attack-path analyses reuse data the checks already collected; they make no extra AWS calls.</li>
+  </ul>
+  <dl class="meta" style="margin-top: 14px;">
+    <div><dt>Tool version</dt><dd class="num">aws-ccr {{ cover.tool_version }} · commit <code>{{ cover.git_commit }}</code></dd></div>
+    <div><dt>Report generated by</dt><dd class="num">aws-ccr {{ cover.generator_version }} on {{ cover.report_date }}</dd></div>
+    <div><dt>Checks catalog SHA-256</dt><dd><code>{{ cover.catalog_sha256 }}</code></dd></div>
+    <div><dt>Scope configuration SHA-256</dt><dd><code>{{ cover.checks_config_sha256 }}</code></dd></div>
+    <div><dt>Global home region</dt><dd>{{ cover.home_region or "-" }}</dd></div>
+    <div><dt>Scan reference</dt><dd><code>{{ cover.run_name }}</code></dd></div>
+  </dl>
+</section>
+<footer class="end">Prepared with aws-ccr · banditAyush</footer>
+</main>
+</body>
+</html>

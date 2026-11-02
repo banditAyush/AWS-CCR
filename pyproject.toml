@@ -13,6 +13,7 @@ dependencies = [
     "PyYAML>=6.0",
     "openpyxl>=3.1",
     "httpx>=0.27",
+    "jinja2>=3.1",
 ]
 
 [project.optional-dependencies]
@@ -44,7 +45,7 @@ awsccr = "awsccr.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-awsccr = ["py.typed", "web/templates/*.html", "web/static/*", "web/static/fonts/*"]
+awsccr = ["py.typed", "web/templates/*.html", "web/static/*", "web/static/fonts/*", "reporting/templates/*.j2"]
 
 [tool.ruff]
 line-length = 100
