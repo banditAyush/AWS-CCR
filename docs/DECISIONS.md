@@ -1000,3 +1000,18 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - **Policy.** `organizations:DescribeOrganization` and `ListAccounts` are in the generated policy; only the reader needs them. `iam-policy/member-role-stackset.example.yaml` documents the member role. It is documentation only and is never deployed by the tool.
 - **Limitation.** If the reader is an assumed role with MFA, its own session is not refreshed. Member re-assumes after the reader expires are then reported as ERROR.
 - No org-level checks (SCPs, delegated admins) in this batch; they need tracker rows first. The web UI is package G.
+
+### D-080 Web UI for the feature batch
+- **Access, Organization method.**
+  - The account list confirmed on the page is what gets scanned. Unticked accounts are added to `exclude_accounts` and show as SKIPPED.
+  - With no include list, the include list becomes the accounts confirmed on the page. An account that joins the organization later is not scanned without confirmation. An account that leaves the organization becomes ERROR.
+  - The scan reuses the reader session opened on the Access page, so MFA is asked once.
+  - Plain and organization access both go through `expand_targets`.
+- **Engagement meta.** The non-secret organization scope is saved: method, profile, role ARN, MFA serial, organization ID, member role, include_management and the confirmed accounts. Both ExternalIds are left out. Organization connections are refused by `./ccr rerun` and are not offered evidence capture, because those commands would run as the reader account only.
+- **Optional config editors (Scope).** `context.yaml` and `mutelist.yaml` are validated on save, with errors shown inline. Saving empty or comment-only content turns the feature off: an existing file is renamed to `<name>.yaml.off-<UTC>` and never deleted, and no file is created if there was none. The reason is that an empty file means "on with nothing in it" to the loaders.
+- **Results.**
+  - Failed accounts are shown in an alert and an accounts table.
+  - An account filter uses per-task counts and shows the worst status among that account's tasks.
+  - The run details show the context, mutelist and exposure summaries, with a "partial" tag on the exposure inventory when anything was not collected.
+  - The check detail shows per-resource severity and its source, plus "MUTED until" with reason and approver. These come from the raw run and appear in the local UI only; the masked copy drops them.
+- **Exposure page** (`/e/{slug}/exposure`) and **Compare page** (`/e/{slug}/compare`). Compare works on raw runs. Its default is previous vs latest, and picking the same run twice is refused. Diff output is written once to `work/diffs/<base>__<head>/` and reused afterwards, never overwritten.

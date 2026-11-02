@@ -27,6 +27,10 @@ work on local files only.
 | `awsccr run ... --service iam --service s3` | Only these services (name, prefix or slug; repeatable) |
 | `awsccr run ... --check IAM-04 --check S3-03` | Only these checks (ID or module name; repeatable) |
 | `awsccr run --client acme --profile <profile>` | Scan outside an engagement into `output/acme/<time>/` |
+| `awsccr run ... --context <file> --mutelist <file>` | Optional client context and accepted-risk files (default: the engagement's `context.yaml` / `mutelist.yaml` if present) |
+| `awsccr run --config <settings.yaml> ...` | **AWS.** Targets from a settings file, including `organization:` targets (every active member account; see `config/settings.example.yaml`). Exits 1 if any account could not be scanned |
+| `awsccr diff --engagement <folder> [--masked]` | Retest: compare the latest scan with the previous one; writes `diff.json`, `diff.csv`, `retest.md` to `work/diffs/` |
+| `awsccr diff --base <run> --head <run> [--out <dir>] [--force]` | Compare any two run directories |
 | `awsccr mask --engagement <folder>` | Pseudonymise the latest scan into `masked/` and verify it. The UI does this automatically; a CLI scan needs it |
 | `awsccr report-excel --run <run-dir> [--force]` | Fill a copy of the review tracker from a scan (the master tracker is never changed) |
 | `awsccr list [--service ec2]` | List catalog checks and whether each is implemented |

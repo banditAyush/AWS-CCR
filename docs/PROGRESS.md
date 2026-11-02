@@ -237,11 +237,16 @@
 | A | Retest / scan diff (D-075) | done |
 | B | Optional client context resolves TBD severity (D-076) | done |
 | C | Accepted-risk mutelist (D-077) | done |
-| D | AWS Organizations multi-account, CLI side (D-078) | done |
+| D | AWS Organizations multi-account (D-078; UI in G) | done |
 | E | Internet exposure inventory (D-079) | done |
-| G | Web UI for A-E | pending (after A-E merge) |
+| G | Web UI for A-E (D-080) | done |
 | F | Secrets checks (Lambda env, CFN params/outputs, Glue args, CodeBuild) | waiting on the user's tracker rows |
 
 ## Next action
 
-Phase D (container), when the user asks. Decide first: whether the image includes the AWS CLI (evidence capture needs it), and keep Claude Code on the host working in the mounted engagement folder. Open from E6 (user, optional): redraft IAM-04 and NFW-01 in `trial-preview`, then capture evidence again and export. Possible follow-up: make `awsccr run --engagement` mask automatically, like the UI (D-070).
+Feature batch: A-E and G are done and merged (D-074 to D-080). Next:
+1. Stop and ask: real read-only trial of the batch on profile `ayush-personal`, `ap-south-1` (diff of two scans, context, mutelist, exposure), and UI check on localhost. Organizations needs a management/delegated-admin profile named by the user.
+2. Package F (secrets checks) once the user adds tracker rows (Lambda env vars, CFN params/outputs, Glue job args, optional CodeBuild); then `build_catalog.py`, `new_check.py`, implement with `core/redact.scan_mapping`.
+3. Resource limits: at most one subagent at a time, `pytest -n 2` max (user, 2026-11-02).
+
+Earlier: Phase D (container), when the user asks. Decide first: whether the image includes the AWS CLI (evidence capture needs it), and keep Claude Code on the host working in the mounted engagement folder. Open from E6 (user, optional): redraft IAM-04 and NFW-01 in `trial-preview`, then capture evidence again and export. Possible follow-up: make `awsccr run --engagement` mask automatically, like the UI (D-070).

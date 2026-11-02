@@ -78,6 +78,13 @@ On **Engagements**, enter the client name, an optional folder name (for example
 
 Nothing reaches AWS beyond the identity check until you confirm.
 
+**AWS Organization** (several accounts in one scan): give the org-reader credentials
+(management or delegated-admin account), the member role name deployed in every account
+(see `iam-policy/member-role-stackset.example.yaml`), and optional include/exclude
+account IDs. The confirm step lists every account: untick any that are out of scope.
+Accounts the tool cannot assume into are reported as **ERROR**, never skipped silently.
+Evidence capture and `./ccr rerun` are single-account only.
+
 ## 2. Scope
 
 - Pick regions, or **All enabled regions**. Global services (IAM, S3, CloudFront,
@@ -85,6 +92,16 @@ Nothing reaches AWS beyond the identity check until you confirm.
 - Pick services; all are selected by default.
 - Optionally adjust thresholds in **Check configuration**. These are this engagement's
   copy, for example `backup_retention_days`.
+- Optional, both off by default:
+  - **Client context** (`context.yaml`): label the environment (production,
+    development, ...) and optionally mark critical resources. Production means critical
+    data. TBD severities are then resolved per resource where the rating rows allow it;
+    the rest stay TBD.
+  - **Accepted risks** (`mutelist.yaml`): resources the client formally accepted, each
+    with reason, approver and expiry. They stay VULNERABLE and listed, marked "accepted
+    risk until <date>". Expired entries stop muting.
+  Saving empty content turns a feature off; the old file is kept as
+  `<name>.yaml.off-<time>`.
 - Click **Start scan**.
 
 Starting the scan saves the scope (profile or role, regions, account ID; never
@@ -106,6 +123,14 @@ If the masking check fails, the page says so. Do not use agents on that scan.
   enabled. Treat it as unknown, never as clean. Fix access and re-run those checks.
 - **Manual review** checks carry evidence for you to judge.
 - Checks marked *do not report* still run, but are flagged.
+- **Exposure** lists internet-reachable assets (public IPs, internet-facing load
+  balancers, public buckets and snapshots, Lambda URLs, public databases, ...) with open
+  ports. "Partial inventory" means some sources were not scanned; it is never a clean bill.
+- With an organization scan, the accounts table shows any account that could not be
+  scanned; filter the checks by account.
+- **Compare with an earlier scan** (retest): pick two scans to see NEW, FIXED,
+  STILL_OPEN, REGRESSED, GONE and NOT_RETESTED findings, and download `retest.md`.
+  Only resources re-checked and found compliant count as fixed.
 - The Excel tracker is on **Downloads**: **Generate Excel tracker** fills a copy of the
   review tracker. The master is never modified.
 
