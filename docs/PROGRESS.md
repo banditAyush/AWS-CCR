@@ -240,6 +240,9 @@
 | D | AWS Organizations multi-account (D-078; UI in G) | done |
 | E | Internet exposure inventory (D-079) | done |
 | G | Web UI for A-E (D-080) | done |
+| 7 | IAM privilege-escalation analysis (D-081) | done |
+| 8 | Attack paths / toxic combinations | in progress |
+| 12 | HTML executive report (print to PDF) | pending |
 | F | Secrets checks (Lambda env, CFN params/outputs, Glue args, CodeBuild) | waiting on the user's tracker rows |
 
 ## Next action

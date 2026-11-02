@@ -1015,3 +1015,20 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
   - The run details show the context, mutelist and exposure summaries, with a "partial" tag on the exposure inventory when anything was not collected.
   - The check detail shows per-resource severity and its source, plus "MUTED until" with reason and approver. These come from the raw run and appear in the local UI only; the masked copy drops them.
 - **Exposure page** (`/e/{slug}/exposure`) and **Compare page** (`/e/{slug}/compare`). Compare works on raw runs. Its default is previous vs latest, and picking the same run twice is refused. Diff output is written once to `work/diffs/<base>__<head>/` and reused afterwards, never overwritten.
+
+### D-081 IAM privilege-escalation and least-privilege analysis (`iam_analysis.json` / `.csv`)
+- A run-level analysis report (post-process step order 70), not new catalog checks: new check IDs need tracker rows, and the user deferred tracker work. Specific findings can later become checks through the tracker.
+- Built only from the cached GetAccountAuthorizationDetails result (memo `auth_details`), with no AWS calls. If IAM was not scanned or its data was not fetched, that appears in `not_collected`; a failed fetch appears in `errors`.
+- Every user (including policies inherited from groups) and every role is analysed. Service-linked roles are skipped but counted. Categories:
+  - `full_admin`: same test as IAM-06; for an admin it replaces all other categories.
+  - `privilege_escalation`: 25 named rules in a reviewable table (`PRIVESC_RULES`, Rhino Security methods).
+  - `data_exfiltration`, `resource_exposure`, `credentials_exposure`, `infrastructure_modification`: only on `*`.
+- Conservative evaluation:
+  - Allow+NotAction allows everything not listed, and NotResource counts as all resources.
+  - A Deny cancels a grant only when it is unconditional, on `*`, and covers the action.
+  - Conditions are ignored for granting but flagged as `conditional`.
+  - ARNs that name every resource of a type count as `*`.
+  - Managed policies whose document was not returned are listed as unevaluated.
+- Not evaluated, and stated in `limitations`: permission boundaries, SCPs, RCPs, session policies and resource policies.
+- `severity_hint` is advisory (High for privilege escalation via unscoped PassRole) and is never written to the tracker.
+- Masking also collects names from the report's `principals` and `admins` lists. AWS-managed policy names stay readable.
