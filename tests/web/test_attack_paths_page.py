@@ -5,14 +5,26 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import boto3
 import pytest
 from fastapi.testclient import TestClient
 
 from awsccr import engagement
 from awsccr.core.collector import CollectorCache
+from awsccr.core.session import AccountSession
 from awsccr.reporting.output import write_run
 from awsccr.shared import attack_paths as ap
-from tests.shared.test_attack_paths import ctx, exposure_row, make_run, outcome, res, with_exposure
+from tests.shared.test_attack_paths import (
+    ctx,
+    exposure_row,
+    make_run,
+    outcome,
+    res,
+    with_exposure,
+    with_iam,
+)
+from tests.shared.test_iam_analysis import user
+from tests.shared.test_role_graph import ROOT, arn, assume_on, trust, trusted
 from tests.web.test_app import new_engagement
 
 ACCT = "123456789012"
@@ -96,3 +108,32 @@ def test_attack_paths_page_for_old_runs(client: TestClient, tmp_path: Path) -> N
 def test_attack_paths_page_without_runs(client: TestClient) -> None:
     slug = new_engagement(client)
     assert "No scans yet" in client.get(f"/e/{slug}/attack-paths").text
+
+
+def test_role_chains_section(client: TestClient, tmp_path: Path) -> None:
+    """Role chains from the IAM analysis (D-091) render, with chain paths in the list."""
+    slug = new_engagement(client)
+    eng = engagement.load(tmp_path / "engagements" / slug)
+    session = AccountSession(boto3.Session(region_name="us-east-1"), name="test")
+    run = make_run()
+    cache = CollectorCache()
+    roles = [
+        trusted("hop-role", trust({"AWS": arn("user", "dev")}), policies=(assume_on(),)),
+        trusted("vault-admin", trust({"AWS": ROOT}), admin=True),
+    ]
+    with_iam(cache, session, run, users=[user("dev")], roles=roles)
+    ap.attack_paths(run, ctx(cache))
+    write_run(run, eng.path("runs"), timestamp="20261102T000000Z")
+
+    text = client.get(f"/e/{slug}/attack-paths").text
+    assert 'id="role-chains"' in text and "Role chains" in text
+    assert "dev -&gt; hop-role -&gt; vault-admin" in text
+    assert "Non-admin principal reaches an administrator role through a role chain" in text
+    assert "account_root" in text
+
+
+def test_no_role_chains_section_without_chains(client: TestClient, tmp_path: Path) -> None:
+    slug = new_engagement(client)
+    eng = engagement.load(tmp_path / "engagements" / slug)
+    synthetic_run(eng.path("runs"))
+    assert 'id="role-chains"' not in client.get(f"/e/{slug}/attack-paths").text

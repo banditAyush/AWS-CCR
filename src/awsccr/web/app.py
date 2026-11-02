@@ -641,6 +641,7 @@ def create_app(engagements_dir: Path) -> FastAPI:
             exposure=data.get("exposure"),
             counts=views.path_counts(doc) if doc else {},
             graphs=[views.path_graph(p) for p in doc.get("resources") or []] if doc else [],
+            chains=views.role_chains(rdir), chains_shown=views.ROLE_CHAINS_SHOWN,
             accepted=sum(1 for p in (doc or {}).get("resources") or []
                          if p.get("includes_accepted_risk")),
         )  # fmt: skip

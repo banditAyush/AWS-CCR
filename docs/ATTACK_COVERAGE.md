@@ -13,15 +13,15 @@ Coverage states: **covered** (an existing check or rule detects the enabling con
 | initial-access | 7 | 11 | 0 | 4 | 0 | 22 |
 | execution | 2 | 4 | 0 | 3 | 0 | 9 |
 | persistence | 5 | 8 | 1 | 15 | 4 | 33 |
-| privilege-escalation | 28 | 9 | 0 | 15 | 0 | 52 |
+| privilege-escalation | 29 | 8 | 0 | 15 | 0 | 52 |
 | defense-evasion | 3 | 7 | 0 | 3 | 1 | 14 |
 | credential-access | 7 | 4 | 0 | 9 | 5 | 25 |
 | discovery | 1 | 1 | 0 | 0 | 5 | 7 |
-| lateral-movement | 0 | 5 | 0 | 1 | 0 | 6 |
+| lateral-movement | 0 | 6 | 0 | 0 | 0 | 6 |
 | collection | 4 | 1 | 0 | 4 | 0 | 9 |
 | exfiltration | 3 | 5 | 0 | 4 | 1 | 13 |
 | impact | 2 | 6 | 0 | 5 | 1 | 14 |
-| **all techniques** | **62** | **61** | **1** | **63** | **17** | **204** |
+| **all techniques** | **63** | **61** | **1** | **62** | **17** | **204** |
 
 Chains: 4 covered, 11 partial, 3 needs_data.
 
@@ -141,7 +141,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-PE-005 | Privesc: iam:AddUserToGroup | privilege-escalation | T1098.003 | Covered | `iam:add_user_to_group` | 0 |
 | ATK-PE-006 | Privesc: create or update credentials of other users (CreateAccessKey, CreateLoginProfile, UpdateLoginProfile) | privilege-escalation | T1098.001 | Covered | `iam:create_access_key`, `iam:create_login_profile`, `iam:update_login_profile` | 0 |
 | ATK-PE-007 | Privesc: iam:UpdateAssumeRolePolicy | privilege-escalation | T1098.003 | Covered | `iam:update_assume_role_policy` | 0 |
-| ATK-PE-008 | Privesc: sts:AssumeRole into a more privileged role | privilege-escalation | T1078.004, T1548.005 | Partly covered | `IAM-10`. Multi-hop role chains (A assumes B assumes admin) are not built yet; data is collected. | 0 |
+| ATK-PE-008 | Privesc: sts:AssumeRole into a more privileged role | privilege-escalation | T1078.004, T1548.005 | Covered | `IAM-10`, `ap:role_chain_to_admin`, `ap:workload_role_chain_to_admin` | 0 |
 | ATK-PE-009 | Privesc: iam:PassRole + ec2:RunInstances (instance profile) | privilege-escalation | T1098.003, T1578.002 | Covered | `iam:passrole_ec2` | 0 |
 | ATK-PE-010 | Privesc: iam:PassRole + Lambda create and invoke or event-source trigger | privilege-escalation | T1648 | Covered | `iam:passrole_lambda` | 0 |
 | ATK-PE-011 | Privesc: iam:PassRole + CloudFormation CreateStack or UpdateStack | privilege-escalation | T1098.003 | Covered | `iam:passrole_cloudformation`, `CFN-01` | 0 |
@@ -153,7 +153,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-LM-001 | Privesc: EC2 Instance Connect or serial console SSH key push | lateral-movement | T1021.008, T1098.004 | Partly covered | `iam:ec2_instance_connect`. Who can push keys is analysed; serial console status and EIC endpoints need new data. | 0 |
 | ATK-PE-017 | Privesc: Lambda-based policy-applying function abuse | privilege-escalation | T1648 | Partly covered | `LAMBDA-02`, `iam:lambda_update_function_code` | 0 |
 | ATK-PE-018 | Obfuscated or hidden admin policy | privilege-escalation | T1098.003 | Covered | `IAM-05`, `IAM-06` | 0 |
-| ATK-LM-002 | Assume role in other org accounts via OrganizationAccountAccessRole | lateral-movement | T1078.004, T1021.007 | Needs new read-only data | Needs Organizations data and member role inventory. | 0 |
+| ATK-LM-002 | Assume role in other org accounts via OrganizationAccountAccessRole | lateral-movement | T1078.004, T1021.007 | Partly covered | `ap:cross_account_chain_to_admin`, `ap:iam_cross_account_privileged`. In a member-account scan, an admin OrganizationAccountAccessRole trusting the management account is reported as a privileged cross-account role (directly or through a chain, D-091). The management account's own weaknesses, delegated administrators and other member accounts need Organizations mode and are not joined. | 0 |
 | ATK-PS-001 | Create access key on IAM user (backdoor) | persistence | T1098.001 | Covered | `iam:create_access_key`. Who can do it is analysed; the act itself is a runtime event. | 1 |
 | ATK-PS-002 | Create new admin IAM user or login profile | persistence | T1136.003, T1098.003 | Covered | `iam:create_login_profile`, `IAM-06` | 6 |
 | ATK-PS-003 | Backdoor IAM role trust policy or create backdoor role | persistence | T1098.003 | Covered | `iam:update_assume_role_policy`, `IAM-10` | 1 |
@@ -193,7 +193,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-DI-004 | Enumerate SES before spam abuse | discovery | T1526 | Out of scope (runtime only) | Runtime only; SES exposure is covered by the SES abuse entry. | 0 |
 | ATK-DI-005 | Discover security tooling and logging | discovery | T1518.001, T1654 | Out of scope (runtime only) | Runtime only. | 0 |
 | ATK-DI-006 | Enumerate services via AWS Backup or Resource Explorer | discovery | T1580 | Out of scope (runtime only) | Runtime only. | 0 |
-| ATK-LM-003 | Cross-account role assumption with harvested creds | lateral-movement | T1021.007, T1078.004 | Partly covered | `IAM-10`, `ap:iam_cross_account_privileged` | 1 |
+| ATK-LM-003 | Cross-account role assumption with harvested creds | lateral-movement | T1021.007, T1078.004 | Partly covered | `IAM-10`, `ap:cross_account_chain_to_admin`, `ap:iam_cross_account_privileged`. Roles trusting other accounts are flagged (IAM-10, iam_cross_account_privileged) and multi-hop chains from another account into an admin or escalating role are joined (cross_account_chain_to_admin, D-091). Which keys or sessions in the other account can actually use the trust is unknown unless that account's policies are analysed. | 1 |
 | ATK-LM-004 | Abuse ECR to move laterally (image poisoning) | lateral-movement | T1525 | Partly covered | `ECR-01`. Who can push images to repositories used by privileged workloads needs an IAM+ECS join rule. | 0 |
 | ATK-LM-005 | EC2 Instance Connect and serial console across many instances | lateral-movement | T1021.008 | Partly covered | `iam:ec2_instance_connect`. Who can push keys is analysed; serial console status needs ec2:GetSerialConsoleAccessStatus. | 0 |
 | ATK-LM-006 | ECS takeover via container instance and task rescheduling | lateral-movement | - | Partly covered | `ECS-08`, `ap:ecs_public_privileged_container` | 0 |
@@ -326,7 +326,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-CH-004 | Chain: Leaked admin key to SES phishing (DangerDev or JavaGhost pattern) | ATK-IA-001 → ATK-PS-002 → ATK-DI-004 → ATK-IM-012 → ATK-IM-003 | Partly covered | `ap:iam_old_key_admin` |
 | ATK-CH-005 | Chain: Leaked key to S3 SSE-C ransomware (Codefinger) | ATK-IA-001 → ATK-DE-006 → ATK-IM-004 → ATK-IM-009 | Partly covered | `ap:iam_old_key_admin` |
 | ATK-CH-006 | Chain: SCARLETEEL, k8s pod to IMDS to Lambda env and Terraform state to second account | ATK-IA-004 → ATK-CA-009 → ATK-CA-003 → ATK-CA-007 → ATK-LM-003 → ATK-DE-001 → ATK-IM-001 | Partly covered | `ap:eks_public_admin_nodes` |
-| ATK-CH-007 | Chain: GitHub Actions OIDC wildcard trust to account takeover | ATK-DI-002 → ATK-IA-005 → ATK-PS-001 | Partly covered | `sig:oidc_trust_without_sub`. The entry configuration (GitHub OIDC trust without a pinned sub) is detected; the role's privileges are reported separately by IAM analysis, not joined into one chain. |
+| ATK-CH-007 | Chain: GitHub Actions OIDC wildcard trust to account takeover | ATK-DI-002 → ATK-IA-005 → ATK-PS-001 | Partly covered | `ap:cross_account_chain_to_admin`, `sig:oidc_trust_without_sub`. The entry configuration (GitHub OIDC trust without a pinned sub) is detected by the signal. A federated provider that reaches an admin or escalating role through two or more role hops is joined into one path (cross_account_chain_to_admin, Critical when unconditional, D-091); a direct one-hop trust is reported by the signal and IAM analysis separately. |
 | ATK-CH-008 | Chain: Cognito unauthenticated identity to data or privesc | ATK-IA-010 → ATK-IA-009 → ATK-CO-001 | Needs new read-only data | - |
 | ATK-CH-009 | Chain: CloudGoat cloud_breach_s3 (reverse proxy to IMDS to S3) | ATK-CA-001 → ATK-CO-001 | Covered | `ap:ec2_imdsv1_privileged_role` |
 | ATK-CH-010 | Chain: CloudGoat data_secrets and ec2_ssrf (user data, IMDS, Lambda env, Secrets Manager) | ATK-CA-002 → ATK-CA-001 → ATK-CA-003 → ATK-CA-005 | Partly covered | `ap:ec2_user_data_secrets`, `ap:ec2_imdsv1_privileged_role` |
@@ -335,7 +335,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-CH-013 | Chain: CloudGoat ecs_efs_attack (ECS backdoor, tag abuse, SSM, EFS mount) | ATK-PE-014 → ATK-EX-002 → ATK-CO-002 | Partly covered | `iam:passrole_ecs` |
 | ATK-CH-014 | Chain: CloudGoat static (public S3 JS overwrite to credential capture) | ATK-IA-011 → ATK-IA-003 | Partly covered | `S3-01` |
 | ATK-CH-015 | Chain: Bedrock agent hijacking (CloudGoat bedrock_agent_hijacking) | ATK-PE-001 → ATK-CO-001 | Needs new read-only data | - |
-| ATK-CH-016 | Chain: Leaked key to persistence-as-a-service and org-level evasion | ATK-IA-001 → ATK-PS-018 → ATK-PS-014 → ATK-DE-002 | Partly covered | `ap:iam_old_key_admin` |
+| ATK-CH-016 | Chain: Leaked key to persistence-as-a-service and org-level evasion | ATK-IA-001 → ATK-PS-018 → ATK-PS-014 → ATK-DE-002 | Partly covered | `ap:iam_old_key_admin`, `ap:role_chain_to_admin` |
 | ATK-CH-017 | Chain: Snapshot exfiltration to cross-account restore | ATK-EF-007 → ATK-EF-001 → ATK-EF-002 | Partly covered | `ap:snapshot_public_unencrypted` |
 | ATK-CH-018 | Chain: IAM Vulnerable PassRole family to admin | ATK-PE-009 → ATK-PE-010 → ATK-PE-011 → ATK-PE-004 | Covered | `iam:passrole_ec2`, `iam:passrole_lambda`, `iam:passrole_cloudformation`, `iam:passrole_codebuild` |
 

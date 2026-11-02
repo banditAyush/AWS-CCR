@@ -280,6 +280,21 @@ def attack_paths(run: Path) -> dict[str, Any] | None:
     return data
 
 
+ROLE_CHAINS_SHOWN = 200
+
+
+def role_chains(run: Path) -> list[dict[str, Any]] | None:
+    """Role chains from the run's IAM analysis (D-091); ``None`` when not produced."""
+    path = run / "iam_analysis.json"
+    if not path.is_file():
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    chains = data.get("role_chains") if isinstance(data, dict) else None
+    if not isinstance(chains, list):
+        return None
+    return [c for c in chains if isinstance(c, dict)]
+
+
 def _clip(text: Any, limit: int) -> str:
     value = str(text or "")
     return value if len(value) <= limit else value[: limit - 1] + "\u2026"

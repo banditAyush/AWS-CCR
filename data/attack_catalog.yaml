@@ -1810,10 +1810,11 @@ techniques:
   - Trust specific role ARNs
   - Avoid sts:AssumeRole on "*" for non-admins
   coverage:
-    state: partial
+    state: covered
     refs:
     - IAM-10
-    note: Multi-hop role chains (A assumes B assumes admin) are not built yet; data is collected.
+    - ap:role_chain_to_admin
+    - ap:workload_role_chain_to_admin
   sources:
   - iamvuln
   - pmapper
@@ -2234,9 +2235,14 @@ techniques:
   - Restrict or remove OrganizationAccountAccessRole
   - Delegate security services to a dedicated security account
   coverage:
-    state: needs_data
-    refs: []
-    note: Needs Organizations data and member role inventory.
+    state: partial
+    refs:
+    - ap:cross_account_chain_to_admin
+    - ap:iam_cross_account_privileged
+    note: In a member-account scan, an admin OrganizationAccountAccessRole trusting the management account
+      is reported as a privileged cross-account role (directly or through a chain, D-091). The management
+      account's own weaknesses, delegated administrators and other member accounts need Organizations
+      mode and are not joined.
   sources:
   - htc
   incidents: []
@@ -3800,7 +3806,12 @@ techniques:
     state: partial
     refs:
     - IAM-10
+    - ap:cross_account_chain_to_admin
     - ap:iam_cross_account_privileged
+    note: Roles trusting other accounts are flagged (IAM-10, iam_cross_account_privileged) and multi-hop
+      chains from another account into an admin or escalating role are joined (cross_account_chain_to_admin,
+      D-091). Which keys or sessions in the other account can actually use the trust is unknown unless
+      that account's policies are analysed.
   sources:
   - sysdig_scarleteel
   - htc
@@ -5947,9 +5958,12 @@ techniques:
   coverage:
     state: partial
     refs:
+    - ap:cross_account_chain_to_admin
     - sig:oidc_trust_without_sub
-    note: The entry configuration (GitHub OIDC trust without a pinned sub) is detected; the role's privileges
-      are reported separately by IAM analysis, not joined into one chain.
+    note: The entry configuration (GitHub OIDC trust without a pinned sub) is detected by the signal.
+      A federated provider that reaches an admin or escalating role through two or more role hops is joined
+      into one path (cross_account_chain_to_admin, Critical when unconditional, D-091); a direct one-hop
+      trust is reported by the signal and IAM analysis separately.
   sources:
   - datadog_gha_oidc
   incidents:
@@ -6294,6 +6308,7 @@ techniques:
     state: partial
     refs:
     - ap:iam_old_key_admin
+    - ap:role_chain_to_admin
   sources:
   - datadog_persist2025
   incidents:

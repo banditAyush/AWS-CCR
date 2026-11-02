@@ -33,6 +33,7 @@ from awsccr.services.ec2.collector import Ec2Collector
 from awsccr.services.ecs.collector import EcsCollector
 from awsccr.services.lambda_.collector import LambdaCollector
 from awsccr.shared import iam_analysis as iam_mod
+from awsccr.shared import role_graph
 
 if TYPE_CHECKING:
     from awsccr.core.models import Resource
@@ -60,7 +61,11 @@ LIMITATIONS = (
     "Accepted risks (mutes) never remove a path; such paths are marked "
     "includes_accepted_risk=true.",
     "severity is advisory for the reviewer; it is not a catalog rating and is never written "
-    "to the tracker.",
+    "to the tracker. Role-chain rules (D-091) raise their base severity when the start is a "
+    "weak identity (IAM-04, IAM-08) or anyone / an unconditional federated provider.",
+    "Role chains (D-091) assume the first hop from another account, federated provider or "
+    "'*' is allowed by policies this scan cannot see; chains longer than the IAM analysis "
+    "depth limit are not searched.",
 )
 
 
@@ -87,6 +92,7 @@ class Hit:
 
     steps: list[dict[str, Any]]
     words: dict[str, str] = field(default_factory=dict)
+    severity: str = ""  # raises the rule's severity for this path (role chains, D-091)
 
 
 Finder = Callable[["Graph"], Iterable[Entry]]
@@ -231,6 +237,9 @@ class Graph:
         self._entries: dict[str, list[Entry]] = {}
         self._hits: dict[tuple[str, int], Hit | None] = {}
         self._profiles: dict[str, dict[str, str] | None] = {}
+        self.chains: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+        for c in (self.iam or {}).get("role_chains") or []:
+            self.chains[(str(c.get("account_id") or ""), str(c.get("start") or ""))].append(c)
 
     # ---------------------------------------------------------- check results
 
@@ -308,6 +317,17 @@ class Graph:
 
     # ---------------------------------------------------------- principals
 
+    def principal_ident(self, arn: str) -> dict[str, str]:
+        p = self.principals[arn]
+        return {
+            "resource_type": f"iam-{p.get('principal_type', 'role')}",
+            "resource_name": str(p.get("principal_name") or ""),
+            "resource_id": str(p.get("principal_id") or p.get("principal_name") or ""),
+            "resource_arn": arn,
+            "account_id": str(p.get("account_id") or ""),
+            "region": GLOBAL,
+        }
+
     def principal_step(self, arn: str, stage: str = "privilege") -> dict[str, Any]:
         p = self.principals[arn]
         cats = sorted(p.get("categories") or [])
@@ -316,17 +336,19 @@ class Graph:
             evidence = "; ".join(e for e in (evidence, "can read data on all resources") if e)
         return make_step(
             stage,
-            {
-                "resource_type": f"iam-{p.get('principal_type', 'role')}",
-                "resource_name": str(p.get("principal_name") or ""),
-                "resource_id": str(p.get("principal_id") or p.get("principal_name") or ""),
-                "resource_arn": arn,
-                "account_id": str(p.get("account_id") or ""),
-                "region": GLOBAL,
-            },
+            self.principal_ident(arn),
             evidence or "categories: " + (", ".join(cats) or "none"),
             source="iam_analysis",
         )
+
+    def node_name(self, node: str) -> str:
+        p = self.principals.get(node)
+        if p is not None:
+            return str(p.get("principal_name") or node)
+        return role_graph.node_label(node)
+
+    def chains_from(self, account_id: str, start: str) -> list[dict[str, Any]]:
+        return self.chains.get((account_id, start), [])
 
     def entry_principal(self, entry: Entry) -> str | None:
         """The role (or user) an entry acts as, when it can be resolved."""
@@ -472,6 +494,77 @@ def _exposure_type(*types: str) -> Callable[[dict[str, Any]], bool]:
     return lambda row: row.get("exposure_type") in types
 
 
+# ---- role chains (D-091): starts come from iam_analysis "role_chains"
+
+WORKLOAD_KINDS = ("public_ec2", "lambda_url_none", "public_ecs_service")
+
+
+def best_chain(chains: Iterable[dict[str, Any]]) -> dict[str, Any] | None:
+    """Admin targets first, then the shortest, unconditional chain (stable by target)."""
+    return min(
+        chains,
+        key=lambda c: (
+            c.get("target_capability") != role_graph.ADMIN,
+            int(c.get("length") or 0),
+            bool(c.get("conditional")),
+            str(c.get("target") or ""),
+        ),
+        default=None,
+    )
+
+
+def external_ident(node: str, account_id: str) -> dict[str, str]:
+    """Identity of an external start node (another account, '*', a federated provider)."""
+    kind = role_graph.node_kind(node)
+    value = node.split(":", 1)[1] if ":" in node and kind != "wildcard" else node
+    rtype = {
+        "account": "aws-account",
+        "wildcard": "any-principal",
+        "federated": "iam-federated-provider",
+    }.get(kind, kind)
+    name = role_graph.node_label(node) if kind == "federated" else value
+    return {
+        "resource_type": rtype,
+        "resource_name": name,
+        "resource_id": value,
+        "resource_arn": value if value.startswith("arn:") else "",
+        "account_id": account_id,
+        "region": GLOBAL,
+    }
+
+
+def _chain_starts(g: Graph, external: bool) -> Iterable[Entry]:
+    for (acct, start), chains in sorted(g.chains.items()):
+        if role_graph.is_external(start) != external:
+            continue
+        if external:
+            chains = [c for c in chains if int(c.get("length") or 0) >= 2]
+            if not chains:
+                continue
+            ident = external_ident(start, acct)
+            evidence = "trusted by role policies of the account from outside it"
+            display = role_graph.node_label(start)
+        else:
+            if start not in g.principals or is_admin(g.principals[start]):
+                continue
+            ident = g.principal_ident(start)
+            evidence = "not an administrator; can assume other roles"
+            display = ""
+        yield Entry(
+            kind="chain_start",
+            ident=ident,
+            evidence=evidence,
+            source="iam_analysis",
+            row={"chain_start": start, "chain_account": acct},
+            display=display,
+        )
+
+
+def _workloads(g: Graph) -> Iterable[Entry]:
+    for kind in WORKLOAD_KINDS:
+        yield from g.entries(kind)
+
+
 ENTRY_KINDS: dict[str, EntryKind] = {
     "public_ec2": EntryKind(
         "EC2 instance",
@@ -551,7 +644,19 @@ ENTRY_KINDS: dict[str, EntryKind] = {
         lambda g: _from_check(g, "cross_account_role", "IAM-10"),
         ("check:IAM-10",),
     ),
+    "chain_principal": EntryKind(
+        "IAM principal", lambda g: _chain_starts(g, external=False), ("iam",)
+    ),
+    "chain_external": EntryKind(
+        "external principal", lambda g: _chain_starts(g, external=True), ("iam",)
+    ),
 }
+# Exposed workloads that run with a role: the union of their entry kinds (same Entry objects).
+ENTRY_KINDS["exposed_workload"] = EntryKind(
+    "exposed workload",
+    _workloads,
+    tuple(dict.fromkeys(i for k in WORKLOAD_KINDS for i in ENTRY_KINDS[k].inputs)),
+)
 
 
 # ------------------------------------------------------------------ conditions
@@ -733,6 +838,110 @@ def eks_admin_nodes(g: Graph, entry: Entry) -> Hit | None:
     return Hit(steps, {"principal": ", ".join(roles)})
 
 
+def _hop_evidence(g: Graph, hop: dict[str, Any]) -> str:
+    via = str(hop.get("via") or "")
+    text = f"assumable from {g.node_name(str(hop.get('from') or ''))} ({via} trust"
+    if hop.get("identity_policy"):
+        text += "; identity policy allows sts:AssumeRole"
+    if hop.get("assumes_external_policy"):
+        text += "; caller's own policies unknown"
+    text += ")"
+    if hop.get("conditional"):
+        keys = ", ".join(hop.get("condition_keys") or []) or "identity policy condition"
+        text += f"; conditional on {keys}"
+    return text
+
+
+def chain_hit(g: Graph, chain: dict[str, Any], others: int) -> Hit:
+    """Steps for each hop of a chain and the words it adds to the narrative."""
+    steps: list[dict[str, Any]] = []
+    hops = list(chain.get("hops") or [])
+    target = str(chain.get("target") or "")
+    for i, hop in enumerate(hops):
+        to = str(hop.get("to") or "")
+        if to not in g.principals:
+            continue
+        evidence = _hop_evidence(g, hop)
+        if i == len(hops) - 1:
+            evidence += "; " + capability_text(g.principals[to])
+        steps.append(make_step("privilege", g.principal_ident(to), evidence, source="iam_analysis"))
+    more = f" (and {others} other privileged role(s))" if others else ""
+    first = hops[0] if hops else {}
+    trust = str(first.get("via") or "")
+    if first.get("conditional"):
+        trust += ", conditional"
+    return Hit(
+        steps,
+        {
+            "chain": " -> ".join(
+                g.node_name(n) for n in [chain.get("start"), *(h.get("to") for h in hops)] if n
+            ),
+            "target": g.node_name(target),
+            "first": g.node_name(str(first.get("to") or "")),
+            "trust": f"{trust} trust",
+            "capability": capability_text(g.principals[target])
+            if target in g.principals
+            else "is privileged",
+            "more": more,
+        },
+    )
+
+
+def _weak_identity(g: Graph, arn: str) -> list[dict[str, Any]]:
+    """IAM-08 (old key) / IAM-04 (console without MFA) results for a user, when they ran."""
+    return [
+        make_step("weakness", ident_of(r), r.reason, check_id=cid, muted=r.mute is not None)
+        for cid in ("IAM-08", "IAM-04")
+        for r in g.resources(cid)
+        if r.arn == arn
+    ]
+
+
+def role_chain(g: Graph, entry: Entry) -> Hit | None:
+    start = str(entry.row.get("chain_start") or "")
+    chains = g.chains_from(str(entry.row.get("chain_account") or ""), start)
+    if role_graph.is_external(start):
+        chains = [c for c in chains if int(c.get("length") or 0) >= 2]
+    chain = best_chain(chains)
+    if chain is None:
+        return None
+    hit = chain_hit(g, chain, len(chains) - 1)
+    hit.words["weak"] = ""
+    if role_graph.is_external(start):
+        first = (chain.get("hops") or [{}])[0]
+        kind = role_graph.node_kind(start)
+        # Anyone (*) or a federated provider with an unconditional first hop is Critical;
+        # a condition (e.g. aws:PrincipalOrgID) keeps the rule's High (aligned with D-090).
+        if kind in ("wildcard", "federated") and not first.get("conditional"):
+            hit.severity = "Critical"
+        return hit
+    hit.words["start_type"] = "IAM user" if ":user/" in start else "IAM role"
+    weak = _weak_identity(g, start) if ":user/" in start else []
+    if weak:
+        hit.steps = weak + hit.steps
+        hit.severity = "High"
+        hit.words["weak"] = (
+            " The user also has " + "; ".join(s["evidence"].rstrip(".") for s in weak) + "."
+        )
+    return hit
+
+
+def principal_chain_to_admin(g: Graph, entry: Entry) -> Hit | None:
+    """The entry's role is not an administrator but reaches one through a role chain."""
+    arn = g.entry_principal(entry)
+    p = g.principals.get(arn or "")
+    if not arn or p is None or is_admin(p):
+        return None
+    chains = g.chains_from(str(p.get("account_id") or entry.ident["account_id"]), arn)
+    chain = best_chain(chains)
+    if chain is None:
+        return None
+    hit = chain_hit(g, chain, len(chains) - 1)
+    hit.steps = [g.principal_step(arn), *hit.steps]
+    hit.words["principal"] = str(p.get("principal_name") or arn)
+    return hit
+
+
 CONDITIONS: dict[str, Condition] = {
     "principal_privileged": Condition(principal_privileged, ("iam",)),
     "principal_admin": Condition(principal_admin, ("iam",)),
@@ -753,9 +962,14 @@ CONDITIONS: dict[str, Condition] = {
     ),
     "ecs_privileged_container": Condition(ecs_privileged_container, ("check:ECS-08",)),
     "eks_admin_nodes": Condition(eks_admin_nodes, ("check:EKS-05",)),
+    "role_chain": Condition(role_chain, ("iam",)),
+    "principal_chain_to_admin": Condition(principal_chain_to_admin, ("iam",)),
 }
 # Role resolution for ECS needs the task definition (fetched only by ECS task-definition checks).
-ROLE_INPUTS = {"public_ecs_service": ("collector:ecs_task_definition",)}
+ROLE_INPUTS = {
+    "public_ecs_service": ("collector:ecs_task_definition",),
+    "exposed_workload": ("collector:ecs_task_definition",),
+}
 
 
 # ------------------------------------------------------------------ the rules
@@ -841,6 +1055,22 @@ RULES: tuple[PathRule, ...] = (
              "Cross-account role without ExternalId or MFA that is privileged",
              "Role {entry} can be assumed from another account without ExternalId or MFA and "
              "{capability}."),
+    # ---- role chains (D-091); base severity, raised per path (see role_chain)
+    PathRule("role_chain_to_admin", "Medium", "chain_principal", ("role_chain",),
+             "Non-admin principal reaches an administrator role through a role chain",
+             "{start_type} {entry} is not an administrator but can assume a chain of roles "
+             "({chain}) ending at role {target}, which {capability}{more}.{weak}"),
+    PathRule("cross_account_chain_to_admin", "High", "chain_external", ("role_chain",),
+             "External principal reaches an administrator role through a role chain",
+             "{entry} can assume role {first} from outside the account ({trust}) and from "
+             "there a chain of roles ({chain}) ending at role {target}, which "
+             "{capability}{more}."),
+    PathRule("workload_role_chain_to_admin", "High", "exposed_workload",
+             ("principal_chain_to_admin",),
+             "Exposed workload whose role reaches an administrator role through a chain",
+             "Internet-exposed {entry_type} {entry} runs with role {principal}, which is not "
+             "an administrator but can assume a chain of roles ({chain}) ending at role "
+             "{target}, which {capability}{more}."),
 )  # fmt: skip
 
 
@@ -915,10 +1145,15 @@ def _path(rule: PathRule, entry: Entry, hits: list[Hit]) -> dict[str, Any]:
             ]
         ).encode()
     ).hexdigest()[:16]
+    rank = {s: i for i, s in enumerate(SEVERITIES)}
+    severity = min(
+        [rule.severity, *(h.severity for h in hits if h.severity in rank)],
+        key=lambda s: rank.get(s, len(SEVERITIES)),
+    )
     return {
         "id": f"AP-{digest}",
         "rule": rule.name,
-        "severity": rule.severity,
+        "severity": severity,
         "title": rule.title,
         "narrative": rule.narrative.format_map(words),
         **entry.ident,

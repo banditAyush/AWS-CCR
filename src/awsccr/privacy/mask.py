@@ -168,6 +168,8 @@ def _client_parts(doc: Any) -> list[Any]:
     parts: list[Any] = [doc.get("resources"), doc.get("evidence")]
     # Run-level artifacts listing identities beyond ``resources`` (iam_analysis, D-081).
     parts += [doc.get("principals"), doc.get("admins")]
+    # Role chains (D-091): start/target names and every hop's principal ARNs.
+    parts.append(doc.get("role_chains"))
     # Attack paths (D-082): every resource a path passes through, so names inside steps
     # (and in the narrative text built from them) are collected and replaced.
     resources = doc.get("resources")

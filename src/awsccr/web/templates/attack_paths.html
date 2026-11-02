@@ -68,6 +68,23 @@
 <p class="muted">No attack paths were found in the collected data{% if doc.not_evaluated %}, but some rules could not be fully evaluated (see below){% endif %}.</p>
 {% endfor %}
 
+{% if chains %}
+<section class="card" id="role-chains" style="margin-top: 18px;">
+  <h2>Role chains <span class="muted">({{ chains|length }})</span></h2>
+  <p class="small muted">Principals that can reach an administrator or privilege-escalating role by assuming roles one after another (shortest chain per start and target, from the IAM analysis). Shown even when no exposed entry point leads to them.</p>
+  <div class="table-wrap flat"><table><thead><tr><th>Chain</th><th>Start</th><th>Target</th><th>Hops</th><th>Notes</th></tr></thead><tbody>
+  {% for c in chains[:chains_shown] %}<tr>
+    <td>{{ c.path_text }}</td>
+    <td><span class="muted small">{{ c.start_kind }}</span> {{ c.start_label }}</td>
+    <td>{{ c.target_label }} <span class="tag">{{ c.target_capability }}</span></td>
+    <td class="num">{{ c.length }}</td>
+    <td class="small">{% for h in c.hops or [] %}{{ h.via }}{% if h.conditional %} (conditional{% if h.condition_keys %}: {{ h.condition_keys|join(', ') }}{% endif %}){% endif %}{{ ' · ' if not loop.last }}{% endfor %}</td>
+  </tr>{% endfor %}
+  </tbody></table></div>
+  {% if chains|length > chains_shown %}<p class="small muted">Showing {{ chains_shown }} of {{ chains|length }}; the full list is in <code>iam_analysis.json</code> (<code>role_chains</code>).</p>{% endif %}
+</section>
+{% endif %}
+
 <section class="card gaps" id="not-evaluated" style="margin-top: 18px;">
   <h2>Not evaluated <span class="muted">({{ doc.not_evaluated|length }})</span></h2>
   {% if doc.not_evaluated %}

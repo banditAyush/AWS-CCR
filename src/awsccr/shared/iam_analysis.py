@@ -91,6 +91,9 @@ LIMITATIONS = (
     "Managed policies whose document was not returned cannot be evaluated; they are listed "
     "per principal under unevaluated_policies.",
     "severity_hint is advisory only; it is not a catalog rating.",
+    "Role chains (D-091) follow trust policies and identity policies of the scanned account "
+    "only: other accounts' policies, federated identities and service principals are assumed "
+    "to allow the first hop; chains longer than the depth limit are not searched.",
 )
 
 
@@ -418,6 +421,11 @@ class Statement:
         hit = any(_matches(p, action) for p in self.patterns)
         return not hit if self.not_action else hit
 
+    def matches_resource(self, resource: str) -> bool:
+        """True if the statement applies to ``resource`` (wildcards as in IAM, NotResource)."""
+        hit = any(_matches(r, resource) for r in self.resources)
+        return not hit if self.not_resource else hit
+
     @property
     def all_resources(self) -> bool:
         return self.not_resource or any(broad_resource(r) for r in self.resources)
@@ -611,10 +619,25 @@ class Evaluator:
         self._allows = [s for s in self.statements if s.effect == "Allow"]
         self._denies = [s for s in self.statements if s.denies_everywhere]
 
+    def denied(self, action: str) -> bool:
+        """True if an unconditional Deny on ``*`` covers the action (cancels every grant)."""
+        return any(d.covers(action) for d in self._denies)
+
     def grant(self, action: str) -> Grant | None:
-        if any(d.covers(action) for d in self._denies):
+        if self.denied(action):
             return None
         hits = tuple(s for s in self._allows if s.covers(action))
+        return Grant(action, hits) if hits else None
+
+    def allows(self, action: str, resource: str) -> Grant | None:
+        """How ``action`` is allowed on one resource ARN (role chains, D-091), or ``None``.
+
+        Same conservative semantics as ``grant``: Conditions do not stop the grant (the
+        result is ``conditional``) and only an unconditional Deny on ``*`` cancels it.
+        """
+        if self.denied(action):
+            return None
+        hits = tuple(s for s in self._allows if s.covers(action) and s.matches_resource(resource))
         return Grant(action, hits) if hits else None
 
     def rule_grants(self, rule: Rule) -> list[Grant] | None:
@@ -795,6 +818,7 @@ class Report:
     accounts_analysed: list[str] = field(default_factory=list)
     not_collected: list[dict[str, Any]] = field(default_factory=list)
     errors: list[dict[str, Any]] = field(default_factory=list)
+    role_chains: list[dict[str, Any]] = field(default_factory=list)
 
     def document(self) -> dict[str, Any]:
         findings = sorted(
@@ -840,6 +864,10 @@ class Report:
             "not_collected": self.not_collected,
             "errors": self.errors,
             "counts": {c: counts[c] for c in CATEGORIES if counts[c]},
+            "role_chains": sorted(
+                self.role_chains,
+                key=lambda c: (c["account_id"], c["start"], c["length"], c["target"]),
+            ),
         }
 
 
@@ -851,6 +879,8 @@ def auth_collector(ctx: PostContext, account_name: str, home: str) -> IamCollect
 
 
 def build(run: RunResult, ctx: PostContext) -> dict[str, Any]:
+    from awsccr.shared import role_graph  # role_graph imports this module
+
     report = Report()
     home = run.info.global_home_region
     for raw in run.info.accounts:
@@ -881,9 +911,16 @@ def build(run: RunResult, ctx: PostContext) -> dict[str, Any]:
                 }
             )
             continue
-        report.analysis.merge(analyse(value, account_id))
+        account = analyse(value, account_id)
+        labels = role_graph.names(account)
+        report.role_chains += [
+            c.as_dict(labels) for c in role_graph.chains(value, account, account_id)
+        ]
+        report.analysis.merge(account)
         report.accounts_analysed.append(account_id)
-    return report.document()
+    doc = report.document()
+    doc["role_chain_max_depth"] = role_graph.MAX_DEPTH
+    return doc
 
 
 @step(70)
@@ -896,4 +933,5 @@ def iam_analysis(run: RunResult, ctx: PostContext) -> None:
         "admins": len(doc["admins"]),
         "not_collected": len(doc["not_collected"]),
         "errors": len(doc["errors"]),
+        "role_chains": len(doc["role_chains"]),
     }
