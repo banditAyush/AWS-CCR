@@ -1,0 +1,98 @@
+"""Web UI: attack paths tab (D-082) with a synthetic run."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from awsccr import engagement
+from awsccr.core.collector import CollectorCache
+from awsccr.reporting.output import write_run
+from awsccr.shared import attack_paths as ap
+from tests.shared.test_attack_paths import ctx, exposure_row, make_run, outcome, res, with_exposure
+from tests.web.test_app import new_engagement
+
+ACCT = "123456789012"
+
+
+@pytest.fixture
+def client(aws: None, tmp_path: Path) -> TestClient:
+    from awsccr.web.app import create_app
+
+    return TestClient(create_app(tmp_path / "engagements"), follow_redirects=False)
+
+
+def synthetic_run(runs: Path) -> Path:
+    arn = "arn:aws:s3:::acme-logs"
+    run = make_run(
+        outcome(
+            "S3-04",
+            res(
+                "s3-bucket",
+                "acme-logs",
+                arn=arn,
+                reason="Versioning is disabled.",
+                mute={"entry": 1, "expires": "2099-01-01"},
+            ),
+        ),
+        outcome(
+            "CT-09",
+            res(
+                "cloudtrail-trail",
+                "trail-arn",
+                name="main-trail",
+                arn="arn:aws:cloudtrail:us-east-1:123456789012:trail/main-trail",
+                s3_bucket="acme-logs",
+            ),
+        ),
+    )
+    with_exposure(run, exposure_row("s3-bucket", "acme-logs", "public_bucket", arn=arn))
+    run.summary_extras["exposure"] = {"total": 1, "not_collected": 0, "errors": 0}
+    ap.attack_paths(run, ctx(CollectorCache()))
+    return write_run(run, runs, timestamp="20261101T000000Z")
+
+
+def test_attack_paths_page(client: TestClient, tmp_path: Path) -> None:
+    slug = new_engagement(client)
+    eng = engagement.load(tmp_path / "engagements" / slug)
+    synthetic_run(eng.path("runs"))
+
+    results = client.get(f"/e/{slug}/results").text
+    assert f"/e/{slug}/attack-paths?run=" in results  # the tab
+    assert "2 path(s)" in results and "1 High" in results and "1 Medium" in results
+    assert "rule(s) not fully evaluated" in results
+
+    page = client.get(f"/e/{slug}/attack-paths")
+    assert page.status_code == 200
+    text = page.text
+    assert "Public S3 bucket holding CloudTrail logs" in text
+    assert "stores the CloudTrail logs of trail main-trail" in text  # narrative
+    assert text.index("holding CloudTrail logs") < text.index("weak data protection")  # High first
+    assert "includes accepted risk" in text  # S3-04 resource is muted
+    assert '<svg class="ap-graph"' in text and "marker-end" in text
+    assert "ENTRY" in text and "TARGET" in text
+    assert f"/e/{slug}/check/S3-04?run=20261101T000000Z" in text
+    assert "Partial analysis." in text and "Not evaluated" in text
+    assert "check S3-07 not in this run" in text
+    assert 'aria-current="page">Attack paths' in text
+
+    exposure = client.get(f"/e/{slug}/exposure").text
+    assert f"/e/{slug}/attack-paths?run=" in exposure
+
+
+def test_attack_paths_page_for_old_runs(client: TestClient, tmp_path: Path) -> None:
+    slug = new_engagement(client)
+    run = tmp_path / "engagements" / slug / "runs" / "Acme" / "20260101T000000Z"
+    run.mkdir(parents=True)
+    (run / "summary.json").write_text(json.dumps({"run": {"client": "Acme"}, "checks": []}))
+    page = client.get(f"/e/{slug}/attack-paths").text
+    assert "no attack-path analysis" in page
+    assert "not produced by this scan" in client.get(f"/e/{slug}/results").text
+
+
+def test_attack_paths_page_without_runs(client: TestClient) -> None:
+    slug = new_engagement(client)
+    assert "No scans yet" in client.get(f"/e/{slug}/attack-paths").text

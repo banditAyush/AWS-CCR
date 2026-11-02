@@ -168,6 +168,11 @@ def _client_parts(doc: Any) -> list[Any]:
     parts: list[Any] = [doc.get("resources"), doc.get("evidence")]
     # Run-level artifacts listing identities beyond ``resources`` (iam_analysis, D-081).
     parts += [doc.get("principals"), doc.get("admins")]
+    # Attack paths (D-082): every resource a path passes through, so names inside steps
+    # (and in the narrative text built from them) are collected and replaced.
+    resources = doc.get("resources")
+    if isinstance(resources, list):
+        parts += [r.get("steps") for r in resources if isinstance(r, dict)]
     run = doc.get("run")
     if isinstance(run, dict):
         parts.append({"client_name": run.get("client")})

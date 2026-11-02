@@ -7,6 +7,7 @@ content archives an existing file under a dated name (feature off) instead.
 
 from __future__ import annotations
 
+import itertools
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -209,6 +210,53 @@ def exposure(run: Path) -> dict[str, Any] | None:
         return None
     data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     return data
+
+
+# ------------------------------------------------------------------ attack paths (D-082)
+
+SEVERITY_ORDER = ("Critical", "High", "Medium", "Low")
+NODE_W, NODE_H, NODE_GAP = 172, 62, 36
+
+
+def attack_paths(run: Path) -> dict[str, Any] | None:
+    path = run / "attack_paths.json"
+    if not path.is_file():
+        return None
+    data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return data
+
+
+def _clip(text: Any, limit: int) -> str:
+    value = str(text or "")
+    return value if len(value) <= limit else value[: limit - 1] + "\u2026"
+
+
+def path_graph(path: dict[str, Any]) -> dict[str, Any]:
+    """Layout for the small inline SVG of one path: a left-to-right chain of steps."""
+    steps = list(path.get("steps") or [])
+    nodes: list[dict[str, Any]] = [
+        {
+            "x": i * (NODE_W + NODE_GAP),
+            "stage": str(s.get("stage") or ""),
+            "label": _clip(s.get("resource_name") or s.get("resource_id"), 19),
+            "kind": _clip(s.get("resource_type"), 26),
+            "title": f"{s.get('stage')}: {s.get('resource_type')} "
+            f"{s.get('resource_name') or s.get('resource_id')} - {s.get('evidence')}",
+            "muted": bool(s.get("muted")),
+        }
+        for i, s in enumerate(steps)
+    ]
+    edges = [{"x1": n["x"] + NODE_W, "x2": nxt["x"] - 3} for n, nxt in itertools.pairwise(nodes)]
+    width = max(len(nodes) * (NODE_W + NODE_GAP) - NODE_GAP, NODE_W)
+    return {"nodes": nodes, "edges": edges, "width": width, "w": NODE_W, "h": NODE_H}
+
+
+def path_counts(doc: dict[str, Any]) -> dict[str, int]:
+    found = {s: 0 for s in SEVERITY_ORDER}
+    for p in doc.get("resources") or []:
+        sev = str(p.get("severity") or "")
+        found[sev] = found.get(sev, 0) + 1
+    return {k: v for k, v in found.items() if v}
 
 
 # ------------------------------------------------------------------ compare

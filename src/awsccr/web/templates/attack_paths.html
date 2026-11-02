@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Attack paths</h1>
+{% if not run %}
+<p class="lede">No scans yet. Start one from <a href="/e/{{ slug }}/scope">Scope</a>.</p>
+{% else %}
+<p class="lede">Findings in scan <code>{{ run }}</code> that chain together: an entry point (an exposed asset or a weak identity), a weakness on the same resource, and what its role can do. Built only from data the scan already collected. No extra AWS calls are made.</p>
+<nav class="subnav" aria-label="Result views">
+  <a href="/e/{{ slug }}/results?run={{ run }}">Checks</a>
+  <a href="/e/{{ slug }}/exposure?run={{ run }}">Exposure{% if exposure %} <span class="muted">({{ exposure.total }})</span>{% endif %}</a>
+  <a class="on" href="/e/{{ slug }}/attack-paths?run={{ run }}" aria-current="page">Attack paths</a>
+</nav>
+<form method="get" class="filters">
+  <label>Run <select name="run" onchange="this.form.submit()">{% for r in runs|reverse %}<option {{ 'selected' if r == run }}>{{ r }}</option>{% endfor %}</select></label>
+</form>
+{% if doc is none %}
+<p class="alert">This scan has no attack-path analysis (it was written by an older version of the tool). Run a new scan to build it. Absence of paths here does not mean there are none.</p>
+{% else %}
+{% set paths = doc.resources or [] %}
+{% if doc.not_evaluated %}
+<p class="alert"><strong>Partial analysis.</strong> {{ doc.not_evaluated|length }} of {{ doc.rules|length }} rule(s) could not be fully evaluated because some of their inputs were not collected (a check did not run, a source was not fetched, or the IAM analysis is missing). Paths may be missing; see <a href="#not-evaluated">Not evaluated</a> below.</p>
+{% endif %}
+<div class="kpis compact">
+  <div class="kpi"><b class="num">{{ paths|length }}</b><span>Attack paths</span></div>
+  {% for sev, n in counts.items() %}<div class="kpi ap-sev-{{ sev|lower }}"><b class="num">{{ n }}</b><span>{{ sev }}</span></div>{% endfor %}
+  <div class="kpi"><b class="num">{{ accepted }}</b><span>Include accepted risk</span></div>
+  <div class="kpi {{ 'sw-manual_review' if doc.not_evaluated }}"><b class="num">{{ doc.not_evaluated|length }}</b><span>Rules not fully evaluated</span></div>
+</div>
+<h2>Paths <span class="muted">({{ paths|length }}, most severe first)</span></h2>
+{% for p in paths %}
+{% set g = graphs[loop.index0] %}
+<details class="res ap ap-sev-{{ p.severity|lower }}" id="{{ p.id }}" {{ 'open' if loop.index <= 3 }}>
+  <summary><span class="tag ap-tag">{{ p.severity }}</span> <b>{{ p.title }}</b>
+    <span class="muted">{{ p.account_id }} · {{ p.region or 'global' }}</span>
+    {% if p.includes_accepted_risk %}<span class="tag mute" title="At least one step is an accepted risk (mutelist); the path is still shown">includes accepted risk</span>{% endif %}</summary>
+  <p class="ap-narrative">{{ p.narrative }}</p>
+  <div class="ap-graph-wrap"><svg class="ap-graph" viewBox="-2 -2 {{ g.width + 4 }} {{ g.h + 4 }}" width="{{ g.width + 4 }}" role="img" aria-label="Steps of path {{ p.id }}">
+    <defs><marker id="arrow-{{ p.id }}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ap-arrowhead"/></marker></defs>
+    {% for e in g.edges %}<line x1="{{ e.x1 }}" y1="{{ g.h / 2 }}" x2="{{ e.x2 }}" y2="{{ g.h / 2 }}" class="ap-edge" marker-end="url(#arrow-{{ p.id }})"/>{% endfor %}
+    {% for n in g.nodes %}
+    <g class="ap-node st-{{ n.stage }}{{ ' muted-step' if n.muted }}" transform="translate({{ n.x }},0)">
+      <title>{{ n.title }}</title>
+      <rect width="{{ g.w }}" height="{{ g.h }}" rx="9"/>
+      <text x="12" y="18" class="ap-stage">{{ n.stage|upper }}{{ ' · muted' if n.muted }}</text>
+      <text x="12" y="37" class="ap-label">{{ n.label }}</text>
+      <text x="12" y="53" class="ap-kind">{{ n.kind }}</text>
+    </g>
+    {% endfor %}
+  </svg></div>
+  <ol class="ap-steps">
+  {% for s in p.steps %}
+    <li class="st-{{ s.stage }}"><span class="tag">{{ s.stage }}</span>
+      <b>{{ s.resource_name or s.resource_id }}</b> <span class="muted small">{{ s.resource_type }}{% if s.region and s.region != 'global' %} · {{ s.region }}{% endif %}</span>
+      {% if s.muted %}<span class="tag mute">accepted risk</span>{% endif %}
+      <br><span class="small">{{ s.evidence }}</span>
+      {% if s.check_id %} <a class="small" href="/e/{{ slug }}/check/{{ s.check_id }}?run={{ run }}"><code>{{ s.check_id }}</code></a>
+      {% elif s.source == 'exposure' %} <a class="small" href="/e/{{ slug }}/exposure?run={{ run }}">exposure inventory</a>
+      {% elif s.source == 'iam_analysis' %} <span class="muted small">IAM analysis</span>{% endif %}
+    </li>
+  {% endfor %}
+  </ol>
+  {% if p.related_check_ids %}<p class="small muted">Related checks: {% for cid in p.related_check_ids %}<a href="/e/{{ slug }}/check/{{ cid }}?run={{ run }}"><code>{{ cid }}</code></a> {% endfor %}· rule <code>{{ p.rule }}</code> · <code>{{ p.id }}</code></p>{% endif %}
+</details>
+{% else %}
+<p class="muted">No attack paths were found in the collected data{% if doc.not_evaluated %}, but some rules could not be fully evaluated (see below){% endif %}.</p>
+{% endfor %}
+
+<section class="card gaps" id="not-evaluated" style="margin-top: 18px;">
+  <h2>Not evaluated <span class="muted">({{ doc.not_evaluated|length }})</span></h2>
+  {% if doc.not_evaluated %}
+  <p class="small muted">Each rule below is missing some inputs for the accounts or regions shown. Run the listed checks (or fix the access errors) and scan again to evaluate them.</p>
+  {% for n in doc.not_evaluated %}
+  <details class="res">
+    <summary><span class="tag ap-tag ap-sev-{{ n.severity|lower }}">{{ n.severity }}</span> <b>{{ n.title }}</b> <span class="muted small"><code>{{ n.rule }}</code> · {{ n.gaps|length }} gap(s)</span></summary>
+    <div class="table-wrap flat"><table><thead><tr><th>Input</th><th>Account · region</th><th>Reason</th></tr></thead><tbody>
+    {% for gap in n.gaps %}<tr><td><code>{{ gap.input }}</code></td><td class="num">{{ gap.account_id or 'all' }} · {{ gap.region or 'all' }}</td><td>{{ gap.reason }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  </details>
+  {% endfor %}
+  {% else %}<p class="ok">Every rule was evaluated with all of its inputs.</p>{% endif %}
+</section>
+{% if doc.limitations %}
+<section class="card" style="margin-top: 18px;">
+  <h2>Limitations</h2>
+  <ul class="small">{% for l in doc.limitations %}<li>{{ l }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endif %}
+{% endif %}
+{% endblock %}

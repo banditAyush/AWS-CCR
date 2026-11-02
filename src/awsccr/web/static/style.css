@@ -365,3 +365,30 @@ tr.st-skipped td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
 .gaps { border-color: color-mix(in srgb, var(--warning) 55%, var(--line)); }
 .cls-NEW, .cls-REGRESSED { color: var(--critical-ink); } .cls-STILL_OPEN { color: var(--serious-ink); }
 .cls-NOT_RETESTED, .cls-GONE { color: var(--warning-ink); } .cls-FIXED { color: var(--good-ink); }
+
+/* ---------- attack paths (D-082) ---------- */
+.ap-sev-critical { --sev: var(--critical); --sev-ink: var(--critical-ink); }
+.ap-sev-high { --sev: var(--serious); --sev-ink: var(--serious-ink); }
+.ap-sev-medium { --sev: var(--warning); --sev-ink: var(--warning-ink); }
+.ap-sev-low { --sev: var(--neutral); --sev-ink: var(--muted); }
+details.res.ap { box-shadow: inset 3px 0 0 var(--sev, var(--line-2)); }
+.tag.ap-tag { color: var(--sev-ink, var(--text)); border-color: color-mix(in srgb, var(--sev, var(--line-2)) 60%, transparent);
+              background: color-mix(in srgb, var(--sev, transparent) 12%, transparent); }
+.kpi[class*="ap-sev-"] b { color: var(--sev-ink); }
+.ap-narrative { margin: 10px 0 12px; color: var(--ink-2); max-width: 78ch; }
+.ap-graph-wrap { overflow-x: auto; margin: 4px 0 12px; padding-bottom: 4px; }
+.ap-graph { display: block; height: auto; max-width: none; font-family: var(--sans); }
+.ap-node { --st: var(--line-2); }
+.ap-node.st-entry { --st: var(--serious); } .ap-node.st-weakness { --st: var(--warning); }
+.ap-node.st-privilege { --st: var(--error); } .ap-node.st-target { --st: var(--critical); }
+.ap-node rect { fill: color-mix(in srgb, var(--st) 13%, var(--panel)); stroke: var(--st); stroke-width: 1.5; }
+.ap-node.muted-step rect { stroke-dasharray: 5 4; }
+.ap-node text { fill: var(--text); }
+.ap-node .ap-stage { font-size: 10.5px; font-weight: 750; letter-spacing: .06em; fill: var(--ink-2); }
+.ap-node .ap-label { font-size: 13.5px; font-weight: 700; }
+.ap-node .ap-kind { font-size: 11px; fill: var(--muted); }
+.ap-edge { stroke: var(--field); stroke-width: 1.6; }
+.ap-arrowhead { fill: var(--field); }
+.ap-steps { margin: 0 0 8px; padding-left: 22px; display: grid; gap: 8px; }
+.ap-steps li { line-height: 1.45; }
+.ap-steps li .tag { text-transform: uppercase; font-size: 11px; letter-spacing: .04em; }

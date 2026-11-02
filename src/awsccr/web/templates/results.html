@@ -13,6 +13,7 @@
 <nav class="subnav" aria-label="Result views">
   <a class="on" href="/e/{{ slug }}/results?run={{ run }}" aria-current="page">Checks</a>
   <a href="/e/{{ slug }}/exposure?run={{ run }}">Exposure{% if exposure %} <span class="muted">({{ exposure.total }}{% if exposure.not_collected or exposure.errors %}, partial{% endif %})</span>{% endif %}</a>
+  <a href="/e/{{ slug }}/attack-paths?run={{ run }}">Attack paths{% if attack %} <span class="muted">({{ attack.total }}{% if attack.not_evaluated %}, partial{% endif %})</span>{% endif %}</a>
   {% if can_compare %}<a href="/e/{{ slug }}/compare?head={{ run }}">Compare with an earlier scan</a>{% endif %}
 </nav>
 {% if failed_accounts %}
@@ -67,6 +68,10 @@
         {% else %}<span class="muted">off (no mutelist.yaml)</span>{% endif %}</dd>
       <dt>Exposure</dt><dd>{% if exposure %}<a href="/e/{{ slug }}/exposure?run={{ run }}">{{ exposure.total }} internet-reachable asset(s)</a>
         {% if exposure.not_collected or exposure.errors %}<span class="tag warn">partial: {{ exposure.not_collected }} not collected, {{ exposure.errors }} error(s)</span>{% endif %}
+        {% else %}<span class="muted">not produced by this scan</span>{% endif %}</dd>
+      <dt>Attack paths</dt><dd>{% if attack %}<a href="/e/{{ slug }}/attack-paths?run={{ run }}">{{ attack.total }} path(s)</a>
+        {% for sev, n in attack.by_severity.items() %}<span class="tag ap-tag ap-sev-{{ sev|lower }}">{{ n }} {{ sev }}</span> {% endfor %}
+        {% if attack.not_evaluated %}<span class="tag warn">partial: {{ attack.not_evaluated }} rule(s) not fully evaluated</span>{% endif %}
         {% else %}<span class="muted">not produced by this scan</span>{% endif %}</dd>
     </dl>
   </section>

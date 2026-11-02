@@ -34,6 +34,7 @@ STEP_MODULES: tuple[str, ...] = (
     "awsccr.core.mutelist",  # order 50: accepted-risk mutes (D-077)
     "awsccr.shared.iam_analysis",  # order 70: IAM privilege-escalation analysis (D-081)
     "awsccr.shared.exposure",  # order 80: internet exposure inventory (D-079)
+    "awsccr.shared.attack_paths",  # order 90: attack paths / toxic combinations (D-082)
 )
 
 

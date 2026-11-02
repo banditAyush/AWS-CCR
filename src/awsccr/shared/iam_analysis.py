@@ -722,7 +722,7 @@ class Report:
         }
 
 
-def _collector(ctx: PostContext, account_name: str, home: str) -> IamCollector | None:
+def auth_collector(ctx: PostContext, account_name: str, home: str) -> IamCollector | None:
     """The account's IAM collector holding authorization details (home region first)."""
     cols = [c for c in ctx.collectors.cached(IamCollector) if c.session.name == account_name]
     cols.sort(key=lambda c: (c.peek(MEMO_KEY) is None, c.region != home))
@@ -735,7 +735,7 @@ def build(run: RunResult, ctx: PostContext) -> dict[str, Any]:
     for raw in run.info.accounts:
         name = str(raw.get("name") or "")
         account_id = str(raw.get("account_id") or "")
-        col = _collector(ctx, name, home)
+        col = auth_collector(ctx, name, home)
         cached = col.peek(MEMO_KEY) if col else None
         if cached is None:
             report.not_collected.append(

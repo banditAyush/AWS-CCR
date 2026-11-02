@@ -147,9 +147,11 @@ def create_app(engagements_dir: Path) -> FastAPI:
             ctx.setdefault("access", state.access.get(slug))
             ctx.setdefault("job", state.jobs.get(slug))
             ctx.setdefault("progress", progress(ctx["eng"], ctx["access"]))
-        step = {"check.html": "results", "exposure.html": "results"}.get(
-            name, name.removesuffix(".html")
-        )
+        step = {
+            "check.html": "results",
+            "exposure.html": "results",
+            "attack_paths.html": "results",
+        }.get(name, name.removesuffix(".html"))
         return templates.TemplateResponse(request, name, {"slug": slug, "step": step, **ctx})
 
     def progress(eng: eng_mod.Engagement, access: Access | None) -> dict[str, bool]:
@@ -505,7 +507,8 @@ def create_app(engagements_dir: Path) -> FastAPI:
             failed_accounts=[a for a in accounts if a.get("status") == "ERROR"],
             muted_resources=sum(int(c.get("resources_muted") or 0) for c in checks),
             fully_muted=sum(1 for c in checks if c.get("fully_muted")),
-            exposure=data.get("exposure"), context=data.get("context"),
+            exposure=data.get("exposure"), attack=data.get("attack_paths"),
+            context=data.get("context"),
             mutelist=data.get("mutelist"), can_compare=len(eng.runs()) >= 2,
         )  # fmt: skip
 
@@ -519,6 +522,24 @@ def create_app(engagements_dir: Path) -> FastAPI:
             request, "exposure.html", slug,
             run=rdir.name, runs=[r.name for r in eng.runs()],
             doc=views.exposure(rdir), data=summary(rdir),
+        )  # fmt: skip
+
+    @app.get("/e/{slug}/attack-paths")
+    def attack_paths_page(request: Request, slug: str, run: str | None = None) -> Response:
+        eng = load(slug)
+        rdir = run_dir(eng, run)
+        if rdir is None:
+            return page(request, "attack_paths.html", slug, run=None)
+        doc = views.attack_paths(rdir)
+        data = summary(rdir)
+        return page(
+            request, "attack_paths.html", slug,
+            run=rdir.name, runs=[r.name for r in eng.runs()], doc=doc, data=data,
+            exposure=data.get("exposure"),
+            counts=views.path_counts(doc) if doc else {},
+            graphs=[views.path_graph(p) for p in doc.get("resources") or []] if doc else [],
+            accepted=sum(1 for p in (doc or {}).get("resources") or []
+                         if p.get("includes_accepted_risk")),
         )  # fmt: skip
 
     @app.get("/e/{slug}/compare")
