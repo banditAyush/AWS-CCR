@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Attack signals</h1>
+{% if not run %}
+<p class="lede">No scans yet. Start one from <a href="/e/{{ slug }}/scope">Scope</a>.</p>
+{% else %}
+<p class="lede">Trust and configuration patterns attackers exploit, found in scan <code>{{ run }}</code> from data the checks already collected. No extra AWS calls are made. Severity is an advisory hint for the reviewer.</p>
+<nav class="subnav" aria-label="Result views">
+  <a href="/e/{{ slug }}/results?run={{ run }}">Checks</a>
+  <a href="/e/{{ slug }}/inventory?run={{ run }}">Inventory</a>
+  <a href="/e/{{ slug }}/exposure?run={{ run }}">Exposure{% if data and data.exposure %} <span class="muted">({{ data.exposure.total }})</span>{% endif %}</a>
+  <a href="/e/{{ slug }}/attack-paths?run={{ run }}">Attack paths{% if data and data.attack_paths %} <span class="muted">({{ data.attack_paths.total }})</span>{% endif %}</a>
+  <a class="on" href="/e/{{ slug }}/attack-signals?run={{ run }}" aria-current="page">Attack signals</a>
+  <a href="/e/{{ slug }}/api-calls?run={{ run }}">API calls</a>
+</nav>
+<form method="get" class="filters">
+  <label>Run <select name="run" onchange="this.form.submit()">{% for r in runs|reverse %}<option {{ 'selected' if r == run }}>{{ r }}</option>{% endfor %}</select></label>
+</form>
+{% if doc is none %}
+<p class="alert">This scan has no attack signals (older version). Absence of data here does not mean no risky trust or configuration exists.</p>
+{% else %}
+{% set partial = doc.not_collected or doc.errors %}
+{% if partial %}
+<p class="alert"><strong>Partial analysis.</strong> {{ doc.not_collected|length }} source(s) were not collected and {{ doc.errors|length }} failed. A signal missing from this list may still be present; see the coverage gaps below.</p>
+{% endif %}
+<div class="kpis compact">
+  <div class="kpi"><b class="num">{{ doc.resources|length }}</b><span>Signals</span></div>
+  {% for s, n in doc.counts.items() %}<div class="kpi"><b class="num">{{ n }}</b><span>{{ s|replace('_', ' ') }}</span></div>{% endfor %}
+  <div class="kpi {{ 'sw-manual_review' if doc.not_collected }}"><b class="num">{{ doc.not_collected|length }}</b><span>Not collected</span></div>
+  <div class="kpi {{ 'sw-error' if doc.errors }}"><b class="num">{{ doc.errors|length }}</b><span>Collection errors</span></div>
+</div>
+<h2>Signals <span class="muted">({{ doc.resources|length }})</span></h2>
+<div class="table-wrap flat"><table>
+  <thead><tr><th>Resource</th><th>Account · region</th><th>Signal</th><th>Severity</th><th>Reason</th><th>Catalog</th><th>Related checks</th></tr></thead>
+  <tbody>
+  {% for r in doc.resources %}
+    <tr><td>{{ r.resource_name }}<br><span class="muted small">{{ r.resource_type }}</span></td>
+      <td class="num">{{ r.account_id }}<br><span class="muted small">{{ r.region or 'global' }}</span></td>
+      <td><code>{{ r.signal }}</code></td>
+      <td><span class="tag ap-tag ap-sev-{{ r.severity_hint|lower }}">{{ r.severity_hint }}</span></td>
+      <td>{{ r.reason }}</td>
+      <td>{% for a in r.attack_catalog_ids %}<code>{{ a }}</code> {% else %}<span class="muted">-</span>{% endfor %}</td>
+      <td>{% for cid in r.related_check_ids %}<a href="/e/{{ slug }}/check/{{ cid }}?run={{ run }}"><code>{{ cid }}</code></a> {% else %}<span class="muted">-</span>{% endfor %}</td></tr>
+  {% else %}
+    <tr><td colspan="7" class="muted">No attack signals in the collected data{% if partial %}, but coverage is partial (see below){% endif %}.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if doc.limitations %}
+<details class="card" style="margin-top: 18px;"><summary>Limitations ({{ doc.limitations|length }})</summary>
+<ul>{% for l in doc.limitations %}<li>{{ l }}</li>{% endfor %}</ul></details>
+{% endif %}
+<div class="cols" style="margin-top: 18px;">
+<section class="card gaps">
+  <h2>Not collected <span class="muted">({{ doc.not_collected|length }})</span></h2>
+  {% if doc.not_collected %}
+  <div class="table-wrap flat"><table><thead><tr><th>Source</th><th>Account · region</th><th>Reason</th><th>Count</th></tr></thead><tbody>
+  {% for n in doc.not_collected %}<tr><td><code>{{ n.source }}</code></td><td class="num">{{ n.account_id }} · {{ n.region or 'global' }}</td><td>{{ n.reason }}</td><td class="num">{{ n.count }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}<p class="ok">Every source was collected.</p>{% endif %}
+</section>
+<section class="card gaps">
+  <h2>Collection errors <span class="muted">({{ doc.errors|length }})</span></h2>
+  {% if doc.errors %}
+  <div class="table-wrap flat"><table><thead><tr><th>Source</th><th>Account · region</th><th>Error</th><th>Count</th></tr></thead><tbody>
+  {% for e in doc.errors %}<tr><td><code>{{ e.source }}</code></td><td class="num">{{ e.account_id }} · {{ e.region or 'global' }}</td><td>{{ e.error_type }} <span class="muted">{{ e.operation }}</span></td><td class="num">{{ e.count }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}<p class="ok">No collection errors.</p>{% endif %}
+</section>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

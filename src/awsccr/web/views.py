@@ -263,6 +263,15 @@ SEVERITY_ORDER = ("Critical", "High", "Medium", "Low")
 NODE_W, NODE_H, NODE_GAP = 172, 62, 36
 
 
+def attack_signals(run: Path) -> dict[str, Any] | None:
+    """The run's attack signals (D-090); ``None`` for scans written before it."""
+    path = run / "attack_signals.json"
+    if not path.is_file():
+        return None
+    data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return data
+
+
 def attack_paths(run: Path) -> dict[str, Any] | None:
     path = run / "attack_paths.json"
     if not path.is_file():

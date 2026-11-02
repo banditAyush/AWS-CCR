@@ -1153,3 +1153,22 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - **Coverage effect:** 23 catalog entries moved to covered or partial. Where the "who can" part is analysed but the target inventory needs new data (Step Functions, Scheduler, CodePipeline, SSM Automation, CodeDeploy, EC2 Instance Connect, Bedrock agents, Cognito), the entry is `partial` with a note.
 - **Tests:** every rule fires on one action per group and not when any group is missing; findings carry catalog IDs; the catalog refs check includes the new tables.
 
+
+### D-090 Attack batch 1, group D: trust and configuration signals
+- **What:** a post-process step `shared/attack_signals.py` (order 85, after exposure and before attack paths) writes `attack_signals.json` / `.csv` and `summary.json["attack_signals"]`. One row per (resource, signal) with identity keys, `signal`, advisory `severity_hint`, `reason`, `evidence` (JSON only, no secret values), `attack_catalog_ids` (from `sig:<signal>` refs in the catalog) and `related_check_ids`. A new "Attack signals" result tab shows it.
+- **Signals:**
+  - `oidc_trust_without_sub`: OIDC web-identity trust with no positive `<host>:sub` condition, or only unpinned values. GitHub Critical (missing `aud` noted in evidence as a Medium detail), other providers and public IdPs (accounts.google.com, ...) High.
+  - `cognito_trust_without_aud`: Cognito trust without an `aud` condition Critical; `aud` but no `amr` Medium (CVE-2024-28056).
+  - `wildcard_trust_principal`: `Principal: "*"` or `{"AWS": "*"}`; Critical without, Medium (review) with an org/account/source/ExternalId condition. Related IAM-10.
+  - `imds_hop_limit`: metadata endpoint on and PUT hop limit > 1; Medium, High when the instance role is admin or can escalate (IAM analysis). Related EC2-04.
+  - `external_lambda_layer`: layer from another account; Medium. Related LAMBDA-03 (code signing also covers layers).
+  - `cloudfront_s3_origin_not_owned`: S3 origin bucket not in the account's bucket list; Medium. Related CF-06 (same S3 origin); R53-03 not linked because it is about DNS records, not origins.
+- **Conservative choices (flag more):**
+  - A sub value pins only if its first identifying part (after claim words such as `repo:`, `project_path:`, `org/`, `system:serviceaccount:`) is a literal without wildcards; one broad value in a list flags the statement.
+  - Only positive operators (StringEquals/StringLike/IgnoreCase/Arn*, plain or `ForAnyValue:`) restrict; `IfExists`, `ForAllValues:` and negated operators do not. Condition keys compare case-insensitively.
+  - Stopped instances are included (they can be started); AWS-published layers and buckets owned by another scanned account are still flagged, with the fact in evidence.
+  - Service-linked roles and service-principal trusts are skipped; Deny statements are not credited.
+  - A GitHub trust with a pinned sub but no `aud` is not reported (sub is the boundary); the `aud` gap is only evidence on flagged rows.
+- **Coverage gaps are explicit:** sources not fetched (`iam_authorization_details`, `ec2_instances`, `lambda_functions`, `cloudfront_distributions`, `s3_buckets`) go to `not_collected`, failed fetches to `errors`, reusing the exposure `Inventory` (new `Inventory.fetch_from` for the IAM collector chosen by `auth_collector`). Without IAM data the IMDS row stays Medium with a note. Without the bucket list the CloudFront signal is not evaluated (listed as not collected).
+- **Limitations:** listed in the artifact: no SCP/RCP/boundary evaluation of trusts, heuristic subject pinning, bucket existence not probed, AMIs not covered.
+- **Catalog:** ATK-IA-005, ATK-PE-020, ATK-IA-007, ATK-CA-017 and ATK-PE-018 covered. ATK-IA-006, ATK-CH-007, ATK-IA-009, ATK-EX-006 and ATK-IA-012 partial, with notes. ATK-PE-018 (hidden admin via NotAction/NotResource) needed no code change: a new test shows `NotAction ["s3:*"]` on `*` yields escalation findings and the service-wildcard finding.

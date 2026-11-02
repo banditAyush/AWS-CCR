@@ -9,6 +9,7 @@ import pytest
 
 from awsccr.core.catalog import default_catalog
 from awsccr.shared.attack_paths import RULES
+from awsccr.shared.attack_signals import SIGNALS
 from awsccr.shared.iam_analysis import ACTION_RULES, ATTACK_RULES, PRIVESC_RULES
 from scripts import attack_coverage
 
@@ -60,6 +61,8 @@ def test_refs_point_at_real_checks_and_rules(doc: dict[str, Any]) -> None:
                 assert ref[3:] in paths, (e["id"], ref)
             elif ref.startswith("iam:"):
                 assert ref[4:] in iam, (e["id"], ref)
+            elif ref.startswith("sig:"):
+                assert ref[4:] in SIGNALS, (e["id"], ref)
             else:
                 assert ref in checks, (e["id"], ref)
 

@@ -727,10 +727,9 @@ techniques:
   - Require aud = sts.amazonaws.com
   - Separate low and high privilege roles
   coverage:
-    state: needs_data
-    refs: []
-    note: Needs iam:ListOpenIDConnectProviders plus trust-policy condition analysis (role trust policies
-      are already collected).
+    state: covered
+    refs:
+    - sig:oidc_trust_without_sub
   sources:
   - datadog_gha_oidc
   - htc
@@ -769,8 +768,12 @@ techniques:
   - Pin sub and aud with StringEquals
   - Inventory OIDC providers and delete unused ones
   coverage:
-    state: needs_data
-    refs: []
+    state: partial
+    refs:
+    - sig:oidc_trust_without_sub
+    note: sig:oidc_trust_without_sub flags trusts with no or wildcard sub; provider-specific claims beyond
+      the first identifying part (GitLab ref, Terraform Cloud workspace, EKS service account) are not
+      validated.
   sources:
   - htc
   incidents: []
@@ -809,12 +812,11 @@ techniques:
   - Require ExternalId for third parties
   - aws:PrincipalOrgID conditions
   coverage:
-    state: partial
+    state: covered
     refs:
     - IAM-10
     - ap:iam_cross_account_privileged
-    note: IAM-10 covers cross-account without ExternalId/MFA; a dedicated wildcard-principal rule is still
-      needed.
+    - sig:wildcard_trust_principal
   sources:
   - htc
   - stratus
@@ -890,8 +892,11 @@ techniques:
   - Disable classic flow
   - Trust condition cognito-identity.amazonaws.com:aud = pool ID and amr = unauthenticated or authenticated
   coverage:
-    state: needs_data
-    refs: []
+    state: partial
+    refs:
+    - sig:cognito_trust_without_aud
+    note: Role trust is checked for missing aud/amr conditions; identity pool settings (unauthenticated
+      access, classic flow) need cognito-identity data.
   sources:
   - htc
   - horizon3_cognito
@@ -1032,7 +1037,10 @@ techniques:
     state: partial
     refs:
     - R53-03
-    note: R53-03 covers dangling DNS; CloudFront origins pointing to missing buckets need a rule.
+    - sig:cloudfront_s3_origin_not_owned
+    note: R53-03 covers dangling DNS; sig:cloudfront_s3_origin_not_owned flags CloudFront S3 origins outside
+      the account's bucket list (bucket existence is not probed). Package or code references to buckets
+      are not covered.
   sources:
   - htc
   - ramimac
@@ -2184,11 +2192,10 @@ techniques:
   - Policy linting (Access Analyzer ValidatePolicy)
   - Effective-permission analysis (PMapper or Cloudsplaining logic)
   coverage:
-    state: partial
+    state: covered
     refs:
     - IAM-05
     - IAM-06
-    note: Admin detection uses effective actions; NotAction/NotResource tricks need dedicated tests.
   sources:
   - htc
   - cloudsplaining
@@ -4977,9 +4984,9 @@ techniques:
   - Add aud and amr conditions
   - Update Amplify CLI
   coverage:
-    state: rule_only
-    refs: []
-    note: Trust-policy rule over collected roles (Cognito federated principal without aud/amr conditions).
+    state: covered
+    refs:
+    - sig:cognito_trust_without_aud
   sources:
   - htc
   incidents: []
@@ -5282,9 +5289,9 @@ techniques:
   prevent:
   - Hop limit 1 (or IRSA or Pod Identity with node IMDS blocked)
   coverage:
-    state: rule_only
-    refs: []
-    note: MetadataOptions.HttpPutResponseHopLimit is already collected with instances.
+    state: covered
+    refs:
+    - sig:imds_hop_limit
   sources:
   - htc
   - cloudgoat
@@ -5546,8 +5553,10 @@ techniques:
   - Vendored layers
   - Allowed AMIs
   coverage:
-    state: rule_only
-    refs: []
+    state: partial
+    refs:
+    - sig:external_lambda_layer
+    note: Lambda layers from other accounts are flagged; AMIs launched from other accounts are not covered.
   sources:
   - stratus
   - datadog_whoami
@@ -5936,8 +5945,11 @@ techniques:
   prevent:
   - Pin sub
   coverage:
-    state: needs_data
-    refs: []
+    state: partial
+    refs:
+    - sig:oidc_trust_without_sub
+    note: The entry configuration (GitHub OIDC trust without a pinned sub) is detected; the role's privileges
+      are reported separately by IAM analysis, not joined into one chain.
   sources:
   - datadog_gha_oidc
   incidents:

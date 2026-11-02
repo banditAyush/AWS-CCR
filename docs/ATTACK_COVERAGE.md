@@ -10,20 +10,20 @@ Coverage states: **covered** (an existing check or rule detects the enabling con
 
 | Tactic | covered | partial | rule_only | needs_data | out_of_scope | Total |
 |---|---:|---:|---:|---:|---:|---:|
-| initial-access | 5 | 10 | 0 | 7 | 0 | 22 |
-| execution | 2 | 3 | 1 | 3 | 0 | 9 |
+| initial-access | 7 | 11 | 0 | 4 | 0 | 22 |
+| execution | 2 | 4 | 0 | 3 | 0 | 9 |
 | persistence | 5 | 8 | 1 | 15 | 4 | 33 |
-| privilege-escalation | 26 | 10 | 1 | 15 | 0 | 52 |
+| privilege-escalation | 28 | 9 | 0 | 15 | 0 | 52 |
 | defense-evasion | 3 | 7 | 0 | 3 | 1 | 14 |
-| credential-access | 6 | 4 | 1 | 9 | 5 | 25 |
+| credential-access | 7 | 4 | 0 | 9 | 5 | 25 |
 | discovery | 1 | 1 | 0 | 0 | 5 | 7 |
 | lateral-movement | 0 | 5 | 0 | 1 | 0 | 6 |
 | collection | 4 | 1 | 0 | 4 | 0 | 9 |
 | exfiltration | 3 | 5 | 0 | 4 | 1 | 13 |
 | impact | 2 | 6 | 0 | 5 | 1 | 14 |
-| **all techniques** | **57** | **60** | **4** | **66** | **17** | **204** |
+| **all techniques** | **62** | **61** | **1** | **63** | **17** | **204** |
 
-Chains: 4 covered, 10 partial, 4 needs_data.
+Chains: 4 covered, 11 partial, 3 needs_data.
 
 ## New read-only data needed
 
@@ -31,7 +31,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 
 | Service | API calls | Needed by |
 |---|---|---|
-| accessanalyzer | `accessanalyzer:ListFindingsV2` | ATK-CA-013, ATK-IA-007, ATK-PE-023 |
+| accessanalyzer | `accessanalyzer:ListFindingsV2` | ATK-CA-013, ATK-PE-023 |
 | account | `account:GetAlternateContact`, `account:GetContactInformation`, `account:ListRegions` | ATK-DE-005, ATK-IM-008, ATK-PS-032 |
 | acm-pca | `acm-pca:ListCertificateAuthorities` | ATK-IM-011 |
 | airflow | `airflow:ListEnvironments` | ATK-EX-008 |
@@ -67,7 +67,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | events | `events:ListApiDestinations` | ATK-EF-009 |
 | glacier | `glacier:GetVaultAccessPolicy` | ATK-CA-013 |
 | guardduty | `guardduty:GetAdministratorAccount`, `guardduty:GetFilter`, `guardduty:GetIPSet`, `guardduty:ListFilters`, `guardduty:ListIPSets`, `guardduty:ListPublishingDestinations` | ATK-DE-002 |
-| iam | `iam:GenerateServiceLastAccessedDetails`, `iam:GetOpenIDConnectProvider`, `iam:GetSAMLProvider`, `iam:GetServiceLastAccessedDetails`, `iam:ListOpenIDConnectProviders`, `iam:ListOrganizationsFeatures`, `iam:ListSAMLProviders`, `iam:ListServiceSpecificCredentials` | ATK-CA-009, ATK-CH-007, ATK-IA-005, ATK-IA-006, ATK-IA-015, ATK-IA-018, ATK-PE-023, ATK-PE-042, ATK-PS-004, ATK-PS-033 |
+| iam | `iam:GenerateServiceLastAccessedDetails`, `iam:GetOpenIDConnectProvider`, `iam:GetSAMLProvider`, `iam:GetServiceLastAccessedDetails`, `iam:ListOpenIDConnectProviders`, `iam:ListOrganizationsFeatures`, `iam:ListSAMLProviders`, `iam:ListServiceSpecificCredentials` | ATK-CA-009, ATK-CH-007, ATK-IA-006, ATK-IA-015, ATK-IA-018, ATK-PE-023, ATK-PE-042, ATK-PS-004, ATK-PS-033 |
 | identitystore | `identitystore:ListGroupMemberships`, `identitystore:ListUsers` | ATK-IA-015, ATK-PE-040 |
 | inspector2 | `inspector2:ListFindings` | ATK-IA-004 |
 | iot | `iot:DescribeRoleAlias`, `iot:ListProvisioningTemplates`, `iot:ListRoleAliases` | ATK-PE-050 |
@@ -116,14 +116,14 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-IA-003 | Console login without MFA | initial-access | T1078.004, T1110.003 | Covered | `IAM-04`, `ap:iam_console_no_mfa_privileged` | 2 |
 | ATK-CA-001 | SSRF to EC2 IMDSv1 credential theft | credential-access | T1552.005, T1190 | Covered | `EC2-04`, `ap:ec2_imdsv1_privileged_role` | 3 |
 | ATK-IA-004 | Exploit public-facing workload to reach cloud credentials | initial-access | T1190 | Partly covered | `ap:ec2_admin_role`, `ap:ecs_public_privileged_role`, `ap:lambda_url_privileged_role`. Application vulnerabilities are out of scope; we flag exposed workloads whose role is privileged. | 4 |
-| ATK-IA-005 | GitHub Actions OIDC role trust without sub restriction | initial-access | T1078.004, T1199 | Needs new read-only data | Needs iam:ListOpenIDConnectProviders plus trust-policy condition analysis (role trust policies are already collected). | 1 |
-| ATK-IA-006 | Other OIDC provider trust misconfiguration (GitLab, Terraform Cloud, Bitbucket, CircleCI, EKS) | initial-access | T1078.004, T1199 | Needs new read-only data | - | 0 |
-| ATK-IA-007 | Role trust policy with wildcard or overly broad principal | initial-access | T1078.004, T1199 | Partly covered | `IAM-10`, `ap:iam_cross_account_privileged`. IAM-10 covers cross-account without ExternalId/MFA; a dedicated wildcard-principal rule is still needed. | 0 |
+| ATK-IA-005 | GitHub Actions OIDC role trust without sub restriction | initial-access | T1078.004, T1199 | Covered | `sig:oidc_trust_without_sub` | 1 |
+| ATK-IA-006 | Other OIDC provider trust misconfiguration (GitLab, Terraform Cloud, Bitbucket, CircleCI, EKS) | initial-access | T1078.004, T1199 | Partly covered | `sig:oidc_trust_without_sub`. sig:oidc_trust_without_sub flags trusts with no or wildcard sub; provider-specific claims beyond the first identifying part (GitLab ref, Terraform Cloud workspace, EKS service account) are not validated. | 0 |
+| ATK-IA-007 | Role trust policy with wildcard or overly broad principal | initial-access | T1078.004, T1199 | Covered | `IAM-10`, `ap:iam_cross_account_privileged`, `sig:wildcard_trust_principal` | 0 |
 | ATK-IA-008 | Confused deputy, third-party role trust without ExternalId | initial-access | T1199 | Covered | `IAM-10` | 0 |
-| ATK-IA-009 | Cognito identity pool unauthenticated role abuse | initial-access | T1078.004 | Needs new read-only data | - | 0 |
+| ATK-IA-009 | Cognito identity pool unauthenticated role abuse | initial-access | T1078.004 | Partly covered | `sig:cognito_trust_without_aud`. Role trust is checked for missing aud/amr conditions; identity pool settings (unauthenticated access, classic flow) need cognito-identity data. | 0 |
 | ATK-IA-010 | Cognito user pool unintended self-signup and attribute tampering | initial-access | T1136.003 | Needs new read-only data | - | 0 |
 | ATK-IA-011 | Public S3 bucket write access (supply-chain injection) | initial-access | T1190, T1491.002 | Partly covered | `S3-01`, `S3-05`, `S3-02`. Public access is flagged; write vs read is not separated yet. | 3 |
-| ATK-IA-012 | Dangling S3 bucket takeover (CloudFront or DNS or package reference) | initial-access | - | Partly covered | `R53-03`. R53-03 covers dangling DNS; CloudFront origins pointing to missing buckets need a rule. | 1 |
+| ATK-IA-012 | Dangling S3 bucket takeover (CloudFront or DNS or package reference) | initial-access | - | Partly covered | `R53-03`, `sig:cloudfront_s3_origin_not_owned`. R53-03 covers dangling DNS; sig:cloudfront_s3_origin_not_owned flags CloudFront S3 origins outside the account's bucket list (bucket existence is not probed). Package or code references to buckets are not covered. | 1 |
 | ATK-IA-013 | whoAMI AMI name-confusion | initial-access | T1204.003 | Partly covered | `EC2-11`. EC2-11 flags unverified AMIs in use; owner filters in launch templates/IaC are not visible. | 1 |
 | ATK-EX-001 | Malicious public AMI or container image (implant) | execution | T1204.003, T1525 | Partly covered | `EC2-11` | 2 |
 | ATK-IA-014 | CI/CD pipeline compromise to cloud credentials | initial-access | T1199, T1528 | Partly covered | `iam:passrole_codebuild`. Pipeline security is mostly outside AWS; CodeBuild/OIDC trust parts are covered by other entries. | 3 |
@@ -152,7 +152,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-PE-016 | Privesc: cognito-identity:SetIdentityPoolRoles | privilege-escalation | T1098.003 | Partly covered | `iam:cognito_set_identity_pool_roles`. Who can set identity pool roles is analysed; identity pools themselves need cognito-identity data. | 0 |
 | ATK-LM-001 | Privesc: EC2 Instance Connect or serial console SSH key push | lateral-movement | T1021.008, T1098.004 | Partly covered | `iam:ec2_instance_connect`. Who can push keys is analysed; serial console status and EIC endpoints need new data. | 0 |
 | ATK-PE-017 | Privesc: Lambda-based policy-applying function abuse | privilege-escalation | T1648 | Partly covered | `LAMBDA-02`, `iam:lambda_update_function_code` | 0 |
-| ATK-PE-018 | Obfuscated or hidden admin policy | privilege-escalation | T1098.003 | Partly covered | `IAM-05`, `IAM-06`. Admin detection uses effective actions; NotAction/NotResource tricks need dedicated tests. | 0 |
+| ATK-PE-018 | Obfuscated or hidden admin policy | privilege-escalation | T1098.003 | Covered | `IAM-05`, `IAM-06` | 0 |
 | ATK-LM-002 | Assume role in other org accounts via OrganizationAccountAccessRole | lateral-movement | T1078.004, T1021.007 | Needs new read-only data | Needs Organizations data and member role inventory. | 0 |
 | ATK-PS-001 | Create access key on IAM user (backdoor) | persistence | T1098.001 | Covered | `iam:create_access_key`. Who can do it is analysed; the act itself is a runtime event. | 1 |
 | ATK-PS-002 | Create new admin IAM user or login profile | persistence | T1136.003, T1098.003 | Covered | `iam:create_login_profile`, `IAM-06` | 6 |
@@ -221,7 +221,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-CO-004 | Public ECR repository leaking internal images | collection | T1530, T1552.001 | Covered | `ECR-01` | 0 |
 | ATK-CO-005 | Public or cross-account KMS key policy | collection | T1530 | Covered | `KMS-02` | 0 |
 | ATK-CA-013 | Public or cross-account Secrets Manager or other resource policies | credential-access | T1555.006 | Needs new read-only data | Needs secretsmanager:GetResourcePolicy (metadata, not values). | 0 |
-| ATK-PE-020 | Exploit AWS Amplify-generated role trust (CVE-2024-28056) | privilege-escalation | T1078.004 | Rule missing (data already collected) | Trust-policy rule over collected roles (Cognito federated principal without aud/amr conditions). | 0 |
+| ATK-PE-020 | Exploit AWS Amplify-generated role trust (CVE-2024-28056) | privilege-escalation | T1078.004 | Covered | `sig:cognito_trust_without_aud` | 0 |
 | ATK-CA-014 | Elastic Beanstalk environment secrets and admin key creation | credential-access | T1552.001 | Needs new read-only data | - | 0 |
 | ATK-PE-021 | Unrestricted Lambda execution role with IAM-write or admin | privilege-escalation | T1648 | Covered | `LAMBDA-02` | 1 |
 | ATK-CA-015 | Credentials in mobile apps, JS bundles or public websites | credential-access | T1552.001 | Out of scope (runtime only) | Outside the AWS account. | 3 |
@@ -230,7 +230,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-PS-016 | Modify authentication (remove or replace MFA) | persistence | T1556.006 | Partly covered | `IAM-04`, `IAM-02` | 0 |
 | ATK-PE-022 | Elevated temporary access abuse (long sessions, broad permission sets) | privilege-escalation | T1548.005 | Needs new read-only data | Needs Identity Center permission sets; role MaxSessionDuration is already collected. | 0 |
 | ATK-IA-017 | Exposed management interfaces on EC2 (SSH, RDP, Docker, Kubelet) | initial-access | T1190, T1021.008 | Covered | `EC2-08`, `EC2-09`, `VPC-05`, `ap:ec2_admin_port_privileged_role` | 2 |
-| ATK-CA-017 | IMDS hop-limit allows container credential theft | credential-access | T1552.005 | Rule missing (data already collected) | MetadataOptions.HttpPutResponseHopLimit is already collected with instances. | 0 |
+| ATK-CA-017 | IMDS hop-limit allows container credential theft | credential-access | T1552.005 | Covered | `sig:imds_hop_limit` | 0 |
 | ATK-DE-009 | Disable or bypass Bedrock or AI guardrails and logging | defense-evasion | T1685.002 | Needs new read-only data | - | 0 |
 | ATK-IM-012 | Request service quota increases or support cases (resource expansion) | impact | T1496 | Out of scope (runtime only) | Runtime only. | 0 |
 | ATK-PS-017 | Generate console session or keys outside IdP (federation from IAM user) | persistence | T1550.001 | Partly covered | `IAM-04`, `IAM-08` | 0 |
@@ -238,7 +238,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-PE-023 | Unused and dormant roles and permissions (attack surface) | privilege-escalation | T1078.004 | Needs new read-only data | Needs iam:GenerateServiceLastAccessedDetails or role last-used data (RoleLastUsed is in GetAccountAuthorizationDetails). | 0 |
 | ATK-EF-008 | Default VPC and unrestricted egress | exfiltration | T1048 | Partly covered | `EC2-07`, `VPC-01` | 0 |
 | ATK-CA-018 | AWS Systems Manager documents or Run Command shared publicly | credential-access | T1552.001 | Needs new read-only data | - | 0 |
-| ATK-EX-006 | Lambda layer or AMI shared from untrusted accounts | execution | T1525 | Rule missing (data already collected) | - | 0 |
+| ATK-EX-006 | Lambda layer or AMI shared from untrusted accounts | execution | T1525 | Partly covered | `sig:external_lambda_layer`. Lambda layers from other accounts are flagged; AMIs launched from other accounts are not covered. | 0 |
 | ATK-DI-007 | CloudFormation or Service Catalog stack secrets and drift | discovery | T1580 | Partly covered | `CFN-01`. Parameter secret scanning waits on Package F. | 0 |
 | ATK-PS-018 | API Gateway or Lambda used as attacker C2 or persistence endpoint | persistence | T1546 | Out of scope (runtime only) | Only detectable from runtime telemetry. | 1 |
 | ATK-IA-019 | CDK bootstrap or predictable service bucket name takeover (shadow resources) | initial-access | T1190 | Needs new read-only data | - | 1 |
@@ -326,7 +326,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-CH-004 | Chain: Leaked admin key to SES phishing (DangerDev or JavaGhost pattern) | ATK-IA-001 → ATK-PS-002 → ATK-DI-004 → ATK-IM-012 → ATK-IM-003 | Partly covered | `ap:iam_old_key_admin` |
 | ATK-CH-005 | Chain: Leaked key to S3 SSE-C ransomware (Codefinger) | ATK-IA-001 → ATK-DE-006 → ATK-IM-004 → ATK-IM-009 | Partly covered | `ap:iam_old_key_admin` |
 | ATK-CH-006 | Chain: SCARLETEEL, k8s pod to IMDS to Lambda env and Terraform state to second account | ATK-IA-004 → ATK-CA-009 → ATK-CA-003 → ATK-CA-007 → ATK-LM-003 → ATK-DE-001 → ATK-IM-001 | Partly covered | `ap:eks_public_admin_nodes` |
-| ATK-CH-007 | Chain: GitHub Actions OIDC wildcard trust to account takeover | ATK-DI-002 → ATK-IA-005 → ATK-PS-001 | Needs new read-only data | - |
+| ATK-CH-007 | Chain: GitHub Actions OIDC wildcard trust to account takeover | ATK-DI-002 → ATK-IA-005 → ATK-PS-001 | Partly covered | `sig:oidc_trust_without_sub`. The entry configuration (GitHub OIDC trust without a pinned sub) is detected; the role's privileges are reported separately by IAM analysis, not joined into one chain. |
 | ATK-CH-008 | Chain: Cognito unauthenticated identity to data or privesc | ATK-IA-010 → ATK-IA-009 → ATK-CO-001 | Needs new read-only data | - |
 | ATK-CH-009 | Chain: CloudGoat cloud_breach_s3 (reverse proxy to IMDS to S3) | ATK-CA-001 → ATK-CO-001 | Covered | `ap:ec2_imdsv1_privileged_role` |
 | ATK-CH-010 | Chain: CloudGoat data_secrets and ec2_ssrf (user data, IMDS, Lambda env, Secrets Manager) | ATK-CA-002 → ATK-CA-001 → ATK-CA-003 → ATK-CA-005 | Partly covered | `ap:ec2_user_data_secrets`, `ap:ec2_imdsv1_privileged_role` |

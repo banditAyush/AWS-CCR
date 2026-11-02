@@ -99,7 +99,21 @@ class Inventory:
         detail: bool = False,
     ) -> Any:
         """The cached value, or raise ``Missing`` after recording why it is absent."""
-        col = self.collector(cls, acct, region)
+        return self.fetch_from(
+            source, self.collector(cls, acct, region), memo_key, acct, region, detail=detail
+        )
+
+    def fetch_from(
+        self,
+        source: str,
+        col: Collector | None,
+        memo_key: Any,
+        acct: Account,
+        region: str,
+        *,
+        detail: bool = False,
+    ) -> Any:
+        """Like ``fetch`` for an already chosen collector (``None``: not used in this run)."""
         cached = col.peek(memo_key) if col else None
         if cached is None:
             reason = DETAIL_NOT_FETCHED if detail else (NOT_FETCHED if col else NOT_USED)

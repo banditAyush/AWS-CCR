@@ -232,6 +232,27 @@ def test_not_action_allows_everything_not_listed() -> None:
     assert infra.matched_actions == ["NotAction: iam:*"] and infra.severity_hint == "Medium"
 
 
+def test_hidden_admin_via_not_action() -> None:
+    """ATK-PE-018: Allow NotAction ["s3:*"] on "*" grants everything else, IAM included."""
+    a = ia.analyse(
+        details(
+            users=[
+                user(
+                    "hidden",
+                    inline("ro", {"Effect": "Allow", "NotAction": ["s3:*"], "Resource": "*"}),
+                )
+            ]
+        ),
+        ACCT,
+    )
+    f = findings(a, "hidden")
+    assert {"attach_user_policy", "create_policy_version", "passrole_ec2"} <= set(f)
+    assert f["attach_user_policy"].category == ia.PRIVESC
+    infra = f["service_wildcard_on_all_resources"]
+    assert infra.matched_actions == ["NotAction: s3:*"]
+    assert ia.can_escalate(a, f"arn:aws:iam::{ACCT}:user/hidden")
+
+
 def test_explicit_deny() -> None:
     a = ia.analyse(
         details(

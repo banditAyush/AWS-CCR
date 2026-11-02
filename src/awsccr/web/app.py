@@ -175,6 +175,7 @@ def create_app(engagements_dir: Path) -> FastAPI:
             "check.html": "results",
             "exposure.html": "results",
             "attack_paths.html": "results",
+            "attack_signals.html": "results",
             "api_calls.html": "results",
             "inventory.html": "results",
         }.get(name, name.removesuffix(".html"))
@@ -642,6 +643,18 @@ def create_app(engagements_dir: Path) -> FastAPI:
             graphs=[views.path_graph(p) for p in doc.get("resources") or []] if doc else [],
             accepted=sum(1 for p in (doc or {}).get("resources") or []
                          if p.get("includes_accepted_risk")),
+        )  # fmt: skip
+
+    @app.get("/e/{slug}/attack-signals")
+    def attack_signals_page(request: Request, slug: str, run: str | None = None) -> Response:
+        eng = load(slug)
+        rdir = run_dir(eng, run)
+        if rdir is None:
+            return page(request, "attack_signals.html", slug, run=None)
+        return page(
+            request, "attack_signals.html", slug,
+            run=rdir.name, runs=[r.name for r in eng.runs()],
+            doc=views.attack_signals(rdir), data=summary(rdir),
         )  # fmt: skip
 
     @app.get("/e/{slug}/compare")

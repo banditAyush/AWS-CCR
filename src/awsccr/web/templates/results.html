@@ -15,6 +15,7 @@
   <a href="/e/{{ slug }}/inventory?run={{ run }}">Inventory</a>
   <a href="/e/{{ slug }}/exposure?run={{ run }}">Exposure{% if exposure %} <span class="muted">({{ exposure.total }}{% if exposure.not_collected or exposure.errors %}, partial{% endif %})</span>{% endif %}</a>
   <a href="/e/{{ slug }}/attack-paths?run={{ run }}">Attack paths{% if attack %} <span class="muted">({{ attack.total }}{% if attack.not_evaluated %}, partial{% endif %})</span>{% endif %}</a>
+  <a href="/e/{{ slug }}/attack-signals?run={{ run }}">Attack signals{% if data and data.attack_signals %} <span class="muted">({{ data.attack_signals.total }}{% if data.attack_signals.not_collected or data.attack_signals.errors %}, partial{% endif %})</span>{% endif %}</a>
   <a href="/e/{{ slug }}/api-calls?run={{ run }}">API calls{% if data.api_calls %} <span class="muted">({{ data.api_calls.total }}{% if data.api_calls.errors %}, {{ data.api_calls.errors }} failed{% endif %})</span>{% endif %}</a>
   {% if can_compare %}<a href="/e/{{ slug }}/compare?head={{ run }}">Compare with an earlier scan</a>{% endif %}
 </nav>

@@ -81,7 +81,12 @@ def test_steps_annotate_and_write(
 def test_default_steps_leave_run_unchanged(session: AccountSession) -> None:
     target = AccountTarget(session, ["us-east-1"])
     run = execute(checks(), [target], client="Acme", config=ChecksConfig())
-    assert set(run.artifacts) <= {"exposure", "iam_analysis", "attack_paths"}  # D-079, D-081, D-082
+    assert set(run.artifacts) <= {
+        "exposure",
+        "iam_analysis",
+        "attack_paths",
+        "attack_signals",
+    }  # D-079..D-090
     assert run.check_extras == {}
     assert "postprocess_errors" not in run.summary_extras
 

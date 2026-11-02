@@ -10,6 +10,7 @@
   <a href="/e/{{ slug }}/inventory?run={{ run }}">Inventory</a>
   <a href="/e/{{ slug }}/exposure?run={{ run }}">Exposure</a>
   <a href="/e/{{ slug }}/attack-paths?run={{ run }}">Attack paths</a>
+  <a href="/e/{{ slug }}/attack-signals?run={{ run }}">Attack signals{% if data and data.attack_signals %} <span class="muted">({{ data.attack_signals.total }}{% if data.attack_signals.not_collected or data.attack_signals.errors %}, partial{% endif %})</span>{% endif %}</a>
   <a class="on" href="/e/{{ slug }}/api-calls?run={{ run }}" aria-current="page">API calls</a>
 </nav>
 <form method="get" class="filters">
