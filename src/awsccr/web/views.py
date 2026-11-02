@@ -212,6 +212,51 @@ def exposure(run: Path) -> dict[str, Any] | None:
     return data
 
 
+# ------------------------------------------------------------------ API calls (D-084)
+
+SLOWEST_SHOWN = 10
+
+
+def api_calls(run: Path, errors_only: bool = False) -> dict[str, Any] | None:
+    """The run's AWS call log, rolled up per operation for the API calls tab."""
+    path = run / "api_calls.json"
+    if not path.is_file():
+        return None
+    calls: list[dict[str, Any]] = json.loads(path.read_text(encoding="utf-8")).get("calls") or []
+    groups: dict[tuple[str, str, str, str], dict[str, Any]] = {}
+    for c in calls:
+        key = (c.get("account_id", ""), c.get("region", ""), c["service"], c["operation"])
+        g = groups.setdefault(
+            key,
+            {"account_id": key[0], "region": key[1], "service": key[2], "operation": key[3],
+             "calls": 0, "pages": 0, "errors": 0, "ms": 0, "slowest_ms": 0, "outcomes": set()},
+        )  # fmt: skip
+        g["calls"] += 1
+        g["pages"] += int(c.get("pages") or 0)
+        g["errors"] += c.get("outcome") != "ok"
+        g["ms"] += int(c.get("duration_ms") or 0)
+        g["slowest_ms"] = max(g["slowest_ms"], int(c.get("duration_ms") or 0))
+        g["outcomes"].add(str(c.get("outcome")))
+    rows = [
+        {**g, "outcomes": sorted(g["outcomes"], key=lambda o: (o == "ok", o)),
+         "seconds": round(g["ms"] / 1000, 1)}
+        for g in groups.values()
+        if not errors_only or g["errors"]
+    ]  # fmt: skip
+    rows.sort(key=lambda g: (-g["errors"], -g["ms"], g["service"], g["operation"]))
+    from awsccr.core.runner import api_call_stats
+
+    return {
+        "stats": api_call_stats(calls),
+        "groups": rows,
+        "slowest": sorted(
+            (c for c in calls if not errors_only or c.get("outcome") != "ok"),
+            key=lambda c: -int(c.get("duration_ms") or 0),
+        )[:SLOWEST_SHOWN],
+        "total_seconds": round(sum(int(c.get("duration_ms") or 0) for c in calls) / 1000, 1),
+    }
+
+
 # ------------------------------------------------------------------ attack paths (D-082)
 
 SEVERITY_ORDER = ("Critical", "High", "Medium", "Low")

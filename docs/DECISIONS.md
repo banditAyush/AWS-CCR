@@ -1090,6 +1090,7 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - Both API call files stay with the raw run and are **left out of the masked copy**, since agents do not need them.
 - Web job progress is saved as `scan.log` in the run directory. AI and evidence jobs save theirs as `runs/<kind>-<UTC>.log`.
 - `scripts/*.py` are developer tools that never touch AWS or engagements, so they are not logged.
+- UI: a **Results → API calls** tab (`/e/{slug}/api-calls`) shows the totals from `summary.json`, a per-operation roll-up (failed first, then by total time), the 10 slowest calls, an Errors only filter and download links. A scan from before D-084 shows "no API call log", never an empty clean table.
 
 ### D-085 Faster IAM collection and live scan progress
 - **Problem.** `GetAccountAuthorizationDetails` with the `AWSManagedPolicy` filter returns every AWS-managed policy (1,300+, all versions). On a small test account it took 151 s, and every IAM check waited on it.

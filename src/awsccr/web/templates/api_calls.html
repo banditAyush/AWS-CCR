@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>API calls</h1>
+{% if not run %}
+<p class="lede">No scans yet. Start one from <a href="/e/{{ slug }}/scope">Scope</a>.</p>
+{% else %}
+<p class="lede">Every AWS API call made for scan <code>{{ run }}</code>: when, where, which operation, how it ended and how long it took. Request parameters and responses are never logged.</p>
+<nav class="subnav" aria-label="Result views">
+  <a href="/e/{{ slug }}/results?run={{ run }}">Checks</a>
+  <a href="/e/{{ slug }}/exposure?run={{ run }}">Exposure</a>
+  <a href="/e/{{ slug }}/attack-paths?run={{ run }}">Attack paths</a>
+  <a class="on" href="/e/{{ slug }}/api-calls?run={{ run }}" aria-current="page">API calls</a>
+</nav>
+<form method="get" class="filters">
+  <label>Run <select name="run" onchange="this.form.submit()">{% for r in runs|reverse %}<option {{ 'selected' if r == run }}>{{ r }}</option>{% endfor %}</select></label>
+  <label><input type="checkbox" name="errors" value="1" {{ 'checked' if errors_only }} onchange="this.form.submit()"> Errors only</label>
+</form>
+{% if doc is none %}
+<p class="alert">This scan has no API call log (it was written by an older version). Re-run the scan to record one.</p>
+{% else %}
+{% set s = doc.stats %}
+<div class="kpis compact">
+  <div class="kpi"><b class="num">{{ s.total }}</b><span>API calls</span></div>
+  <div class="kpi {{ 'sw-error' if s.errors }}"><b class="num">{{ s.errors }}</b><span>Failed calls</span></div>
+  <div class="kpi {{ 'sw-vulnerable' if s.mutating_calls_sent }}"><b class="num">{{ s.mutating_calls_sent }}</b><span>Calls that change anything</span></div>
+  <div class="kpi {{ 'sw-manual_review' if s.refused }}"><b class="num">{{ s.refused }}</b><span>Blocked before sending</span></div>
+  <div class="kpi"><b class="num">{{ doc.total_seconds }}s</b><span>Total time in AWS calls</span></div>
+</div>
+{% if s.mutating_calls_sent == 0 %}
+<p class="ok small">No call that creates, changes or deletes anything was sent. Every call was read-only, and you can match them against the client's CloudTrail (role session <code>awsccr-readonly-audit</code>).</p>
+{% endif %}
+{% if s.not_logged %}<p class="alert">{{ s.not_logged }} call(s) were made but not logged (log size cap reached).</p>{% endif %}
+<p class="small">Download: <a href="/e/{{ slug }}/file?path={{ rel }}/api_calls.json">api_calls.json</a> (every call) · <a href="/e/{{ slug }}/file?path={{ rel }}/api_calls_summary.csv">api_calls_summary.csv</a> (per operation){% if has_scan_log %} · <a href="/e/{{ slug }}/file?path={{ rel }}/scan.log">scan.log</a>{% endif %}</p>
+
+<h2>By operation <span class="muted">({{ doc.groups|length }}{% if errors_only %} with errors{% endif %})</span></h2>
+<div class="table-wrap flat"><table>
+  <thead><tr><th>Service · operation</th><th>Account · region</th><th class="num">Calls</th><th class="num">Pages</th><th class="num">Failed</th><th>Outcome</th><th class="num">Total time</th><th class="num">Slowest</th></tr></thead>
+  <tbody>
+  {% for g in doc.groups %}
+    <tr{% if g.errors %} class="row-error"{% endif %}>
+      <td><code>{{ g.service }}:{{ g.operation }}</code></td>
+      <td class="num">{{ g.account_id or '-' }}<br><span class="muted small">{{ g.region or 'global' }}</span></td>
+      <td class="num">{{ g.calls }}</td>
+      <td class="num">{{ g.pages }}</td>
+      <td class="num">{% if g.errors %}<b class="api-err">{{ g.errors }}</b>{% else %}0{% endif %}</td>
+      <td>{% for o in g.outcomes %}{% if o == 'ok' %}<span class="tag good">ok</span>{% else %}<span class="tag bad">{{ o }}</span>{% endif %} {% endfor %}</td>
+      <td class="num">{{ g.seconds }}s</td>
+      <td class="num">{{ g.slowest_ms }} ms</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="8" class="muted">{% if errors_only %}No failed calls.{% else %}No calls were logged for this scan.{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<h2>Slowest {% if errors_only %}failed {% endif %}calls</h2>
+<div class="table-wrap flat"><table>
+  <thead><tr><th>Time (UTC)</th><th>Service · operation</th><th>Account · region</th><th class="num">Pages</th><th>Outcome</th><th class="num">Duration</th></tr></thead>
+  <tbody>
+  {% for c in doc.slowest %}
+    <tr><td class="num">{{ c.ts[11:19] }}</td><td><code>{{ c.service }}:{{ c.operation }}</code></td>
+      <td class="num">{{ c.account_id or '-' }} · {{ c.region or 'global' }}</td><td class="num">{{ c.pages }}</td>
+      <td>{% if c.outcome == 'ok' %}<span class="tag good">ok</span>{% else %}<span class="tag bad">{{ c.outcome }}</span>{% endif %}</td>
+      <td class="num">{{ c.duration_ms }} ms</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% endif %}
+{% endblock %}
