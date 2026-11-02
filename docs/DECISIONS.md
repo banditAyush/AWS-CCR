@@ -1136,4 +1136,11 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
   - Why: it extends D-074, under which post-process steps never call AWS. It is outside the tracker because it adds no checks; results are reports, as in D-081 and D-082.
   - Each batch is approved by the user before it is built.
 - **Status:** step 1 stops here for the user's review of the catalog and its coverage mapping.
+- **Research round 2** (requested by the user, e.g. HackTricks):
+  - **New sources:** HackTricks Cloud AWS, InternalAllTheThings (PayloadsAllTheThings) AWS, SigmaHQ AWS CloudTrail rules, Elastic AWS detection rules, and the AWS GuardDuty finding-type documentation.
+  - **Additions:** 74 techniques; 108 existing entries gained sources, CloudTrail visibility and incidents.
+  - **Verified reference lists:** GuardDuty finding types (128) and Pacu module names (76) are recorded as `guardduty_finding_types_verified` and `pacu_modules_verified`. A test enforces that every per-entry `guardduty` name is on the verified list.
+  - **Weak references fixed:** the Datadog "persist" article, Invictus DangerDev and the exact Wiz SES article were fetched directly; Wiz threats now points at /all-techniques.
+  - **Licences:** HackTricks lists commercial use as an exception that needs the author's permission, so it is facts and ideas only, never text. Sigma rules are DRL 1.1 (attribution if rules are reused); Elastic rules are Elastic License 2.0 (facts only).
+  - **Not finished:** the agent was stopped at the 40-minute cut-off agreed with the user. CloudFox, ScoutSuite and Steampipe, the IR playbooks, the vulnerable labs (flaws, AWSGoat, Sadcloud, DVCA) and further threat research were not reached; they are a follow-up.
 

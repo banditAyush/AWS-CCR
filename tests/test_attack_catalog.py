@@ -78,5 +78,14 @@ def test_detection_never_needs_data_reads(doc: dict[str, Any]) -> None:
             assert d["api"] not in DATA_READ, (e["id"], d["api"])
 
 
+def test_guardduty_names_are_verified(doc: dict[str, Any]) -> None:
+    """GuardDuty finding types cited per entry must be confirmed from the AWS docs."""
+    verified = set(doc.get("guardduty_finding_types_verified") or [])
+    assert verified, "no verified GuardDuty finding types recorded"
+    for e in doc["techniques"]:
+        for name in e.get("guardduty") or []:
+            assert name in verified, (e["id"], name)
+
+
 def test_report_is_current() -> None:
     assert attack_coverage.main(["--check"]) == 0, "run python scripts/attack_coverage.py"
