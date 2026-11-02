@@ -57,6 +57,7 @@ KEEP_HOSTS = {
     "console.aws.amazon.com",
     "amazon.com",
     "github.com",
+    "rhinosecuritylabs.com",  # iam_analysis rule references (D-081)
 }
 SERVICE_PRINCIPAL_RE = re.compile(r"^[a-z0-9-]+\.amazonaws\.com$")  # lambda.amazonaws.com
 
@@ -165,6 +166,8 @@ def _client_parts(doc: Any) -> list[Any]:
     if not isinstance(doc, dict):
         return []
     parts: list[Any] = [doc.get("resources"), doc.get("evidence")]
+    # Run-level artifacts listing identities beyond ``resources`` (iam_analysis, D-081).
+    parts += [doc.get("principals"), doc.get("admins")]
     run = doc.get("run")
     if isinstance(run, dict):
         parts.append({"client_name": run.get("client")})
