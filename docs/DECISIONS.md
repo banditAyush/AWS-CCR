@@ -1144,3 +1144,12 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
   - **Licences:** HackTricks lists commercial use as an exception that needs the author's permission, so it is facts and ideas only, never text. Sigma rules are DRL 1.1 (attribution if rules are reused); Elastic rules are Elastic License 2.0 (facts only).
   - **Not finished:** the agent was stopped at the 40-minute cut-off agreed with the user. CloudFox, ScoutSuite and Steampipe, the IR playbooks, the vulnerable labs (flaws, AWSGoat, Sadcloud, DVCA) and further threat research were not reached; they are a follow-up.
 
+### D-089 Attack batch 1, group A: IAM escalation and credential rules from the catalog
+- **New IAM rules:** 21 privilege-escalation rules in `PRIVESC_RULES`. Plus 4 per-rule findings in a new `ATTACK_RULES` table, evaluated the same way: Windows password data, credential-vending APIs, EC2 instance export and CloudShell.
+  - Sources are pathfinding.cloud, HackTricks (facts only), CloudGoat, Stratus Red Team, Sigma and Elastic.
+  - They cover: service-specific credentials, SSH key upload, PassRole via launch templates/Auto Scaling/Spot, Lambda role swap, event-source hijack, CodeBuild StartBuild override, CloudFormation UpdateStack/change sets, PassRole into SageMaker jobs, Glue jobs, Step Functions, Scheduler/Pipes/EventBridge targets, CodePipeline, SSM Automation and less common compute, CodeDeploy deployments, ECS ExecuteCommand, EC2 Instance Connect, instance-profile swap, permissions-boundary removal, KMS policy rewrite/grants and Cognito SetIdentityPoolRoles.
+- **Catalog IDs on findings.** Each finding carries `attack_catalog_ids`, looked up at run time from the catalog's `coverage.refs` (`shared/attack_catalog.py`). The catalog stays the single source of truth; no technique ID is hard-coded.
+- **Conservative and noisier by design.** Rules check that the principal holds the actions, not that a privileged target exists (unchanged limitation of D-081). Common CI permissions such as `codebuild:StartBuild` will now be reported, at Medium.
+- **Coverage effect:** 23 catalog entries moved to covered or partial. Where the "who can" part is analysed but the target inventory needs new data (Step Functions, Scheduler, CodePipeline, SSM Automation, CodeDeploy, EC2 Instance Connect, Bedrock agents, Cognito), the entry is `partial` with a note.
+- **Tests:** every rule fires on one action per group and not when any group is missing; findings carry catalog IDs; the catalog refs check includes the new tables.
+

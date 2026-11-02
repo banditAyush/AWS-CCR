@@ -11,19 +11,19 @@ Coverage states: **covered** (an existing check or rule detects the enabling con
 | Tactic | covered | partial | rule_only | needs_data | out_of_scope | Total |
 |---|---:|---:|---:|---:|---:|---:|
 | initial-access | 5 | 10 | 0 | 7 | 0 | 22 |
-| execution | 0 | 3 | 2 | 4 | 0 | 9 |
-| persistence | 5 | 7 | 2 | 15 | 4 | 33 |
-| privilege-escalation | 14 | 8 | 9 | 21 | 0 | 52 |
+| execution | 2 | 3 | 1 | 3 | 0 | 9 |
+| persistence | 5 | 8 | 1 | 15 | 4 | 33 |
+| privilege-escalation | 26 | 10 | 1 | 15 | 0 | 52 |
 | defense-evasion | 3 | 7 | 0 | 3 | 1 | 14 |
-| credential-access | 4 | 4 | 3 | 9 | 5 | 25 |
+| credential-access | 6 | 4 | 1 | 9 | 5 | 25 |
 | discovery | 1 | 1 | 0 | 0 | 5 | 7 |
-| lateral-movement | 0 | 3 | 0 | 3 | 0 | 6 |
+| lateral-movement | 0 | 5 | 0 | 1 | 0 | 6 |
 | collection | 4 | 1 | 0 | 4 | 0 | 9 |
-| exfiltration | 2 | 5 | 1 | 4 | 1 | 13 |
+| exfiltration | 3 | 5 | 0 | 4 | 1 | 13 |
 | impact | 2 | 6 | 0 | 5 | 1 | 14 |
-| **all techniques** | **40** | **55** | **17** | **75** | **17** | **204** |
+| **all techniques** | **57** | **60** | **4** | **66** | **17** | **204** |
 
-Chains: 3 covered, 11 partial, 4 needs_data.
+Chains: 4 covered, 10 partial, 4 needs_data.
 
 ## New read-only data needed
 
@@ -35,18 +35,18 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | account | `account:GetAlternateContact`, `account:GetContactInformation`, `account:ListRegions` | ATK-DE-005, ATK-IM-008, ATK-PS-032 |
 | acm-pca | `acm-pca:ListCertificateAuthorities` | ATK-IM-011 |
 | airflow | `airflow:ListEnvironments` | ATK-EX-008 |
-| autoscaling | `autoscaling:DescribeAutoScalingGroups` | ATK-IA-013, ATK-PE-026 |
+| autoscaling | `autoscaling:DescribeAutoScalingGroups` | ATK-IA-013 |
 | backup | `backup:DescribeBackupVault`, `backup:ListBackupPlans` | ATK-IM-007 |
-| batch | `batch:DescribeJobDefinitions` | ATK-EX-005, ATK-EX-008 |
+| batch | `batch:DescribeJobDefinitions` | ATK-EX-008 |
 | bedrock | `bedrock:GetModelInvocationLoggingConfiguration`, `bedrock:ListFoundationModels` | ATK-CH-003, ATK-DE-009, ATK-IM-002 |
 | bedrock-agent | `bedrock-agent:ListAgentActionGroups`, `bedrock-agent:ListAgents`, `bedrock-agent:ListDataSources`, `bedrock-agent:ListKnowledgeBases` | ATK-CH-015, ATK-IM-014, ATK-PE-015 |
 | bedrock-agentcore-control | `bedrock-agentcore-control:ListCodeInterpreters` | ATK-PE-015 |
 | budgets | `budgets:DescribeBudgetActionsForAccount`, `budgets:DescribeBudgets` | ATK-IM-001, ATK-PE-048 |
 | ce | `ce:GetAnomalyMonitors` | ATK-IM-001 |
-| cloudformation | `cloudformation:DescribeStackSet`, `cloudformation:GetTemplate`, `cloudformation:ListStackSets`, `cloudformation:ListStacks` | ATK-CA-004, ATK-DI-007, ATK-PE-034 |
+| cloudformation | `cloudformation:GetTemplate` | ATK-CA-004, ATK-DI-007 |
 | cloudfront | `cloudfront:ListFunctions` | ATK-CO-008 |
 | cloudtrail | `cloudtrail:ListEventDataStores` | ATK-DE-001 |
-| codebuild | `codebuild:BatchGetProjects`, `codebuild:ListProjects`, `codebuild:ListSourceCredentials` | ATK-CA-004, ATK-CA-019, ATK-CH-012, ATK-IA-014, ATK-IA-022, ATK-PE-032, ATK-PS-013 |
+| codebuild | `codebuild:BatchGetProjects`, `codebuild:ListProjects`, `codebuild:ListSourceCredentials` | ATK-CA-004, ATK-CA-019, ATK-CH-012, ATK-IA-014, ATK-IA-022, ATK-PS-013 |
 | codecommit | `codecommit:ListRepositories` | ATK-PE-033 |
 | codedeploy | `codedeploy:BatchGetDeploymentGroups`, `codedeploy:ListApplications`, `codedeploy:ListDeploymentGroups` | ATK-EX-007 |
 | codepipeline | `codepipeline:GetPipeline`, `codepipeline:ListPipelines` | ATK-PE-033 |
@@ -56,25 +56,24 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | directconnect | `directconnect:DescribeDirectConnectGatewayAssociations` | ATK-PS-022 |
 | ds | `ds:DescribeDirectories` | ATK-PE-049 |
 | dynamodb | `dynamodb:GetResourcePolicy`, `dynamodb:ListExports` | ATK-CO-002, ATK-EF-012, ATK-PE-044 |
-| ec2 | `ec2:DescribeClientVpnAuthorizationRules`, `ec2:DescribeClientVpnEndpoints`, `ec2:DescribeExportTasks`, `ec2:DescribeIamInstanceProfileAssociations`, `ec2:DescribeImageAttribute`, `ec2:DescribeInstanceConnectEndpoints`, `ec2:DescribeReplaceRootVolumeTasks`, `ec2:DescribeSecurityGroupRules`, `ec2:DescribeSpotFleetRequests`, `ec2:DescribeSubnets`, `ec2:DescribeTrafficMirrorSessions`, `ec2:DescribeTrafficMirrorTargets`, `ec2:DescribeTransitGatewayAttachments`, `ec2:DescribeVpnConnections`, `ec2:GetAllowedImagesSettings`, `ec2:GetSerialConsoleAccessStatus` | ATK-CA-021, ATK-CO-006, ATK-EF-001, ATK-EF-008, ATK-EF-013, ATK-EX-002, ATK-EX-003, ATK-IA-004, ATK-IA-013, ATK-LM-001, ATK-LM-005, ATK-PS-021, ATK-PS-022 |
+| ec2 | `ec2:DescribeClientVpnAuthorizationRules`, `ec2:DescribeClientVpnEndpoints`, `ec2:DescribeIamInstanceProfileAssociations`, `ec2:DescribeImageAttribute`, `ec2:DescribeInstanceConnectEndpoints`, `ec2:DescribeReplaceRootVolumeTasks`, `ec2:DescribeSecurityGroupRules`, `ec2:DescribeSpotFleetRequests`, `ec2:DescribeSubnets`, `ec2:DescribeTrafficMirrorSessions`, `ec2:DescribeTrafficMirrorTargets`, `ec2:DescribeTransitGatewayAttachments`, `ec2:DescribeVpnConnections`, `ec2:GetAllowedImagesSettings`, `ec2:GetSerialConsoleAccessStatus` | ATK-CA-021, ATK-CO-006, ATK-EF-001, ATK-EF-008, ATK-EX-002, ATK-EX-003, ATK-IA-004, ATK-IA-013, ATK-LM-001, ATK-LM-005, ATK-PS-021, ATK-PS-022 |
 | ecr | `ecr:DescribeImageScanFindings`, `ecr:DescribePullThroughCacheRules`, `ecr:DescribeRegistry`, `ecr:DescribeRepositoryCreationTemplates`, `ecr:GetRegistryPolicy` | ATK-CA-022, ATK-EF-012, ATK-EX-001, ATK-PS-027 |
 | ecr-public | `ecr-public:DescribeRepositories`, `ecr-public:GetRepositoryPolicy` | ATK-LM-004 |
-| ecs | `ecs:DescribeTasks` | ATK-CA-023, ATK-PE-029 |
+| ecs | `ecs:DescribeTasks` | ATK-CA-023 |
 | eks | `eks:DescribeAccessEntry`, `eks:DescribePodIdentityAssociation`, `eks:ListAccessEntries`, `eks:ListAssociatedAccessPolicies`, `eks:ListIdentityProviderConfigs`, `eks:ListPodIdentityAssociations` | ATK-CA-009, ATK-PE-030, ATK-PE-031, ATK-PS-026 |
 | elasticbeanstalk | `elasticbeanstalk:DescribeApplicationVersions`, `elasticbeanstalk:DescribeConfigurationSettings` | ATK-CA-004, ATK-CA-014, ATK-PE-051 |
 | elasticfilesystem | `elasticfilesystem:DescribeFileSystemPolicy`, `elasticfilesystem:DescribeReplicationConfigurations` | ATK-CH-013, ATK-CO-002, ATK-EF-012, ATK-PE-044 |
 | es | `es:DescribeElasticsearchDomains`, `es:DescribeOutboundConnections` | ATK-CO-002, ATK-EF-012 |
 | events | `events:ListApiDestinations` | ATK-EF-009 |
 | glacier | `glacier:GetVaultAccessPolicy` | ATK-CA-013 |
-| glue | `glue:GetDevEndpoints` | ATK-EX-005 |
 | guardduty | `guardduty:GetAdministratorAccount`, `guardduty:GetFilter`, `guardduty:GetIPSet`, `guardduty:ListFilters`, `guardduty:ListIPSets`, `guardduty:ListPublishingDestinations` | ATK-DE-002 |
-| iam | `iam:GenerateServiceLastAccessedDetails`, `iam:GetOpenIDConnectProvider`, `iam:GetSAMLProvider`, `iam:GetServiceLastAccessedDetails`, `iam:ListOpenIDConnectProviders`, `iam:ListOrganizationsFeatures`, `iam:ListSAMLProviders`, `iam:ListServiceSpecificCredentials` | ATK-CA-009, ATK-CH-007, ATK-IA-005, ATK-IA-006, ATK-IA-015, ATK-IA-018, ATK-PE-023, ATK-PE-024, ATK-PE-042, ATK-PS-004, ATK-PS-033 |
+| iam | `iam:GenerateServiceLastAccessedDetails`, `iam:GetOpenIDConnectProvider`, `iam:GetSAMLProvider`, `iam:GetServiceLastAccessedDetails`, `iam:ListOpenIDConnectProviders`, `iam:ListOrganizationsFeatures`, `iam:ListSAMLProviders`, `iam:ListServiceSpecificCredentials` | ATK-CA-009, ATK-CH-007, ATK-IA-005, ATK-IA-006, ATK-IA-015, ATK-IA-018, ATK-PE-023, ATK-PE-042, ATK-PS-004, ATK-PS-033 |
 | identitystore | `identitystore:ListGroupMemberships`, `identitystore:ListUsers` | ATK-IA-015, ATK-PE-040 |
 | inspector2 | `inspector2:ListFindings` | ATK-IA-004 |
 | iot | `iot:DescribeRoleAlias`, `iot:ListProvisioningTemplates`, `iot:ListRoleAliases` | ATK-PE-050 |
-| kms | `kms:ListGrants` | ATK-PE-043, ATK-PS-028 |
+| kms | `kms:ListGrants` | ATK-PS-028 |
 | lakeformation | `lakeformation:GetDataLakeSettings`, `lakeformation:ListPermissions`, `lakeformation:ListResources` | ATK-PE-046 |
-| lambda | `lambda:GetLayerVersionPolicy`, `lambda:ListEventSourceMappings`, `lambda:ListLayers` | ATK-PE-028, ATK-PS-008 |
+| lambda | `lambda:GetLayerVersionPolicy`, `lambda:ListLayers` | ATK-PS-008 |
 | lightsail | `lightsail:GetBuckets`, `lightsail:GetInstancePortStates`, `lightsail:GetInstances`, `lightsail:GetRelationalDatabases` | ATK-CA-020 |
 | logs | `logs:DescribeAccountPolicies`, `logs:DescribeDestinations`, `logs:DescribeLogGroups`, `logs:DescribeSubscriptionFilters` | ATK-DE-011, ATK-EF-011 |
 | network-firewall | `network-firewall:DescribeFirewallPolicy`, `network-firewall:DescribeLoggingConfiguration`, `network-firewall:DescribeRuleGroup` | ATK-DE-010, ATK-EF-006 |
@@ -90,7 +89,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | route53resolver | `route53resolver:ListFirewallRuleGroupAssociations`, `route53resolver:ListResolverQueryLogConfigs`, `route53resolver:ListResolverRuleAssociations`, `route53resolver:ListResolverRules` | ATK-CO-007, ATK-DE-003, ATK-EF-006 |
 | s3 | `s3:GetBucketLifecycleConfiguration`, `s3:GetBucketReplication`, `s3:GetBucketWebsite`, `s3:ListAllMyBuckets` | ATK-DE-001, ATK-EF-004, ATK-IA-011, ATK-IA-019, ATK-IM-004, ATK-IM-009 |
 | sagemaker | `sagemaker:DescribeNotebookInstanceLifecycleConfig`, `sagemaker:DescribeUserProfile`, `sagemaker:ListNotebookInstanceLifecycleConfigs`, `sagemaker:ListUserProfiles` | ATK-EX-004, ATK-PE-035 |
-| scheduler | `scheduler:GetSchedule`, `scheduler:ListSchedules` | ATK-EX-005, ATK-PE-037 |
+| scheduler | `scheduler:GetSchedule`, `scheduler:ListSchedules` | ATK-PE-037 |
 | secretsmanager | `secretsmanager:DescribeSecret`, `secretsmanager:GetResourcePolicy` | ATK-CA-005, ATK-CA-013, ATK-CH-010, ATK-PE-044, ATK-PS-023 |
 | servicequotas | `servicequotas:ListServiceQuotas` | ATK-IM-001 |
 | ses | `ses:DescribeActiveReceiptRuleSet`, `ses:GetAccount`, `ses:ListReceiptRuleSets` | ATK-CO-009, ATK-IM-003 |
@@ -98,7 +97,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | sns | `sns:GetSMSAttributes`, `sns:GetSMSSandboxAccountStatus`, `sns:ListSubscriptions` | ATK-EF-010, ATK-IM-003 |
 | ssm | `ssm:DescribeActivations`, `ssm:DescribeDocument`, `ssm:DescribeDocumentPermission`, `ssm:DescribeInstanceInformation`, `ssm:DescribeMaintenanceWindowTasks`, `ssm:DescribeMaintenanceWindows`, `ssm:GetDocument`, `ssm:GetServiceSetting`, `ssm:ListAssociations`, `ssm:ListDocuments` | ATK-CA-018, ATK-EX-002, ATK-PE-039, ATK-PS-024, ATK-PS-031 |
 | sso-admin | `sso-admin:DescribePermissionSet`, `sso-admin:ListAccountAssignments`, `sso-admin:ListInstances`, `sso-admin:ListPermissionSets` | ATK-CH-016, ATK-IA-015, ATK-PE-022, ATK-PE-040, ATK-PS-014, ATK-PS-017 |
-| states | `states:DescribeStateMachine`, `states:ListStateMachines` | ATK-EX-005, ATK-PE-036 |
+| states | `states:DescribeStateMachine`, `states:ListStateMachines` | ATK-PE-036 |
 | synthetics | `synthetics:DescribeCanaries` | ATK-EX-008 |
 | wafv2 | `wafv2:GetWebACL`, `wafv2:ListIPSets`, `wafv2:ListResourcesForWebACL` | ATK-DE-010, ATK-IA-021 |
 
@@ -135,7 +134,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-IM-001 | Launch unusual or many EC2 instances (cryptomining) | impact | T1496.001, T1578.002, T1535 | Partly covered | `GUARDDUTY-01`, `iam:passrole_ec2`. Needs budget/anomaly alerts and service quotas (new data). | 2 |
 | ATK-EX-004 | SageMaker notebook lifecycle configuration code execution | execution | T1648 | Needs new read-only data | - | 0 |
 | ATK-PE-001 | Serverless code execution via existing Lambda (UpdateFunctionCode) | privilege-escalation | T1648 | Covered | `iam:lambda_update_function_code` | 0 |
-| ATK-EX-005 | Glue, Data Pipeline, EMR and Batch jobs as code-execution vehicles | execution | T1648 | Partly covered | `iam:passrole_glue_dev_endpoint`, `iam:glue_update_dev_endpoint`, `iam:passrole_datapipeline`. EMR and Batch paths are not modelled. | 0 |
+| ATK-EX-005 | Glue, Data Pipeline, EMR and Batch jobs as code-execution vehicles | execution | T1648 | Covered | `iam:glue_update_dev_endpoint`, `iam:passrole_datapipeline`, `iam:passrole_glue_dev_endpoint`, `iam:passrole_glue_job`, `iam:passrole_other_compute` | 0 |
 | ATK-PE-002 | Privesc: iam:CreatePolicyVersion | privilege-escalation | T1098.003 | Covered | `iam:create_policy_version` | 0 |
 | ATK-PE-003 | Privesc: iam:SetDefaultPolicyVersion (rollback to permissive version) | privilege-escalation | T1098.003 | Covered | `iam:set_default_policy_version` | 0 |
 | ATK-PE-004 | Privesc: attach or put policies on users, groups or roles | privilege-escalation | T1098.003 | Covered | `iam:attach_user_policy`, `iam:attach_group_policy`, `iam:attach_role_policy`, `iam:put_user_policy`, `iam:put_group_policy`, `iam:put_role_policy` | 0 |
@@ -147,11 +146,11 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-PE-010 | Privesc: iam:PassRole + Lambda create and invoke or event-source trigger | privilege-escalation | T1648 | Covered | `iam:passrole_lambda` | 0 |
 | ATK-PE-011 | Privesc: iam:PassRole + CloudFormation CreateStack or UpdateStack | privilege-escalation | T1098.003 | Covered | `iam:passrole_cloudformation`, `CFN-01` | 0 |
 | ATK-PE-012 | Privesc: iam:PassRole + CodeBuild project | privilege-escalation | T1648 | Covered | `iam:passrole_codebuild` | 0 |
-| ATK-PE-013 | Privesc: iam:PassRole + SageMaker notebook, training or processing job | privilege-escalation | T1648 | Partly covered | `iam:passrole_sagemaker_notebook`. Training and processing job variants are not modelled. | 0 |
+| ATK-PE-013 | Privesc: iam:PassRole + SageMaker notebook, training or processing job | privilege-escalation | T1648 | Covered | `iam:passrole_sagemaker_jobs`, `iam:passrole_sagemaker_notebook` | 0 |
 | ATK-PE-014 | Privesc: iam:PassRole + ECS task or service (also Fargate) | privilege-escalation | T1648 | Covered | `iam:passrole_ecs` | 0 |
-| ATK-PE-015 | Privesc: iam:PassRole + Bedrock AgentCore code interpreter or agent action groups | privilege-escalation | T1648 | Needs new read-only data | IAM rule over collected policies; no new data needed. | 0 |
-| ATK-PE-016 | Privesc: cognito-identity:SetIdentityPoolRoles | privilege-escalation | T1098.003 | Needs new read-only data | IAM rule over collected policies. | 0 |
-| ATK-LM-001 | Privesc: EC2 Instance Connect or serial console SSH key push | lateral-movement | T1021.008, T1098.004 | Needs new read-only data | IAM rule (ec2-instance-connect:SendSSHPublicKey, SendSerialConsoleSSHPublicKey). | 0 |
+| ATK-PE-015 | Privesc: iam:PassRole + Bedrock AgentCore code interpreter or agent action groups | privilege-escalation | T1648 | Partly covered | `iam:passrole_other_compute`. Who can pass roles to Bedrock agents and AgentCore is analysed; existing agents need bedrock-agent data. | 0 |
+| ATK-PE-016 | Privesc: cognito-identity:SetIdentityPoolRoles | privilege-escalation | T1098.003 | Partly covered | `iam:cognito_set_identity_pool_roles`. Who can set identity pool roles is analysed; identity pools themselves need cognito-identity data. | 0 |
+| ATK-LM-001 | Privesc: EC2 Instance Connect or serial console SSH key push | lateral-movement | T1021.008, T1098.004 | Partly covered | `iam:ec2_instance_connect`. Who can push keys is analysed; serial console status and EIC endpoints need new data. | 0 |
 | ATK-PE-017 | Privesc: Lambda-based policy-applying function abuse | privilege-escalation | T1648 | Partly covered | `LAMBDA-02`, `iam:lambda_update_function_code` | 0 |
 | ATK-PE-018 | Obfuscated or hidden admin policy | privilege-escalation | T1098.003 | Partly covered | `IAM-05`, `IAM-06`. Admin detection uses effective actions; NotAction/NotResource tricks need dedicated tests. | 0 |
 | ATK-LM-002 | Assume role in other org accounts via OrganizationAccountAccessRole | lateral-movement | T1078.004, T1021.007 | Needs new read-only data | Needs Organizations data and member role inventory. | 0 |
@@ -181,7 +180,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-CA-003 | Secrets in Lambda environment variables | credential-access | T1552.001 | Partly covered | `LAMBDA-05`. Secret-scanning check waits on the user's tracker rows (Package F). | 1 |
 | ATK-CA-004 | Secrets in ECS task definitions, Beanstalk env, CodeBuild env, CloudFormation params | credential-access | T1552.001 | Partly covered | `ECS-10`. ECS covered; Beanstalk, CodeBuild and CloudFormation wait on Package F. | 0 |
 | ATK-CA-005 | Bulk retrieval of Secrets Manager or SSM SecureString | credential-access | T1555.006 | Needs new read-only data | IAM rule: who can read many secrets (secretsmanager:GetSecretValue on *). | 1 |
-| ATK-CA-006 | Retrieve EC2 Windows password data | credential-access | T1552 | Rule missing (data already collected) | IAM rule (ec2:GetPasswordData). | 0 |
+| ATK-CA-006 | Retrieve EC2 Windows password data | credential-access | T1552 | Covered | `iam:ec2_windows_password` | 0 |
 | ATK-CA-007 | Credentials in Terraform state or code in S3 | credential-access | T1552.001, T1530 | Out of scope (runtime only) | Needs reading object contents, which the tool never does. | 2 |
 | ATK-CA-008 | Steal credentials from Lambda runtime or ECS task metadata | credential-access | T1552.005 | Out of scope (runtime only) | Runtime only; exposure plus role privilege is covered by attack paths. | 1 |
 | ATK-CA-009 | EKS IRSA or Pod Identity and node role abuse | credential-access | T1552.005, T1528 | Partly covered | `EKS-05`, `ap:eks_public_admin_nodes` | 2 |
@@ -196,7 +195,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-DI-006 | Enumerate services via AWS Backup or Resource Explorer | discovery | T1580 | Out of scope (runtime only) | Runtime only. | 0 |
 | ATK-LM-003 | Cross-account role assumption with harvested creds | lateral-movement | T1021.007, T1078.004 | Partly covered | `IAM-10`, `ap:iam_cross_account_privileged` | 1 |
 | ATK-LM-004 | Abuse ECR to move laterally (image poisoning) | lateral-movement | T1525 | Partly covered | `ECR-01`. Who can push images to repositories used by privileged workloads needs an IAM+ECS join rule. | 0 |
-| ATK-LM-005 | EC2 Instance Connect and serial console across many instances | lateral-movement | T1021.008 | Needs new read-only data | - | 0 |
+| ATK-LM-005 | EC2 Instance Connect and serial console across many instances | lateral-movement | T1021.008 | Partly covered | `iam:ec2_instance_connect`. Who can push keys is analysed; serial console status needs ec2:GetSerialConsoleAccessStatus. | 0 |
 | ATK-LM-006 | ECS takeover via container instance and task rescheduling | lateral-movement | - | Partly covered | `ECS-08`, `ap:ecs_public_privileged_container` | 0 |
 | ATK-CO-001 | Data from public or over-permissive S3 buckets | collection | T1530, T1619 | Covered | `S3-01`, `S3-02`, `S3-05`, `ap:s3_public_weak_bucket` | 3 |
 | ATK-CO-002 | Data from other cloud data stores (DynamoDB, RDS, EFS, OpenSearch, Redshift) | collection | T1213.006, T1530 | Partly covered | `RDS-01`, `REDSHIFT-02`, `ap:data_store_public_unencrypted`, `ap:data_store_public_open_sg`. OpenSearch has no collector yet. | 0 |
@@ -260,7 +259,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-CO-009 | SES receipt rule inbound email interception | collection | - | Needs new read-only data | - | 0 |
 | ATK-PS-023 | Secrets Manager rotation Lambda swap or rotation disable | persistence | T1098.001 | Needs new read-only data | - | 0 |
 | ATK-PS-024 | SSM State Manager association or maintenance window persistence | persistence | T1651 | Needs new read-only data | - | 0 |
-| ATK-PS-025 | EventBridge scheduled task or undeclared ECS service persistence | persistence | T1546 | Rule missing (data already collected) | - | 0 |
+| ATK-PS-025 | EventBridge scheduled task or undeclared ECS service persistence | persistence | T1546 | Partly covered | `iam:passrole_scheduler`. Who can plant scheduled tasks is analysed; existing rules and schedules are not inventoried. | 0 |
 | ATK-PS-026 | EKS aws-auth ConfigMap or OIDC identity provider backdoor | persistence | T1098.003 | Needs new read-only data | aws-auth is in-cluster (not visible); access entries and OIDC providers need new data. | 0 |
 | ATK-PS-027 | ECR registry policy, replication or repository creation template backdoor | persistence | T1525 | Needs new read-only data | - | 0 |
 | ATK-PS-028 | KMS eternal grant or key policy backdoor | persistence | T1098.003 | Partly covered | `KMS-02`. Exposed key policies are flagged; grants need kms:ListGrants. | 0 |
@@ -271,32 +270,32 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-CA-020 | Lightsail credential and key retrieval | credential-access | T1552 | Needs new read-only data | - | 0 |
 | ATK-CA-021 | Site-to-Site VPN pre-shared key disclosure | credential-access | T1552 | Needs new read-only data | - | 0 |
 | ATK-CA-022 | ECR pull-through cache upstream credential exposure | credential-access | T1552 | Needs new read-only data | - | 0 |
-| ATK-PE-024 | Privesc: iam:CreateServiceSpecificCredential or ResetServiceSpecificCredential | privilege-escalation | T1098.001 | Rule missing (data already collected) | IAM rule over collected policies. | 0 |
-| ATK-PE-025 | Privesc: iam:UploadSSHPublicKey (CodeCommit SSH as another user) | privilege-escalation | T1098.004 | Rule missing (data already collected) | IAM rule over collected policies. | 0 |
-| ATK-PE-026 | Privesc: iam:PassRole + launch template, Auto Scaling or Spot request | privilege-escalation | T1098.003, T1578.002 | Rule missing (data already collected) | IAM rule over collected policies. | 0 |
-| ATK-PE-027 | Privesc: Lambda execution role swap (UpdateFunctionConfiguration + PassRole) | privilege-escalation | T1648, T1098.003 | Rule missing (data already collected) | IAM rule over collected policies. | 0 |
-| ATK-PE-028 | Lambda event source mapping hijack | privilege-escalation | T1546, T1648 | Rule missing (data already collected) | IAM rule (lambda:CreateEventSourceMapping / UpdateEventSourceMapping). | 0 |
-| ATK-PE-029 | Privesc: ECS ExecuteCommand into a running task to use its task role | privilege-escalation | T1651, T1552.005 | Partly covered | `iam:passrole_ecs`. Needs an IAM rule over ecs:ExecuteCommand joined with task roles. | 0 |
+| ATK-PE-024 | Privesc: iam:CreateServiceSpecificCredential or ResetServiceSpecificCredential | privilege-escalation | T1098.001 | Covered | `iam:service_specific_credential` | 0 |
+| ATK-PE-025 | Privesc: iam:UploadSSHPublicKey (CodeCommit SSH as another user) | privilege-escalation | T1098.004 | Covered | `iam:upload_ssh_public_key` | 0 |
+| ATK-PE-026 | Privesc: iam:PassRole + launch template, Auto Scaling or Spot request | privilege-escalation | T1098.003, T1578.002 | Covered | `iam:passrole_launch_template` | 0 |
+| ATK-PE-027 | Privesc: Lambda execution role swap (UpdateFunctionConfiguration + PassRole) | privilege-escalation | T1648, T1098.003 | Covered | `iam:lambda_role_swap` | 0 |
+| ATK-PE-028 | Lambda event source mapping hijack | privilege-escalation | T1546, T1648 | Covered | `iam:lambda_event_source_hijack` | 0 |
+| ATK-PE-029 | Privesc: ECS ExecuteCommand into a running task to use its task role | privilege-escalation | T1651, T1552.005 | Covered | `iam:ecs_execute_command`, `iam:passrole_ecs` | 0 |
 | ATK-CA-023 | ECScape, cross-task credential theft on shared ECS-on-EC2 hosts | credential-access | T1552.005 | Needs new read-only data | - | 0 |
 | ATK-PE-030 | Privesc: EKS access entry creation or update to cluster-admin | privilege-escalation | T1098.003 | Needs new read-only data | - | 0 |
 | ATK-PE-031 | Privesc: EKS Pod Identity association with PassRole | privilege-escalation | T1098.003 | Needs new read-only data | - | 0 |
-| ATK-PE-032 | Privesc: CodeBuild StartBuild with buildspec or environment override (no PassRole) | privilege-escalation | T1648, T1098.003 | Rule missing (data already collected) | IAM rule (codebuild:StartBuild with overrides); project roles need codebuild data for the join. | 0 |
+| ATK-PE-032 | Privesc: CodeBuild StartBuild with buildspec or environment override (no PassRole) | privilege-escalation | T1648, T1098.003 | Covered | `iam:codebuild_start_build_override` | 0 |
 | ATK-IA-022 | CodeBuild webhook filter allowing untrusted pull-request builds | initial-access | - | Needs new read-only data | - | 1 |
-| ATK-PE-033 | Privesc: poison CodePipeline source or create pipeline with PassRole | privilege-escalation | T1098.003 | Needs new read-only data | - | 0 |
-| ATK-EX-007 | Privesc: CodeDeploy CreateDeployment to run code on fleet instances | execution | T1651 | Needs new read-only data | - | 0 |
-| ATK-PE-034 | Privesc: CloudFormation UpdateStack, change sets or StackSets using the existing stack role | privilege-escalation | T1098.003, T1578.002 | Partly covered | `iam:passrole_cloudformation`, `CFN-01`. Needs an IAM rule for UpdateStack/change sets without PassRole. | 0 |
+| ATK-PE-033 | Privesc: poison CodePipeline source or create pipeline with PassRole | privilege-escalation | T1098.003 | Partly covered | `iam:passrole_codepipeline`. Who can create or change pipelines is analysed; pipeline sources and roles need codepipeline data. | 0 |
+| ATK-EX-007 | Privesc: CodeDeploy CreateDeployment to run code on fleet instances | execution | T1651 | Partly covered | `iam:codedeploy_deployment`. Who can deploy is analysed; deployment groups and their instances need codedeploy data. | 0 |
+| ATK-PE-034 | Privesc: CloudFormation UpdateStack, change sets or StackSets using the existing stack role | privilege-escalation | T1098.003, T1578.002 | Covered | `CFN-01`, `iam:cloudformation_update_stack`, `iam:passrole_cloudformation` | 0 |
 | ATK-PE-035 | Privesc: SageMaker presigned URL into an existing notebook or Studio domain | privilege-escalation | T1648, T1552.005 | Needs new read-only data | - | 0 |
-| ATK-PE-036 | Privesc: Step Functions state machine with PassRole or definition update | privilege-escalation | T1648, T1098.003 | Needs new read-only data | - | 0 |
-| ATK-PE-037 | Privesc: EventBridge Scheduler or Pipes with PassRole | privilege-escalation | T1098.003 | Needs new read-only data | - | 0 |
-| ATK-PE-038 | Privesc: iam:PassRole to less common compute services | privilege-escalation | T1098.003, T1648 | Rule missing (data already collected) | IAM rule over collected policies. | 0 |
+| ATK-PE-036 | Privesc: Step Functions state machine with PassRole or definition update | privilege-escalation | T1648, T1098.003 | Partly covered | `iam:passrole_step_functions`. Who can create or update state machines with PassRole is analysed; existing state machines and their roles need states:ListStateMachines. | 0 |
+| ATK-PE-037 | Privesc: EventBridge Scheduler or Pipes with PassRole | privilege-escalation | T1098.003 | Partly covered | `iam:passrole_scheduler`. Who can create schedules, pipes or rule targets with PassRole is analysed; existing schedules need scheduler/pipes data. | 0 |
+| ATK-PE-038 | Privesc: iam:PassRole to less common compute services | privilege-escalation | T1098.003, T1648 | Covered | `iam:passrole_other_compute` | 0 |
 | ATK-EX-008 | Code execution in existing managed workloads under stored roles | execution | T1648, T1651 | Needs new read-only data | - | 0 |
-| ATK-PE-039 | Privesc: SSM Automation runbook with a privileged assume role | privilege-escalation | T1651, T1098.003 | Needs new read-only data | - | 0 |
+| ATK-PE-039 | Privesc: SSM Automation runbook with a privileged assume role | privilege-escalation | T1651, T1098.003 | Partly covered | `iam:passrole_ssm_automation`. Who can run automation with PassRole is analysed; custom runbooks need ssm document data. | 0 |
 | ATK-PS-031 | SSM hybrid activation or Default Host Management Configuration hijack | persistence | T1098.003, T1098.001 | Needs new read-only data | - | 0 |
 | ATK-PE-040 | Privesc: Identity Center permission set modification | privilege-escalation | T1098.003 | Needs new read-only data | - | 0 |
 | ATK-PE-041 | Privesc: Organizations delegated administrator or account creation pivot | privilege-escalation | T1199, T1098.003 | Needs new read-only data | - | 0 |
 | ATK-PE-042 | Privesc: sts:AssumeRoot centralized root sessions into member accounts | privilege-escalation | T1078.004, T1548.005 | Needs new read-only data | - | 0 |
-| ATK-PE-043 | Privesc: KMS key policy rewrite or grant creation | privilege-escalation | T1098.003 | Partly covered | `KMS-02`. Needs an IAM rule over kms:PutKeyPolicy / CreateGrant. | 0 |
-| ATK-PE-044 | Resource policy self-grant (S3, Secrets Manager, ECR, SNS, SQS, EFS, DynamoDB, Lambda, SSM parameters) | privilege-escalation | T1098.003 | Partly covered | `S3-01`, `ECR-01`, `SNS-03`, `SQS-02`, `LAMBDA-07`, `KMS-02`. Exposed policies are flagged; who can rewrite them needs an IAM rule. | 0 |
+| ATK-PE-043 | Privesc: KMS key policy rewrite or grant creation | privilege-escalation | T1098.003 | Covered | `KMS-02`, `iam:kms_policy_rewrite` | 0 |
+| ATK-PE-044 | Resource policy self-grant (S3, Secrets Manager, ECR, SNS, SQS, EFS, DynamoDB, Lambda, SSM parameters) | privilege-escalation | T1098.003 | Partly covered | `ECR-01`, `KMS-02`, `LAMBDA-07`, `S3-01`, `SNS-03`, `SQS-02`, `iam:resource_policy_change_on_all_resources`. Who can rewrite resource policies on all resources is analysed; resource-scoped grants and Secrets Manager/EFS/DynamoDB policies are not. | 0 |
 | ATK-PE-045 | Privesc: RDS or Redshift credential reset and IAM-based database credentials | privilege-escalation | T1098.001 | Needs new read-only data | - | 0 |
 | ATK-PE-046 | Privesc: Lake Formation administrator or grant abuse | privilege-escalation | T1098.003 | Needs new read-only data | - | 0 |
 | ATK-PE-047 | Privesc: Cognito user pool admin actions and group IAM roles | privilege-escalation | T1098.003, T1136.003 | Needs new read-only data | - | 0 |
@@ -307,13 +306,13 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-PS-032 | Account contact or alternate-contact hijack | persistence | T1098 | Needs new read-only data | - | 0 |
 | ATK-IM-013 | Route 53 domain transfer or auth code theft | impact | - | Needs new read-only data | - | 0 |
 | ATK-CA-024 | Domain controller EBS snapshot (cloud shadow copy) to extract NTDS.dit | credential-access | T1578.001 | Partly covered | `EC2-01`. Public snapshots are flagged; who can snapshot a domain controller needs an IAM + EC2 join rule. | 0 |
-| ATK-CA-025 | Credential-returning API inventory (non-IAM credential vending) | credential-access | T1528 | Rule missing (data already collected) | IAM rule: principals allowed credential-vending APIs. | 0 |
-| ATK-EF-013 | EC2 instance export to S3 (CreateInstanceExportTask) | exfiltration | T1537 | Rule missing (data already collected) | IAM rule over collected policies. | 0 |
-| ATK-EX-009 | AWS CloudShell used for sensitive operations | execution | T1651 | Rule missing (data already collected) | IAM rule: who has cloudshell:* with privileged roles. | 0 |
+| ATK-CA-025 | Credential-returning API inventory (non-IAM credential vending) | credential-access | T1528 | Covered | `iam:credential_vending` | 0 |
+| ATK-EF-013 | EC2 instance export to S3 (CreateInstanceExportTask) | exfiltration | T1537 | Covered | `iam:ec2_instance_export` | 0 |
+| ATK-EX-009 | AWS CloudShell used for sensitive operations | execution | T1651 | Covered | `iam:cloudshell_access` | 0 |
 | ATK-DE-012 | Disable EBS encryption by default | defense-evasion | T1685 | Covered | `EC2-02` | 0 |
 | ATK-DE-013 | Network ACL or route table modification to open paths | defense-evasion | T1685 | Partly covered | `VPC-01`, `VPC-04`, `VPC-05`, `VPC-07`. Route tables are not evaluated. | 0 |
 | ATK-DE-014 | EKS control-plane audit logging disabled | defense-evasion | T1685.002 | Covered | `EKS-04` | 0 |
-| ATK-PE-052 | Privesc: remove or replace a permissions boundary | privilege-escalation | T1098.003 | Rule missing (data already collected) | IAM rule (iam:DeleteUserPermissionsBoundary / PutRolePermissionsBoundary ...). | 0 |
+| ATK-PE-052 | Privesc: remove or replace a permissions boundary | privilege-escalation | T1098.003 | Covered | `iam:permissions_boundary_removal` | 0 |
 | ATK-PS-033 | Bedrock API key phantom IAM users | persistence | T1098.001, T1136.003 | Needs new read-only data | Needs iam:ListServiceSpecificCredentials. | 0 |
 | ATK-IM-014 | Bedrock knowledge base or agent configuration poisoning | impact | - | Needs new read-only data | - | 0 |
 
@@ -331,7 +330,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-CH-008 | Chain: Cognito unauthenticated identity to data or privesc | ATK-IA-010 → ATK-IA-009 → ATK-CO-001 | Needs new read-only data | - |
 | ATK-CH-009 | Chain: CloudGoat cloud_breach_s3 (reverse proxy to IMDS to S3) | ATK-CA-001 → ATK-CO-001 | Covered | `ap:ec2_imdsv1_privileged_role` |
 | ATK-CH-010 | Chain: CloudGoat data_secrets and ec2_ssrf (user data, IMDS, Lambda env, Secrets Manager) | ATK-CA-002 → ATK-CA-001 → ATK-CA-003 → ATK-CA-005 | Partly covered | `ap:ec2_user_data_secrets`, `ap:ec2_imdsv1_privileged_role` |
-| ATK-CH-011 | Chain: CloudGoat iam_privesc_by_attachment (instance profile swap) | ATK-PE-009 → ATK-IM-010 | Partly covered | Needs an IAM rule for iam:AddRoleToInstanceProfile + ec2:AssociateIamInstanceProfile. |
+| ATK-CH-011 | Chain: CloudGoat iam_privesc_by_attachment (instance profile swap) | ATK-PE-009 → ATK-IM-010 | Covered | `iam:instance_profile_swap` |
 | ATK-CH-012 | Chain: CloudGoat codebuild_secrets and rds_snapshot (CodeBuild env to RDS snapshot restore) | ATK-CA-004 → ATK-EF-002 → ATK-CO-002 | Partly covered | `RDS-03` |
 | ATK-CH-013 | Chain: CloudGoat ecs_efs_attack (ECS backdoor, tag abuse, SSM, EFS mount) | ATK-PE-014 → ATK-EX-002 → ATK-CO-002 | Partly covered | `iam:passrole_ecs` |
 | ATK-CH-014 | Chain: CloudGoat static (public S3 JS overwrite to credential capture) | ATK-IA-011 → ATK-IA-003 | Partly covered | `S3-01` |

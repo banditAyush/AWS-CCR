@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING, Any
 from awsccr.core.aws_helpers import AwsCallError
 from awsccr.core.postprocess import PostContext, step
 from awsccr.services.iam.collector import IamCollector
+from awsccr.shared import attack_catalog
 from awsccr.shared.iam_policy import (
     ADMIN_POLICY_SUFFIX,
     AuthorizationDetails,
@@ -69,6 +70,8 @@ CATEGORIES = (FULL_ADMIN, PRIVESC, DATA_EXFIL, RESOURCE_EXPOSURE, INFRA_MOD, CRE
 PASS_ROLE = "iam:PassRole"  # noqa: S105 (an IAM action name, not a password)
 RHINO = "https://rhinosecuritylabs.com/aws/aws-privilege-escalation-methods-mitigation/"
 CLOUDSPLAINING = "https://github.com/salesforce/cloudsplaining"
+PATHFINDING = "https://pathfinding.cloud/"
+HACKTRICKS = "https://cloud.hacktricks.wiki/en/pentesting-cloud/aws-security/index.html"
 
 LIMITATIONS = (
     "Permission boundaries, service control policies, resource control policies, session "
@@ -184,6 +187,123 @@ PRIVESC_RULES: tuple[Rule, ...] = (
           ("codebuild:StartBuild", "codebuild:StartBuildBatch")),
          "Create a CodeBuild project with a privileged service role and run a build.",
          "https://github.com/nccgroup/PMapper", "High"),
+    # ---- attack catalog batch 1 (D-089); technique IDs come from data/attack_catalog.yaml
+    Rule(PRIVESC, "service_specific_credential",
+         (("iam:CreateServiceSpecificCredential", "iam:ResetServiceSpecificCredential"),),
+         "Create or reset service-specific credentials (CodeCommit, Keyspaces, Bedrock API "
+         "keys) for another user and act as them in that service.", PATHFINDING, "Medium"),
+    Rule(PRIVESC, "upload_ssh_public_key", _one("iam:UploadSSHPublicKey"),
+         "Upload an SSH key for another user and use their CodeCommit access.",
+         PATHFINDING, "Medium"),
+    Rule(PRIVESC, "passrole_launch_template",
+         (("iam:PassRole",),
+          ("autoscaling:CreateAutoScalingGroup", "autoscaling:UpdateAutoScalingGroup",
+           "autoscaling:CreateLaunchConfiguration", "ec2:CreateLaunchTemplateVersion",
+           "ec2:RequestSpotInstances", "ec2:RequestSpotFleet", "ec2:CreateFleet")),
+         "Launch instances with a privileged instance profile through a launch template, "
+         "Auto Scaling group or Spot request instead of RunInstances.", PATHFINDING, "High"),
+    Rule(PRIVESC, "lambda_role_swap", _one("iam:PassRole", "lambda:UpdateFunctionConfiguration"),
+         "Swap an existing function's execution role for a privileged one.", PATHFINDING, "High"),
+    Rule(PRIVESC, "lambda_event_source_hijack",
+         (("lambda:CreateEventSourceMapping", "lambda:UpdateEventSourceMapping"),),
+         "Point a queue or stream at a function (or redirect an existing trigger) to run it "
+         "with its role or divert its data.", HACKTRICKS, "Medium"),
+    Rule(PRIVESC, "codebuild_start_build_override",
+         (("codebuild:StartBuild", "codebuild:StartBuildBatch", "codebuild:UpdateProject"),),
+         "Start a build of an existing project with a buildspec or environment override (or "
+         "change the project) and run code as its service role, no PassRole needed.",
+         PATHFINDING, "Medium"),
+    Rule(PRIVESC, "cloudformation_update_stack",
+         (("cloudformation:UpdateStack", "cloudformation:CreateChangeSet",
+           "cloudformation:UpdateStackSet", "cloudformation:UpdateStackInstances"),),
+         "Update an existing stack (or change set, StackSet) so its service role provisions "
+         "anything, no PassRole needed.", PATHFINDING, "High"),
+    Rule(PRIVESC, "passrole_sagemaker_jobs",
+         (("iam:PassRole",),
+          ("sagemaker:CreateTrainingJob", "sagemaker:CreateProcessingJob",
+           "sagemaker:CreateHyperParameterTuningJob", "sagemaker:CreateTransformJob")),
+         "Run a SageMaker training or processing job with a privileged role.",
+         PATHFINDING, "High"),
+    Rule(PRIVESC, "passrole_glue_job",
+         (("iam:PassRole",), ("glue:CreateJob", "glue:UpdateJob", "glue:CreateSession")),
+         "Create or update a Glue job (or interactive session) with a privileged role.",
+         PATHFINDING, "High"),
+    Rule(PRIVESC, "passrole_step_functions",
+         (("iam:PassRole",), ("states:CreateStateMachine", "states:UpdateStateMachine")),
+         "Create or update a Step Functions state machine whose role calls any AWS API.",
+         PATHFINDING, "High"),
+    Rule(PRIVESC, "passrole_scheduler",
+         (("iam:PassRole",),
+          ("scheduler:CreateSchedule", "scheduler:UpdateSchedule", "pipes:CreatePipe",
+           "pipes:UpdatePipe", "events:PutTargets")),
+         "Create an EventBridge schedule, pipe or rule target that runs with a privileged role "
+         "(also a persistence mechanism).", PATHFINDING, "High"),
+    Rule(PRIVESC, "passrole_codepipeline",
+         (("iam:PassRole",), ("codepipeline:CreatePipeline", "codepipeline:UpdatePipeline")),
+         "Create or change a pipeline whose role deploys or runs anything.", PATHFINDING, "High"),
+    Rule(PRIVESC, "passrole_ssm_automation", _one("iam:PassRole", "ssm:StartAutomationExecution"),
+         "Run an SSM Automation runbook with a privileged assume role.", PATHFINDING, "High"),
+    Rule(PRIVESC, "passrole_other_compute",
+         (("iam:PassRole",),
+          ("apprunner:CreateService", "apprunner:UpdateService", "batch:RegisterJobDefinition",
+           "elasticmapreduce:RunJobFlow", "emr-serverless:CreateApplication",
+           "imagebuilder:CreateImagePipeline", "gamelift:CreateFleet",
+           "bedrock-agentcore:CreateCodeInterpreter", "bedrock:CreateAgent",
+           "datasync:CreateTask", "kinesisanalytics:CreateApplication")),
+         "Pass a privileged role to a less common compute service and run code with it.",
+         PATHFINDING, "High"),
+    Rule(PRIVESC, "codedeploy_deployment",
+         (("codedeploy:CreateDeployment", "codedeploy:UpdateDeploymentGroup"),),
+         "Deploy code to every instance of an existing deployment group and use their "
+         "instance-profile credentials.", HACKTRICKS, "Medium"),
+    Rule(PRIVESC, "ecs_execute_command", _one("ecs:ExecuteCommand"),
+         "Open a shell in a running ECS task and use its task role.", PATHFINDING, "High"),
+    Rule(PRIVESC, "ec2_instance_connect",
+         (("ec2-instance-connect:SendSSHPublicKey",
+           "ec2-instance-connect:SendSerialConsoleSSHPublicKey"),),
+         "Push a temporary SSH key to an instance (or its serial console), log in and use its "
+         "instance-profile credentials.", PATHFINDING, "High"),
+    Rule(PRIVESC, "instance_profile_swap",
+         (("iam:PassRole",),
+          ("ec2:AssociateIamInstanceProfile", "ec2:ReplaceIamInstanceProfileAssociation",
+           "iam:AddRoleToInstanceProfile")),
+         "Attach a privileged role to an instance the principal already controls.",
+         "https://github.com/RhinoSecurityLabs/cloudgoat", "High"),
+    Rule(PRIVESC, "permissions_boundary_removal",
+         (("iam:DeleteUserPermissionsBoundary", "iam:DeleteRolePermissionsBoundary",
+           "iam:PutUserPermissionsBoundary", "iam:PutRolePermissionsBoundary"),),
+         "Remove or replace the permissions boundary that limits a principal.",
+         PATHFINDING, "High"),
+    Rule(PRIVESC, "cognito_set_identity_pool_roles",
+         _one("iam:PassRole", "cognito-identity:SetIdentityPoolRoles"),
+         "Set a privileged role as an identity pool's (unauthenticated) role and obtain its "
+         "credentials through Cognito.", PATHFINDING, "High"),
+    Rule(PRIVESC, "kms_policy_rewrite", (("kms:PutKeyPolicy", "kms:CreateGrant"),),
+         "Rewrite a key policy or create a grant to use (or lock out) a KMS key.",
+         HACKTRICKS, "Medium"),
+)  # fmt: skip
+
+# Per-rule findings outside privilege escalation (attack catalog batch 1, D-089).
+ATTACK_RULES: tuple[Rule, ...] = (
+    Rule(CREDENTIALS, "ec2_windows_password", _one("ec2:GetPasswordData"),
+         "Retrieve the encrypted Administrator password of Windows instances.",
+         "https://stratus-red-team.cloud/attack-techniques/AWS/aws.credential-access.ec2-get-password-data/",
+         "Medium"),
+    Rule(CREDENTIALS, "credential_vending",
+         (("sts:GetFederationToken", "redshift:GetClusterCredentials",
+           "redshift-serverless:GetCredentials", "rds-db:Connect",
+           "lightsail:GetInstanceAccessDetails", "cognito-identity:GetCredentialsForIdentity",
+           "sso:GetRoleCredentials", "eks:GetToken"),),
+         "Obtain credentials from a non-IAM credential-vending API.", HACKTRICKS, "Low"),
+    Rule(DATA_EXFIL, "ec2_instance_export", _one("ec2:CreateInstanceExportTask"),
+         "Export a whole instance (its disks) to an S3 bucket.",
+         "https://github.com/elastic/detection-rules", "Medium"),
+    Rule(CREDENTIALS, "cloudshell_access",
+         (("cloudshell:CreateEnvironment", "cloudshell:CreateSession",
+           "cloudshell:StartEnvironment", "cloudshell:PutCredentials"),),
+         "Use CloudShell: a browser shell that runs with the principal's credentials from an "
+         "AWS address (bypasses source-IP conditions) with a persistent home directory.",
+         "https://github.com/SigmaHQ/sigma/tree/master/rules/cloud/aws", "Low"),
 )  # fmt: skip
 
 # Sensitive actions granted on all resources (Cloudsplaining-style). One finding per
@@ -415,6 +535,7 @@ class Finding:
             "related_check_ids": self.related_check_ids,
             "related_checks": ", ".join(self.related_check_ids),
             "reference": self.rule.reference,
+            "attack_catalog_ids": attack_catalog.ids_for(f"iam:{self.rule.name}"),
         }
 
 
@@ -599,7 +720,7 @@ def analyse_principal(
         return result
 
     ev = Evaluator(sources)
-    for rule in PRIVESC_RULES:
+    for rule in PRIVESC_RULES + ATTACK_RULES:
         grants = ev.rule_grants(rule)
         if grants:
             add(rule, grants, [g.action for g in grants])

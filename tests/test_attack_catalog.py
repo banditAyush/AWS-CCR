@@ -9,7 +9,7 @@ import pytest
 
 from awsccr.core.catalog import default_catalog
 from awsccr.shared.attack_paths import RULES
-from awsccr.shared.iam_analysis import PRIVESC_RULES
+from awsccr.shared.iam_analysis import ACTION_RULES, ATTACK_RULES, PRIVESC_RULES
 from scripts import attack_coverage
 
 ID_RE = re.compile(r"^ATK-(IA|EX|PS|PE|DE|CA|DI|LM|CO|EF|IM|CH)-\d{3}$")
@@ -53,7 +53,7 @@ def test_sources_resolve(doc: dict[str, Any]) -> None:
 def test_refs_point_at_real_checks_and_rules(doc: dict[str, Any]) -> None:
     checks = {c.check_id for c in default_catalog().all()}
     paths = {r.name for r in RULES}
-    iam = {r.name for r in PRIVESC_RULES}
+    iam = {r.name for r in PRIVESC_RULES + ATTACK_RULES + ACTION_RULES}
     for e in doc["techniques"]:
         for ref in e["coverage"]["refs"]:
             if ref.startswith("ap:"):

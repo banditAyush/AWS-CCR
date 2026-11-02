@@ -95,15 +95,38 @@ def findings(a: ia.IamAnalysis, name: str) -> dict[str, ia.Finding]:
 
 
 def test_rule_table_is_well_formed() -> None:
-    names = [r.name for r in ia.PRIVESC_RULES + ia.ACTION_RULES]
+    names = [r.name for r in ia.PRIVESC_RULES + ia.ATTACK_RULES + ia.ACTION_RULES]
     assert len(names) == len(set(names))
-    for r in ia.PRIVESC_RULES + ia.ACTION_RULES:
+    for r in ia.PRIVESC_RULES + ia.ATTACK_RULES + ia.ACTION_RULES:
         assert r.category in ia.CATEGORIES and r.groups and r.description and r.reference
         assert all(":" in a for a in r.actions)
     catalog_ids = {e.check_id for e in default_catalog().active()}
     related = {*ia.USER_DEFAULT_CHECKS, *ia.TRUST_CHECKS.values()}
     related |= {c for v in (*ia.USER_CHECKS.values(), *ia.ROLE_CHECKS.values()) for c in v}
     assert related <= catalog_ids
+
+
+@pytest.mark.parametrize("rule", ia.PRIVESC_RULES + ia.ATTACK_RULES, ids=lambda r: r.name)
+def test_every_rule_fires_on_its_minimum_actions(rule: ia.Rule) -> None:
+    """One action from each group is enough; dropping any group removes the finding."""
+    granted = [g[0] for g in rule.groups]
+    a = ia.analyse(details(users=[user("u", inline("p", allow(granted)))]), ACCT)
+    assert rule.name in findings(a, "u")
+    for i in range(len(rule.groups)):
+        partial = [x for j, x in enumerate(granted) if j != i]
+        if not partial:
+            continue
+        b = ia.analyse(details(users=[user("u", inline("p", allow(partial)))]), ACCT)
+        assert rule.name not in findings(b, "u")
+
+
+def test_findings_carry_attack_catalog_ids() -> None:
+    a = ia.analyse(
+        details(users=[user("u", inline("p", allow(["iam:PassRole", "ec2:RunInstances"])))]),
+        ACCT,
+    )
+    row = findings(a, "u")["passrole_ec2"].as_resource()
+    assert "ATK-PE-009" in row["attack_catalog_ids"]
 
 
 def test_step_is_registered() -> None:

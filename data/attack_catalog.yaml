@@ -1556,12 +1556,13 @@ techniques:
   - Scope PassRole by iam:PassedToService and role ARN
   - Remove legacy Glue dev endpoints
   coverage:
-    state: partial
+    state: covered
     refs:
-    - iam:passrole_glue_dev_endpoint
     - iam:glue_update_dev_endpoint
     - iam:passrole_datapipeline
-    note: EMR and Batch paths are not modelled.
+    - iam:passrole_glue_dev_endpoint
+    - iam:passrole_glue_job
+    - iam:passrole_other_compute
   sources:
   - rhino_privesc
   - iamvuln
@@ -1968,10 +1969,10 @@ techniques:
   prevent:
   - Scope PassRole
   coverage:
-    state: partial
+    state: covered
     refs:
+    - iam:passrole_sagemaker_jobs
     - iam:passrole_sagemaker_notebook
-    note: Training and processing job variants are not modelled.
   sources:
   - iamvuln
   - pathfinding
@@ -2040,9 +2041,11 @@ techniques:
   - Scope PassRole
   - Least privilege agent roles
   coverage:
-    state: needs_data
-    refs: []
-    note: IAM rule over collected policies; no new data needed.
+    state: partial
+    refs:
+    - iam:passrole_other_compute
+    note: Who can pass roles to Bedrock agents and AgentCore is analysed; existing agents need bedrock-agent
+      data.
   sources:
   - pathfinding
   - cloudgoat
@@ -2069,9 +2072,11 @@ techniques:
   - Trust conditions on aud and amr
   - Restrict the action
   coverage:
-    state: needs_data
-    refs: []
-    note: IAM rule over collected policies.
+    state: partial
+    refs:
+    - iam:cognito_set_identity_pool_roles
+    note: Who can set identity pool roles is analysed; identity pools themselves need cognito-identity
+      data.
   sources:
   - pathfinding
   - hacktricks
@@ -2106,9 +2111,10 @@ techniques:
   - Disable serial console access
   - Tag-scope Instance Connect
   coverage:
-    state: needs_data
-    refs: []
-    note: IAM rule (ec2-instance-connect:SendSSHPublicKey, SendSerialConsoleSSHPublicKey).
+    state: partial
+    refs:
+    - iam:ec2_instance_connect
+    note: Who can push keys is analysed; serial console status and EIC endpoints need new data.
   sources:
   - stratus
   - iamvuln
@@ -3293,9 +3299,9 @@ techniques:
   - Restrict the action
   - Use SSM Fleet Manager
   coverage:
-    state: rule_only
-    refs: []
-    note: IAM rule (ec2:GetPasswordData).
+    state: covered
+    refs:
+    - iam:ec2_windows_password
   sources:
   - stratus
   - elastic_aws
@@ -3852,8 +3858,10 @@ techniques:
   prevent:
   - Tag-scoped permissions
   coverage:
-    state: needs_data
-    refs: []
+    state: partial
+    refs:
+    - iam:ec2_instance_connect
+    note: Who can push keys is analysed; serial console status needs ec2:GetSerialConsoleAccessStatus.
   sources:
   - stratus
   - hacktricks
@@ -6079,9 +6087,9 @@ techniques:
   prevent:
   - Scope PassRole
   coverage:
-    state: partial
-    refs: []
-    note: Needs an IAM rule for iam:AddRoleToInstanceProfile + ec2:AssociateIamInstanceProfile.
+    state: covered
+    refs:
+    - iam:instance_profile_swap
   sources:
   - cloudgoat
   incidents: []
@@ -6980,8 +6988,10 @@ techniques:
   - Inventory scheduled targets
   - restrict ECS service creation
   coverage:
-    state: rule_only
-    refs: []
+    state: partial
+    refs:
+    - iam:passrole_scheduler
+    note: Who can plant scheduled tasks is analysed; existing rules and schedules are not inventoried.
   sources:
   - hacktricks
   incidents: []
@@ -7330,9 +7340,9 @@ techniques:
   - Restrict both actions to self (aws:username condition)
   - SCP deny for long-term Bedrock API keys
   coverage:
-    state: rule_only
-    refs: []
-    note: IAM rule over collected policies.
+    state: covered
+    refs:
+    - iam:service_specific_credential
   sources:
   - hacktricks
   incidents: []
@@ -7356,9 +7366,9 @@ techniques:
   prevent:
   - Scope the action to the caller (aws:username policy variable)
   coverage:
-    state: rule_only
-    refs: []
-    note: IAM rule over collected policies.
+    state: covered
+    refs:
+    - iam:upload_ssh_public_key
   sources:
   - hacktricks
   incidents: []
@@ -7394,9 +7404,9 @@ techniques:
   - Restrict iam:PassRole with iam:PassedToService and resource ARNs
   - Pin ASGs to explicit template versions
   coverage:
-    state: rule_only
-    refs: []
-    note: IAM rule over collected policies.
+    state: covered
+    refs:
+    - iam:passrole_launch_template
   sources:
   - hacktricks
   - pathfinding
@@ -7427,9 +7437,9 @@ techniques:
   - Constrain PassRole to specific roles per function
   - Code signing for Lambda
   coverage:
-    state: rule_only
-    refs: []
-    note: IAM rule over collected policies.
+    state: covered
+    refs:
+    - iam:lambda_role_swap
   sources:
   - hacktricks
   - pathfinding
@@ -7460,9 +7470,9 @@ techniques:
   - Restrict mapping APIs
   - use lambda:FunctionArn conditions
   coverage:
-    state: rule_only
-    refs: []
-    note: IAM rule (lambda:CreateEventSourceMapping / UpdateEventSourceMapping).
+    state: covered
+    refs:
+    - iam:lambda_event_source_hijack
   sources:
   - hacktricks
   - pathfinding
@@ -7498,10 +7508,10 @@ techniques:
   - scope ecs:ExecuteCommand by cluster and tag
   - log exec sessions
   coverage:
-    state: partial
+    state: covered
     refs:
+    - iam:ecs_execute_command
     - iam:passrole_ecs
-    note: Needs an IAM rule over ecs:ExecuteCommand joined with task roles.
   sources:
   - hacktricks
   - pathfinding
@@ -7633,9 +7643,9 @@ techniques:
   - Scope StartBuild and UpdateProject by project ARN
   - least-privilege service roles per project
   coverage:
-    state: rule_only
-    refs: []
-    note: IAM rule (codebuild:StartBuild with overrides); project roles need codebuild data for the join.
+    state: covered
+    refs:
+    - iam:codebuild_start_build_override
   sources:
   - hacktricks
   - pathfinding
@@ -7704,8 +7714,11 @@ techniques:
   - approval stages
   - scope PassRole
   coverage:
-    state: needs_data
-    refs: []
+    state: partial
+    refs:
+    - iam:passrole_codepipeline
+    note: Who can create or change pipelines is analysed; pipeline sources and roles need codepipeline
+      data.
   sources:
   - hacktricks
   incidents: []
@@ -7733,8 +7746,10 @@ techniques:
   - Restrict deployment APIs
   - approve revisions through pipelines only
   coverage:
-    state: needs_data
-    refs: []
+    state: partial
+    refs:
+    - iam:codedeploy_deployment
+    note: Who can deploy is analysed; deployment groups and their instances need codedeploy data.
   sources:
   - hacktricks
   - pathfinding
@@ -7771,11 +7786,11 @@ techniques:
   - restrict update APIs to pipeline roles
   - scope StackSet admin roles
   coverage:
-    state: partial
+    state: covered
     refs:
-    - iam:passrole_cloudformation
     - CFN-01
-    note: Needs an IAM rule for UpdateStack/change sets without PassRole.
+    - iam:cloudformation_update_stack
+    - iam:passrole_cloudformation
   sources:
   - hacktricks
   - pathfinding
@@ -7840,8 +7855,11 @@ techniques:
   - Scope PassRole to states.amazonaws.com and specific roles
   - least-privilege state machine roles
   coverage:
-    state: needs_data
-    refs: []
+    state: partial
+    refs:
+    - iam:passrole_step_functions
+    note: Who can create or update state machines with PassRole is analysed; existing state machines and
+      their roles need states:ListStateMachines.
   sources:
   - hacktricks
   - pathfinding
@@ -7877,8 +7895,11 @@ techniques:
   - Scope PassRole
   - least-privilege scheduler roles
   coverage:
-    state: needs_data
-    refs: []
+    state: partial
+    refs:
+    - iam:passrole_scheduler
+    note: Who can create schedules, pipes or rule targets with PassRole is analysed; existing schedules
+      need scheduler/pipes data.
   sources:
   - hacktricks
   - pathfinding
@@ -7909,9 +7930,9 @@ techniques:
   - Always scope PassRole by resource and iam:PassedToService
   - avoid admin roles trusting service principals
   coverage:
-    state: rule_only
-    refs: []
-    note: IAM rule over collected policies.
+    state: covered
+    refs:
+    - iam:passrole_other_compute
   sources:
   - hacktricks
   - pathfinding
@@ -7984,8 +8005,10 @@ techniques:
   - restrict document updates
   - document permissions not shared
   coverage:
-    state: needs_data
-    refs: []
+    state: partial
+    refs:
+    - iam:passrole_ssm_automation
+    note: Who can run automation with PassRole is analysed; custom runbooks need ssm document data.
   sources:
   - hacktricks
   - pathfinding
@@ -8155,10 +8178,10 @@ techniques:
   - Key policies that do not delegate kms:PutKeyPolicy
   - kms:GrantIsForAWSResource condition
   coverage:
-    state: partial
+    state: covered
     refs:
     - KMS-02
-    note: Needs an IAM rule over kms:PutKeyPolicy / CreateGrant.
+    - iam:kms_policy_rewrite
   sources:
   - hacktricks
   incidents: []
@@ -8201,13 +8224,15 @@ techniques:
   coverage:
     state: partial
     refs:
-    - S3-01
     - ECR-01
+    - KMS-02
+    - LAMBDA-07
+    - S3-01
     - SNS-03
     - SQS-02
-    - LAMBDA-07
-    - KMS-02
-    note: Exposed policies are flagged; who can rewrite them needs an IAM rule.
+    - iam:resource_policy_change_on_all_resources
+    note: Who can rewrite resource policies on all resources is analysed; resource-scoped grants and Secrets
+      Manager/EFS/DynamoDB policies are not.
   sources:
   - hacktricks
   incidents: []
@@ -8542,9 +8567,9 @@ techniques:
   - Avoid service wildcards
   - explicitly deny credential-returning actions where not needed
   coverage:
-    state: rule_only
-    refs: []
-    note: 'IAM rule: principals allowed credential-vending APIs.'
+    state: covered
+    refs:
+    - iam:credential_vending
   sources:
   - internalallthethings_aws
   - hacktricks
@@ -8570,9 +8595,9 @@ techniques:
   prevent:
   - SCP deny CreateInstanceExportTask and ExportImage where not used
   coverage:
-    state: rule_only
-    refs: []
-    note: IAM rule over collected policies.
+    state: covered
+    refs:
+    - iam:ec2_instance_export
   sources:
   - sigma_aws
   - elastic_aws
@@ -8599,9 +8624,9 @@ techniques:
   prevent:
   - Deny cloudshell:* for roles that do not need it
   coverage:
-    state: rule_only
-    refs: []
-    note: 'IAM rule: who has cloudshell:* with privileged roles.'
+    state: covered
+    refs:
+    - iam:cloudshell_access
   sources:
   - elastic_aws
   incidents: []
@@ -8719,9 +8744,9 @@ techniques:
   - Deny boundary changes except to admins
   - require iam:PermissionsBoundary condition on create
   coverage:
-    state: rule_only
-    refs: []
-    note: IAM rule (iam:DeleteUserPermissionsBoundary / PutRolePermissionsBoundary ...).
+    state: covered
+    refs:
+    - iam:permissions_boundary_removal
   sources:
   - elastic_aws
   incidents: []
