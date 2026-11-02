@@ -250,6 +250,7 @@
 | D1 | Attack signals (trust & config) (D-090) | done |
 | C1 | Multi-hop role chains (D-091) | done |
 | B1 | Defense evasion rules + detection posture (D-092) | done |
+| CL | Pentest checklist coverage (D-093) | done |
 | F | Secrets checks (Lambda env, CFN params/outputs, Glue args, CodeBuild) | waiting on the user's tracker rows |
 
 ## Next action

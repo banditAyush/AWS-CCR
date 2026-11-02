@@ -16,6 +16,17 @@ Signals (one row per resource and signal):
 - ``external_lambda_layer``: function uses a layer published by another account.
 - ``cloudfront_s3_origin_not_owned``: CloudFront S3 origin bucket not owned by the
   account (dangling bucket takeover, or a third-party bucket).
+- ``inactive_access_key`` (D-093): an IAM user access key that exists but is inactive;
+  anyone with ``iam:UpdateAccessKey`` can re-enable it (credential report).
+- ``two_active_access_keys`` (D-093): an IAM user with both access keys active
+  (a second key is a common persistence backdoor; credential report).
+- ``permissive_old_policy_version`` (D-093): a customer-managed policy keeps a
+  non-default version that grants more than the default (rollback risk with
+  ``iam:SetDefaultPolicyVersion``).
+- ``s3_acl_public_write`` (D-093): a bucket ACL grants WRITE, WRITE_ACP or FULL_CONTROL
+  to AllUsers or AuthenticatedUsers.
+- ``ecr_mutable_tags`` (D-093): an ECR repository allows image tags to be overwritten
+  (a pushed image can silently replace a deployed tag).
 
 Findings link to the attack catalog through ``sig:<signal>`` refs (``ids_for``).
 Written as ``attack_signals.json`` / ``attack_signals.csv`` next to ``summary.json``.
@@ -33,6 +44,8 @@ from typing import TYPE_CHECKING, Any
 from awsccr.core.postprocess import PostContext, step
 from awsccr.services.cf.collector import CloudFrontCollector
 from awsccr.services.ec2.collector import INACTIVE_STATES, Ec2Collector
+from awsccr.services.ecr.collector import EcrCollector
+from awsccr.services.iam.collector import ROOT_USER, IamCollector
 from awsccr.services.lambda_.collector import LambdaCollector
 from awsccr.services.s3.collector import S3Collector
 from awsccr.shared import iam_analysis as iam_mod
@@ -43,10 +56,12 @@ from awsccr.shared.iam_policy import (
     AuthorizationDetails,
     allows_action,
     as_list,
+    is_full_admin,
     is_service_linked,
     normalize_document,
     statements,
 )
+from awsccr.shared.s3 import PUBLIC_GROUPS, WRITE_PERMISSIONS
 
 if TYPE_CHECKING:
     from awsccr.core.runner import RunResult
@@ -60,6 +75,11 @@ WILDCARD_TRUST = "wildcard_trust_principal"
 IMDS_HOP_LIMIT = "imds_hop_limit"
 EXTERNAL_LAYER = "external_lambda_layer"
 CF_S3_NOT_OWNED = "cloudfront_s3_origin_not_owned"
+INACTIVE_KEY = "inactive_access_key"
+TWO_ACTIVE_KEYS = "two_active_access_keys"
+OLD_POLICY_VERSION = "permissive_old_policy_version"
+S3_ACL_PUBLIC_WRITE = "s3_acl_public_write"
+ECR_MUTABLE_TAGS = "ecr_mutable_tags"
 SIGNALS: tuple[str, ...] = (
     OIDC_NO_SUB,
     COGNITO_NO_AUD,
@@ -67,6 +87,11 @@ SIGNALS: tuple[str, ...] = (
     IMDS_HOP_LIMIT,
     EXTERNAL_LAYER,
     CF_S3_NOT_OWNED,
+    INACTIVE_KEY,
+    TWO_ACTIVE_KEYS,
+    OLD_POLICY_VERSION,
+    S3_ACL_PUBLIC_WRITE,
+    ECR_MUTABLE_TAGS,
 )
 SEVERITIES = ("Critical", "High", "Medium", "Low")
 
@@ -78,6 +103,11 @@ RELATED: dict[str, tuple[str, ...]] = {
     IMDS_HOP_LIMIT: ("EC2-04",),
     EXTERNAL_LAYER: ("LAMBDA-03",),
     CF_S3_NOT_OWNED: ("CF-06",),
+    INACTIVE_KEY: ("IAM-13",),
+    TWO_ACTIVE_KEYS: ("IAM-08", "IAM-13"),
+    OLD_POLICY_VERSION: (),
+    S3_ACL_PUBLIC_WRITE: ("S3-02", "S3-05"),
+    ECR_MUTABLE_TAGS: ("ECR-01",),
 }
 
 LIMITATIONS = (
@@ -96,7 +126,39 @@ LIMITATIONS = (
     "A CloudFront S3 origin outside this account's bucket list may be deleted (takeover "
     "risk) or owned by a third party; bucket existence is not probed.",
     "AMIs shared from other accounts are not covered.",
+    "Access key signals read the IAM credential report (root keys are left to IAM-03); "
+    "it can be up to four hours old.",
+    "Old policy versions are compared with the default by action only: resources and "
+    "conditions are ignored, and only customer-managed policies are read.",
+    "Public bucket ACL write grants are flagged even when Block Public Access would block "
+    "new public ACLs; a BucketOwnerEnforced bucket (ACLs disabled) is kept at Low.",
 )
+
+# IAM write actions that let a principal change permissions or credentials. A
+# non-default policy version granting any of these (when the default does not) is High.
+IAM_WRITE_ACTIONS = (
+    "iam:AddUserToGroup",
+    "iam:AttachGroupPolicy",
+    "iam:AttachRolePolicy",
+    "iam:AttachUserPolicy",
+    "iam:CreateAccessKey",
+    "iam:CreateLoginProfile",
+    "iam:CreatePolicyVersion",
+    "iam:CreateRole",
+    "iam:CreateUser",
+    "iam:DeleteRolePermissionsBoundary",
+    "iam:DeleteUserPermissionsBoundary",
+    "iam:PassRole",
+    "iam:PutGroupPolicy",
+    "iam:PutRolePolicy",
+    "iam:PutUserPolicy",
+    "iam:SetDefaultPolicyVersion",
+    "iam:UpdateAccessKey",
+    "iam:UpdateAssumeRolePolicy",
+    "iam:UpdateLoginProfile",
+)
+KEY_SLOTS = ("1", "2")
+NOT_SET = frozenset({"", "n/a", "not_supported", "no_information"})
 
 OIDC_ACTION = "sts:AssumeRoleWithWebIdentity"
 ASSUME_ACTIONS = ("sts:AssumeRole", OIDC_ACTION, "sts:AssumeRoleWithSAML")
@@ -446,6 +508,79 @@ def s3_origins(dist: dict[str, Any]) -> list[tuple[str, str, str]]:
     return out
 
 
+def access_keys(row: dict[str, str]) -> list[dict[str, Any]]:
+    """Access keys present in a credential-report row (a key exists when it was rotated)."""
+    keys = []
+    for n in KEY_SLOTS:
+        rotated = str(row.get(f"access_key_{n}_last_rotated") or "").strip()
+        if rotated.lower() in NOT_SET:
+            continue
+        keys.append(
+            {
+                "key_slot": int(n),
+                "active": str(row.get(f"access_key_{n}_active") or "").lower() == "true",
+                "last_rotated": rotated,
+                "last_used": str(row.get(f"access_key_{n}_last_used_date") or ""),
+            }
+        )
+    return keys
+
+
+def _allow_patterns(doc: Any) -> tuple[set[str], set[frozenset[str]]]:
+    """(Action patterns, NotAction sets) of a document's Allow statements."""
+    actions: set[str] = set()
+    not_actions: set[frozenset[str]] = set()
+    for stmt in statements(doc):
+        if stmt.get("Effect") != "Allow":
+            continue
+        if "NotAction" in stmt:
+            not_actions.add(frozenset(str(a).lower() for a in as_list(stmt["NotAction"])))
+        else:
+            actions.update(str(a) for a in as_list(stmt.get("Action")))
+    return actions, not_actions
+
+
+def broader_version(default: Any, version: Any) -> dict[str, Any] | None:
+    """How a non-default version grants more than the default, else ``None``.
+
+    Action level only (resources and conditions are ignored). A version is broader
+    when it grants full admin, an IAM write action, an action pattern the default does
+    not cover, or a NotAction statement the default does not have.
+    """
+    admin = is_full_admin(version) and not is_full_admin(default)
+    iam_write = sorted(
+        a for a in IAM_WRITE_ACTIONS if allows_action(version, a) and not allows_action(default, a)
+    )
+    actions, not_actions = _allow_patterns(version)
+    _, default_not = _allow_patterns(default)
+    extra = sorted(a for a in actions if not allows_action(default, a))
+    extra_not = [n for n in not_actions if n not in default_not]
+    if not (admin or iam_write or extra or extra_not):
+        return None
+    return {
+        "grants_admin": admin,
+        "iam_write_actions": iam_write,
+        "extra_action_patterns": len(extra),
+        "extra_not_action_statements": len(extra_not),
+    }
+
+
+def mutable_tags(repo: dict[str, Any]) -> bool:
+    """True unless the repository's tags are fully immutable (missing means MUTABLE)."""
+    return str(repo.get("imageTagMutability") or "MUTABLE").upper() != "IMMUTABLE"
+
+
+def public_write_grants(acl: dict[str, Any]) -> list[dict[str, str]]:
+    """Grants of WRITE, WRITE_ACP or FULL_CONTROL to AllUsers / AuthenticatedUsers."""
+    out = []
+    for grant in acl.get("Grants") or []:
+        uri = (grant.get("Grantee") or {}).get("URI")
+        perm = str(grant.get("Permission") or "")
+        if uri in PUBLIC_GROUPS and perm in WRITE_PERMISSIONS:
+            out.append({"grantee": PUBLIC_GROUPS[uri], "permission": perm})
+    return out
+
+
 # ------------------------------------------------------------------ the step
 
 
@@ -667,6 +802,214 @@ class Signals:
                     ),
                 )
 
+    def _privileged(self, acct: Account, arn: str) -> bool | None:
+        """Whether a principal is admin or can escalate; ``None`` when IAM data is absent."""
+        caps = self.capabilities(acct)
+        if caps is None:
+            return None
+        p = caps.get(arn)
+        if p is None:
+            return False
+        cats = set(p.get("categories") or [])
+        return bool(p.get("is_admin")) or bool({iam_mod.FULL_ADMIN, iam_mod.PRIVESC} & cats)
+
+    def credential_report(self, acct: Account) -> None:
+        home = self.inv.run.info.global_home_region
+        rows = self.inv.fetch(
+            "iam_credential_report", IamCollector, "credential_report", acct, home
+        )
+        for row in rows:
+            user = str(row.get("user") or "")
+            if not user or user == ROOT_USER:
+                continue  # root keys: IAM-03
+            keys = access_keys(row)
+            if not keys:
+                continue
+            arn = str(row.get("arn") or "")
+            ident = {
+                "resource_type": "iam-user",
+                "resource_name": user,
+                "resource_id": user,
+                "resource_arn": arn,
+                "account_id": acct.account_id,
+                "region": GLOBAL,
+            }
+            privileged = self._privileged(acct, arn)
+            who = " The user is an administrator or can escalate privileges." if privileged else ""
+            inactive = [k for k in keys if not k["active"]]
+            if inactive:
+                self.add(
+                    ident,
+                    Hit(
+                        INACTIVE_KEY,
+                        "Medium" if privileged else "Low",
+                        f"User has {len(inactive)} inactive access key(s) that still exist: "
+                        "anyone allowed iam:UpdateAccessKey on the user can re-enable one "
+                        f"and use it. Delete keys that are no longer needed.{who}",
+                        {
+                            "inactive_keys": inactive,
+                            "user_privileged": privileged,
+                        },
+                    ),
+                )
+            active = [k for k in keys if k["active"]]
+            if len(active) >= 2:
+                self.add(
+                    ident,
+                    Hit(
+                        TWO_ACTIVE_KEYS,
+                        "Medium",
+                        "User has two active access keys: a second key is a common "
+                        "persistence backdoor and doubles the credentials to protect. "
+                        f"Confirm both are needed.{who}",
+                        {"active_keys": active, "user_privileged": privileged},
+                    ),
+                )
+
+    def policy_versions(self, acct: Account) -> None:
+        details = self.auth_details(acct)
+        if details is None:
+            return
+        for arn, versions in sorted(details.policy_versions.items()):
+            default = details.policy_documents.get(arn) or {}
+            broader = []
+            for ver in versions:
+                diff = broader_version(default, ver.get("document") or {})
+                if diff:
+                    broader.append(
+                        {
+                            "version_id": ver.get("version_id", ""),
+                            "create_date": ver.get("create_date", ""),
+                            **diff,
+                        }
+                    )
+            if not broader:
+                continue
+            high = any(b["grants_admin"] or b["iam_write_actions"] for b in broader)
+            ids = ", ".join(str(b["version_id"]) for b in broader)
+            name = details.policy_names.get(arn) or arn.rsplit("/", 1)[-1]
+            self.add(
+                {
+                    "resource_type": "iam-policy",
+                    "resource_name": name,
+                    "resource_id": arn,
+                    "resource_arn": arn,
+                    "account_id": acct.account_id,
+                    "region": GLOBAL,
+                },
+                Hit(
+                    OLD_POLICY_VERSION,
+                    "High" if high else "Medium",
+                    f"Customer-managed policy keeps non-default version(s) {ids} that grant "
+                    + ("administrator or IAM write access " if high else "actions ")
+                    + "the default version does not: anyone allowed "
+                    "iam:SetDefaultPolicyVersion can roll back to it. Delete unused versions.",
+                    {
+                        "versions": broader,
+                        "non_default_versions": len(versions),
+                    },
+                ),
+            )
+
+    def bucket_acls(self, acct: Account) -> None:
+        if self.bucket_names(acct) is None:
+            return  # already recorded as not collected / failed
+        home = self.inv.run.info.global_home_region
+        col = self.inv.collector(S3Collector, acct, home)
+        cached = col.peek("buckets") if col else None
+        buckets = cached[1] if cached and cached[0] else []
+        for bucket in buckets:
+            name = str(bucket.get("Name") or "")
+            try:
+                acl = self.inv.fetch(
+                    "s3_bucket_acl", S3Collector, ("get_bucket_acl", name), acct, home,
+                    detail=True,
+                )  # fmt: skip
+            except Missing:
+                continue
+            grants = public_write_grants(acl or {})
+            if not grants:
+                continue
+            own = col.peek(("get_bucket_ownership_controls", name)) if col else None
+            rules = (
+                (((own[1] or {}).get("OwnershipControls") or {}).get("Rules") or [])
+                if own and own[0]
+                else []
+            )
+            disabled = any(r.get("ObjectOwnership") == "BucketOwnerEnforced" for r in rules)
+            region_memo = col.peek(("region", name)) if col else None
+            region = str(
+                bucket.get("BucketRegion")
+                or (region_memo[1] if region_memo and region_memo[0] else "")
+                or home
+            )
+            labels = ", ".join(f"{g['grantee']} {g['permission']}" for g in grants)
+            self.add(
+                {
+                    "resource_type": "s3-bucket",
+                    "resource_name": name,
+                    "resource_id": name,
+                    "resource_arn": f"arn:{self.inv.partition(acct, home)}:s3:::{name}",
+                    "account_id": acct.account_id,
+                    "region": region,
+                },
+                Hit(
+                    S3_ACL_PUBLIC_WRITE,
+                    "Low" if disabled else "High",
+                    f"Bucket ACL grants {labels}: "
+                    + (
+                        "ACLs are disabled (BucketOwnerEnforced), so the grant is ignored "
+                        "today but returns if ownership controls change."
+                        if disabled
+                        else "anyone in that group can write objects or rewrite the ACL "
+                        "(take over the bucket's permissions)."
+                    ),
+                    {
+                        "grants": grants,
+                        "acls_disabled": disabled,
+                        "ownership_controls_known": bool(own and own[0]),
+                    },
+                ),
+            )
+
+    def repositories(self, acct: Account, region: str) -> None:
+        repos = self.inv.fetch("ecr_repositories", EcrCollector, "repositories", acct, region)
+        exposed = {
+            r.arn
+            for o in self.inv.run.outcomes
+            if o.entry.check_id == "ECR-01"
+            for r in o.vulnerable_resources
+            if r.arn
+        }
+        for repo in repos:
+            if not mutable_tags(repo):
+                continue
+            arn = str(repo.get("repositoryArn") or "")
+            name = str(repo.get("repositoryName") or "")
+            public = arn in exposed
+            self.add(
+                {
+                    "resource_type": "ecr-repository",
+                    "resource_name": name,
+                    "resource_id": name,
+                    "resource_arn": arn,
+                    "account_id": acct.account_id,
+                    "region": region,
+                },
+                Hit(
+                    ECR_MUTABLE_TAGS,
+                    "Medium" if public else "Low",
+                    "Repository image tags are mutable: anyone allowed to push can replace "
+                    "the image behind a deployed tag (for example latest) without changing "
+                    "the reference."
+                    + (" The repository policy is exposed (ECR-01)." if public else ""),
+                    {
+                        "image_tag_mutability": str(repo.get("imageTagMutability") or "MUTABLE"),
+                        "exposed_per_ecr_01": public,
+                    },
+                ),
+            )
+
     # ------------------------------------------------------------- output
 
     def document(self) -> dict[str, Any]:
@@ -705,13 +1048,17 @@ def build(run: RunResult, ctx: PostContext) -> dict[str, Any]:
     ]
     for acct in accounts:
         sig.roles(acct)
+        sig.policy_versions(acct)
         sig.bucket_names(acct)
+        with contextlib.suppress(Missing):
+            sig.credential_report(acct)
     for acct in accounts:
+        sig.bucket_acls(acct)
         if not acct.regions:
-            for source_name in ("ec2_instances", "lambda_functions"):
+            for source_name in ("ec2_instances", "lambda_functions", "ecr_repositories"):
                 sig.inv.not_collected[(source_name, acct.account_id, "", NO_REGIONS)] += 1
         for region in acct.regions:
-            for source in (sig.instances, sig.functions):
+            for source in (sig.instances, sig.functions, sig.repositories):
                 with contextlib.suppress(Missing):
                     source(acct, region)
         with contextlib.suppress(Missing):

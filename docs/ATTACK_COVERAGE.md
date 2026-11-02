@@ -111,7 +111,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 
 | ID | Technique | Tactic | MITRE | Coverage | Refs / gap | Incidents |
 |---|---|---|---|---|---|---:|
-| ATK-IA-001 | Leaked long-term IAM access keys | initial-access | T1078.004, T1552.001 | Partly covered | `IAM-08`, `IAM-13`, `IAM-09`, `ap:iam_old_key_admin`. Leak itself is not visible from configuration; we flag the long-lived, old or unused keys that make a leak damaging. | 6 |
+| ATK-IA-001 | Leaked long-term IAM access keys | initial-access | T1078.004, T1552.001 | Partly covered | `IAM-08`, `IAM-09`, `IAM-13`, `ap:iam_old_key_admin`, `sig:inactive_access_key`, `sig:two_active_access_keys`. Leak itself is not visible from configuration; we flag the long-lived, old or unused keys that make a leak damaging. | 6 |
 | ATK-IA-002 | Stale credentials of departed employees or contractors | initial-access | T1078.004 | Covered | `IAM-09`, `IAM-13` | 3 |
 | ATK-IA-003 | Console login without MFA | initial-access | T1078.004, T1110.003 | Covered | `IAM-04`, `ap:iam_console_no_mfa_privileged` | 2 |
 | ATK-CA-001 | SSRF to EC2 IMDSv1 credential theft | credential-access | T1552.005, T1190 | Covered | `EC2-04`, `ap:ec2_imdsv1_privileged_role` | 3 |
@@ -135,8 +135,8 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-EX-004 | SageMaker notebook lifecycle configuration code execution | execution | T1648 | Needs new read-only data | - | 0 |
 | ATK-PE-001 | Serverless code execution via existing Lambda (UpdateFunctionCode) | privilege-escalation | T1648 | Covered | `iam:lambda_update_function_code` | 0 |
 | ATK-EX-005 | Glue, Data Pipeline, EMR and Batch jobs as code-execution vehicles | execution | T1648 | Covered | `iam:glue_update_dev_endpoint`, `iam:passrole_datapipeline`, `iam:passrole_glue_dev_endpoint`, `iam:passrole_glue_job`, `iam:passrole_other_compute` | 0 |
-| ATK-PE-002 | Privesc: iam:CreatePolicyVersion | privilege-escalation | T1098.003 | Covered | `iam:create_policy_version` | 0 |
-| ATK-PE-003 | Privesc: iam:SetDefaultPolicyVersion (rollback to permissive version) | privilege-escalation | T1098.003 | Covered | `iam:set_default_policy_version` | 0 |
+| ATK-PE-002 | Privesc: iam:CreatePolicyVersion | privilege-escalation | T1098.003 | Covered | `iam:create_policy_version`, `sig:permissive_old_policy_version` | 0 |
+| ATK-PE-003 | Privesc: iam:SetDefaultPolicyVersion (rollback to permissive version) | privilege-escalation | T1098.003 | Covered | `iam:set_default_policy_version`, `sig:permissive_old_policy_version` | 0 |
 | ATK-PE-004 | Privesc: attach or put policies on users, groups or roles | privilege-escalation | T1098.003 | Covered | `iam:attach_user_policy`, `iam:attach_group_policy`, `iam:attach_role_policy`, `iam:put_user_policy`, `iam:put_group_policy`, `iam:put_role_policy` | 0 |
 | ATK-PE-005 | Privesc: iam:AddUserToGroup | privilege-escalation | T1098.003 | Covered | `iam:add_user_to_group` | 0 |
 | ATK-PE-006 | Privesc: create or update credentials of other users (CreateAccessKey, CreateLoginProfile, UpdateLoginProfile) | privilege-escalation | T1098.001 | Covered | `iam:create_access_key`, `iam:create_login_profile`, `iam:update_login_profile` | 0 |
@@ -154,7 +154,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-PE-017 | Privesc: Lambda-based policy-applying function abuse | privilege-escalation | T1648 | Partly covered | `LAMBDA-02`, `iam:lambda_update_function_code` | 0 |
 | ATK-PE-018 | Obfuscated or hidden admin policy | privilege-escalation | T1098.003 | Covered | `IAM-05`, `IAM-06` | 0 |
 | ATK-LM-002 | Assume role in other org accounts via OrganizationAccountAccessRole | lateral-movement | T1078.004, T1021.007 | Partly covered | `ap:cross_account_chain_to_admin`, `ap:iam_cross_account_privileged`. In a member-account scan, an admin OrganizationAccountAccessRole trusting the management account is reported as a privileged cross-account role (directly or through a chain, D-091). The management account's own weaknesses, delegated administrators and other member accounts need Organizations mode and are not joined. | 0 |
-| ATK-PS-001 | Create access key on IAM user (backdoor) | persistence | T1098.001 | Covered | `iam:create_access_key`, `iam:update_access_key` | 1 |
+| ATK-PS-001 | Create access key on IAM user (backdoor) | persistence | T1098.001 | Covered | `iam:create_access_key`, `iam:update_access_key`, `sig:inactive_access_key`, `sig:two_active_access_keys` | 1 |
 | ATK-PS-002 | Create new admin IAM user or login profile | persistence | T1136.003, T1098.003 | Covered | `iam:create_login_profile`, `IAM-06` | 6 |
 | ATK-PS-003 | Backdoor IAM role trust policy or create backdoor role | persistence | T1098.003 | Covered | `iam:update_assume_role_policy`, `IAM-10` | 1 |
 | ATK-PS-004 | Rogue OIDC or SAML identity provider | persistence | T1556.007, T1098.003 | Needs new read-only data | - | 0 |
@@ -165,7 +165,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-PS-009 | User-data script persistence | persistence | T1578.005 | Partly covered | `ASG-01`, `EC2-05`, `iam:ec2_user_data_modify`. Who can replace user data is analysed and secrets in user data are checked; malicious content already in user data is not judged. | 0 |
 | ATK-PS-010 | EC2 key pair or SSH authorized_keys persistence | persistence | T1098.004 | Partly covered | `EC2-06`, `IAM-12`. Keys inside the OS are not visible. | 0 |
 | ATK-PS-011 | Security group backdoor (open ingress) | persistence | T1578.005 | Covered | `EC2-08`, `EC2-09`, `RDS-02`, `REDSHIFT-03`, `EKS-02`, `ELB-02` | 0 |
-| ATK-PS-012 | S3 ACL or bucket policy persistence and backdoor | persistence | T1098 | Covered | `S3-01`, `S3-02`, `S3-05`, `iam:s3_acl_change` | 0 |
+| ATK-PS-012 | S3 ACL or bucket policy persistence and backdoor | persistence | T1098 | Covered | `S3-01`, `S3-02`, `S3-05`, `iam:s3_acl_change`, `sig:s3_acl_public_write` | 0 |
 | ATK-PS-013 | CodeBuild GitHub runner persistence | persistence | T1546 | Needs new read-only data | Needs CodeBuild project and webhook data. | 0 |
 | ATK-PS-014 | IAM Identity Center persistence (new user or permission set assignment) | persistence | T1098.003, T1136.003 | Needs new read-only data | - | 1 |
 | ATK-PS-015 | IAM eventual consistency persistence | persistence | T1098 | Out of scope (runtime only) | Runtime only. | 0 |
@@ -194,7 +194,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-DI-005 | Discover security tooling and logging | discovery | T1518.001, T1654 | Out of scope (runtime only) | Runtime only. | 0 |
 | ATK-DI-006 | Enumerate services via AWS Backup or Resource Explorer | discovery | T1580 | Out of scope (runtime only) | Runtime only. | 0 |
 | ATK-LM-003 | Cross-account role assumption with harvested creds | lateral-movement | T1021.007, T1078.004 | Partly covered | `IAM-10`, `ap:cross_account_chain_to_admin`, `ap:iam_cross_account_privileged`. Roles trusting other accounts are flagged (IAM-10, iam_cross_account_privileged) and multi-hop chains from another account into an admin or escalating role are joined (cross_account_chain_to_admin, D-091). Which keys or sessions in the other account can actually use the trust is unknown unless that account's policies are analysed. | 1 |
-| ATK-LM-004 | Abuse ECR to move laterally (image poisoning) | lateral-movement | T1525 | Partly covered | `ECR-01`, `iam:ecr_image_push`. Who can push images is analysed; which privileged workloads pull mutable tags needs an ECS/EKS join rule. | 0 |
+| ATK-LM-004 | Abuse ECR to move laterally (image poisoning) | lateral-movement | T1525 | Partly covered | `ECR-01`, `iam:ecr_image_push`, `sig:ecr_mutable_tags`. Who can push images is analysed and repositories with mutable tags are flagged; which privileged workloads pull those tags needs an ECS/EKS join rule. | 0 |
 | ATK-LM-005 | EC2 Instance Connect and serial console across many instances | lateral-movement | T1021.008 | Partly covered | `iam:ec2_instance_connect`. Who can push keys is analysed; serial console status needs ec2:GetSerialConsoleAccessStatus. | 0 |
 | ATK-LM-006 | ECS takeover via container instance and task rescheduling | lateral-movement | - | Partly covered | `ECS-08`, `ap:ecs_public_privileged_container` | 0 |
 | ATK-CO-001 | Data from public or over-permissive S3 buckets | collection | T1530, T1619 | Covered | `S3-01`, `S3-02`, `S3-05`, `ap:s3_public_weak_bucket` | 3 |

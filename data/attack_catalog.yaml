@@ -375,9 +375,11 @@ techniques:
     state: partial
     refs:
     - IAM-08
-    - IAM-13
     - IAM-09
+    - IAM-13
     - ap:iam_old_key_admin
+    - sig:inactive_access_key
+    - sig:two_active_access_keys
     note: Leak itself is not visible from configuration; we flag the long-lived, old or unused keys that
       make a leak damaging.
   sources:
@@ -1603,6 +1605,7 @@ techniques:
     state: covered
     refs:
     - iam:create_policy_version
+    - sig:permissive_old_policy_version
   sources:
   - rhino_privesc
   - iamvuln
@@ -1639,6 +1642,7 @@ techniques:
     state: covered
     refs:
     - iam:set_default_policy_version
+    - sig:permissive_old_policy_version
   sources:
   - rhino_privesc
   - iamvuln
@@ -2282,6 +2286,8 @@ techniques:
     refs:
     - iam:create_access_key
     - iam:update_access_key
+    - sig:inactive_access_key
+    - sig:two_active_access_keys
   sources:
   - stratus
   - htc
@@ -2728,6 +2734,7 @@ techniques:
     - S3-02
     - S3-05
     - iam:s3_acl_change
+    - sig:s3_acl_public_write
   sources:
   - stratus
   - htc
@@ -3877,8 +3884,9 @@ techniques:
     refs:
     - ECR-01
     - iam:ecr_image_push
-    note: Who can push images is analysed; which privileged workloads pull mutable tags needs an ECS/EKS
-      join rule.
+    - sig:ecr_mutable_tags
+    note: Who can push images is analysed and repositories with mutable tags are flagged; which privileged
+      workloads pull those tags needs an ECS/EKS join rule.
   sources:
   - htc
   - prowler

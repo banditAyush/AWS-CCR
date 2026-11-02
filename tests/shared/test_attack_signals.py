@@ -22,6 +22,7 @@ from awsccr.privacy.mask import mask_run
 from awsccr.reporting.output import write_run
 from awsccr.services.cf.collector import CloudFrontCollector
 from awsccr.services.ec2.collector import Ec2Collector
+from awsccr.services.ecr.collector import EcrCollector
 from awsccr.services.iam.collector import IamCollector
 from awsccr.services.lambda_.collector import LambdaCollector
 from awsccr.services.s3.collector import S3Collector
@@ -306,11 +307,13 @@ def test_nothing_collected_is_never_clean(offline_session: AccountSession) -> No
         "ec2_instances",
         "lambda_functions",
         "cloudfront_distributions",
+        "iam_credential_report",
+        "ecr_repositories",
     }
     assert run.summary_extras["attack_signals"] == {
         "total": 0,
         "by_signal": {},
-        "not_collected": 5,
+        "not_collected": 7,
         "errors": 0,
     }
     run = run_shell(offline_session, [])
@@ -408,7 +411,11 @@ def test_cached_data_and_errors(offline_session: AccountSession) -> None:
             "count": 1,
         }
     ]
-    assert doc["not_collected"] == []
+    assert {e["source"] for e in doc["not_collected"]} == {
+        "iam_credential_report",
+        "s3_bucket_acl",
+        "ecr_repositories",
+    }
     assert doc["counts"] == {sig.OIDC_NO_SUB: 1, sig.IMDS_HOP_LIMIT: 2, sig.CF_S3_NOT_OWNED: 1}
     assert run.summary_extras["attack_signals"]["errors"] == 1
 
@@ -429,6 +436,266 @@ def test_imds_stays_medium_without_iam(offline_session: AccountSession) -> None:
     [row] = run.artifacts["attack_signals"]["resources"]
     assert row["severity_hint"] == "Medium"
     assert "not collected" in row["evidence"]["role_analysis"]
+
+
+# ------------------------------------------------------------------ D-093 signals
+
+ADMIN_DOC = {
+    "Version": "2012-10-17",
+    "Statement": [{"Effect": "Allow", "Action": "*", "Resource": "*"}],
+}
+READ_DOC = {"Statement": [{"Effect": "Allow", "Action": "s3:GetObject", "Resource": "*"}]}
+LOCAL_ARN = f"arn:aws:iam::{ACCT}:policy/app-policy"
+
+
+def report_row(user: str, *keys: tuple[str, str]) -> dict[str, str]:
+    row = {"user": user, "arn": f"arn:aws:iam::{ACCT}:user/{user}"}
+    for n, (active, rotated) in enumerate((*keys, ("false", "N/A"), ("false", "N/A"))[:2], 1):
+        row[f"access_key_{n}_active"] = active
+        row[f"access_key_{n}_last_rotated"] = rotated
+        row[f"access_key_{n}_last_used_date"] = "N/A"
+    return row
+
+
+def test_access_keys_from_report_row() -> None:
+    row = report_row("u", ("false", "2024-01-01T00:00:00+00:00"))
+    assert sig.access_keys(row) == [
+        {
+            "key_slot": 1,
+            "active": False,
+            "last_rotated": "2024-01-01T00:00:00+00:00",
+            "last_used": "N/A",
+        }
+    ]
+    assert sig.access_keys(report_row("none")) == []
+
+
+def test_broader_version() -> None:
+    assert sig.broader_version(READ_DOC, READ_DOC) is None
+    assert sig.broader_version(ADMIN_DOC, READ_DOC) is None  # narrower
+    admin = sig.broader_version(READ_DOC, ADMIN_DOC)
+    assert admin and admin["grants_admin"] and "iam:PassRole" in admin["iam_write_actions"]
+    wider = sig.broader_version(
+        READ_DOC, {"Statement": [{"Effect": "Allow", "Action": "s3:*", "Resource": "*"}]}
+    )
+    assert wider == {
+        "grants_admin": False,
+        "iam_write_actions": [],
+        "extra_action_patterns": 1,
+        "extra_not_action_statements": 0,
+    }
+    not_action = sig.broader_version(
+        READ_DOC,
+        {"Statement": [{"Effect": "Allow", "NotAction": "iam:*", "Resource": "*"}]},
+    )
+    assert not_action and not_action["extra_not_action_statements"] == 1
+
+
+def test_from_pages_keeps_non_default_versions() -> None:
+    def version(vid: str, doc: dict[str, Any], default: bool) -> dict[str, Any]:
+        return {
+            "VersionId": vid,
+            "IsDefaultVersion": default,
+            "CreateDate": "2024-01-01",
+            "Document": json.dumps(doc),
+        }
+
+    pages = [
+        {
+            "Policies": [
+                {
+                    "Arn": LOCAL_ARN,
+                    "PolicyName": "app-policy",
+                    "DefaultVersionId": "v2",
+                    "PolicyVersionList": [
+                        version("v1", ADMIN_DOC, False),
+                        version("v2", READ_DOC, True),
+                    ],
+                },
+                {
+                    "Arn": ADMIN_ARN,
+                    "PolicyName": "AdministratorAccess",
+                    "DefaultVersionId": "v3",
+                    "PolicyVersionList": [
+                        version("v2", READ_DOC, False),
+                        version("v3", ADMIN_DOC, True),
+                    ],
+                },
+            ]
+        }
+    ]
+    details = AuthorizationDetails.from_pages(pages)
+    assert details.policy_documents == {LOCAL_ARN: READ_DOC, ADMIN_ARN: ADMIN_DOC}
+    assert details.policy_versions == {
+        LOCAL_ARN: [
+            {"version_id": "v1", "is_default": False, "create_date": "2024-01-01",
+             "document": ADMIN_DOC}
+        ]
+    }  # fmt: skip
+    assert AuthorizationDetails.from_pages([]).policy_versions == {}
+
+
+def _d093_cache(session: AccountSession) -> CollectorCache:
+    cache = CollectorCache()
+    details = _admin_details()
+    admin_user = {
+        "UserName": "ops-admin",
+        "Arn": f"arn:aws:iam::{ACCT}:user/ops-admin",
+        "UserPolicyList": [],
+        "GroupList": [],
+        "AttachedManagedPolicies": [{"PolicyName": "AdministratorAccess", "PolicyArn": ADMIN_ARN}],
+    }
+    details.users.append(admin_user)
+    details.policy_documents[LOCAL_ARN] = READ_DOC
+    details.policy_names[LOCAL_ARN] = "app-policy"
+    details.policy_versions[LOCAL_ARN] = [
+        {"version_id": "v1", "is_default": False, "create_date": "", "document": ADMIN_DOC},
+        {"version_id": "v2", "is_default": False, "create_date": "", "document": READ_DOC},
+    ]
+    narrow = f"arn:aws:iam::{ACCT}:policy/narrow"
+    details.policy_documents[narrow] = ADMIN_DOC
+    details.policy_versions[narrow] = [
+        {"version_id": "v1", "is_default": False, "create_date": "", "document": READ_DOC}
+    ]
+    iam = cache.get(IamCollector, session, REGION)
+    iam.memo(ia.MEMO_KEY, lambda: details)
+    iam.memo(
+        "credential_report",
+        lambda: [
+            report_row("<root_account>", ("false", "2024-01-01"), ("true", "2024-01-01")),
+            report_row("ops-admin", ("false", "2024-01-01"), ("true", "2024-02-01")),
+            report_row("ci-bot", ("true", "2024-01-01"), ("true", "2024-02-01")),
+            report_row("old-dev", ("false", "2023-01-01")),
+            report_row("clean", ("true", "2024-01-01")),
+        ],
+    )
+    s3 = cache.get(S3Collector, session, REGION)
+    s3.memo("buckets", lambda: [{"Name": "open-bucket"}, {"Name": "owned"}, {"Name": "safe"}])
+    all_users = "http://acs.amazonaws.com/groups/global/AllUsers"
+    auth_users = "http://acs.amazonaws.com/groups/global/AuthenticatedUsers"
+
+    def acl(*grants: tuple[str, str]) -> dict[str, Any]:
+        return {
+            "Grants": [
+                {"Grantee": {"Type": "Group", "URI": uri}, "Permission": perm}
+                for uri, perm in grants
+            ]
+        }
+
+    s3.memo(("get_bucket_acl", "open-bucket"), lambda: acl((all_users, "WRITE")))
+    s3.memo(("get_bucket_acl", "owned"), lambda: acl((auth_users, "FULL_CONTROL")))
+    s3.memo(
+        ("get_bucket_ownership_controls", "owned"),
+        lambda: {"OwnershipControls": {"Rules": [{"ObjectOwnership": "BucketOwnerEnforced"}]}},
+    )
+    s3.memo(("get_bucket_acl", "safe"), lambda: acl((all_users, "READ")))
+    cache.get(EcrCollector, session, REGION).memo(
+        "repositories",
+        lambda: [
+            {
+                "repositoryName": "app",
+                "repositoryArn": f"arn:aws:ecr:{REGION}:{ACCT}:repository/app",
+                "imageTagMutability": "MUTABLE",
+            },
+            {
+                "repositoryName": "locked",
+                "repositoryArn": f"arn:aws:ecr:{REGION}:{ACCT}:repository/locked",
+                "imageTagMutability": "IMMUTABLE",
+            },
+        ],
+    )
+    return cache
+
+
+def test_d093_signals_from_cached_data(offline_session: AccountSession) -> None:
+    run = run_shell(offline_session, [REGION])
+    sig.attack_signals(run, context(_d093_cache(offline_session)))
+    doc = run.artifacts["attack_signals"]
+    rows = {(r["signal"], r["resource_name"]): r for r in doc["resources"]}
+    new = {k for k in rows if k[0] in sig.SIGNALS[6:]}
+    assert new == {
+        (sig.INACTIVE_KEY, "ops-admin"),
+        (sig.INACTIVE_KEY, "old-dev"),
+        (sig.TWO_ACTIVE_KEYS, "ci-bot"),
+        (sig.OLD_POLICY_VERSION, "app-policy"),
+        (sig.S3_ACL_PUBLIC_WRITE, "open-bucket"),
+        (sig.S3_ACL_PUBLIC_WRITE, "owned"),
+        (sig.ECR_MUTABLE_TAGS, "app"),
+    }
+    assert rows[(sig.INACTIVE_KEY, "ops-admin")]["severity_hint"] == "Medium"
+    assert rows[(sig.INACTIVE_KEY, "old-dev")]["severity_hint"] == "Low"
+    assert rows[(sig.INACTIVE_KEY, "old-dev")]["related_check_ids"] == ["IAM-13"]
+    two = rows[(sig.TWO_ACTIVE_KEYS, "ci-bot")]
+    assert two["severity_hint"] == "Medium" and two["related_check_ids"] == ["IAM-08", "IAM-13"]
+    assert len(two["evidence"]["active_keys"]) == 2
+    pol = rows[(sig.OLD_POLICY_VERSION, "app-policy")]
+    assert pol["severity_hint"] == "High" and pol["resource_arn"] == LOCAL_ARN
+    assert [v["version_id"] for v in pol["evidence"]["versions"]] == ["v1"]
+    assert "document" not in json.dumps(pol["evidence"])  # version ids only
+    assert "ATK-PE-003" in pol["attack_catalog_ids"]
+    assert rows[(sig.S3_ACL_PUBLIC_WRITE, "open-bucket")]["severity_hint"] == "High"
+    owned = rows[(sig.S3_ACL_PUBLIC_WRITE, "owned")]
+    assert owned["severity_hint"] == "Low" and owned["evidence"]["acls_disabled"] is True
+    ecr = rows[(sig.ECR_MUTABLE_TAGS, "app")]
+    assert ecr["severity_hint"] == "Low" and ecr["related_check_ids"] == ["ECR-01"]
+    assert "ATK-LM-004" in ecr["attack_catalog_ids"]
+    assert doc["errors"] == []
+
+
+def test_mutable_tags() -> None:
+    assert sig.mutable_tags({})
+    assert sig.mutable_tags({"imageTagMutability": "MUTABLE_WITH_EXCLUSION"})
+    assert not sig.mutable_tags({"imageTagMutability": "IMMUTABLE"})
+
+
+def test_ecr_exposed_repository_is_medium(offline_session: AccountSession) -> None:
+    from awsccr.core.models import Resource
+    from tests.shared.test_attack_paths import outcome
+
+    run = run_shell(offline_session, [REGION])
+    arn = f"arn:aws:ecr:{REGION}:{ACCT}:repository/app"
+    run.outcomes.append(
+        outcome("ECR-01", Resource("ecr-repository", "app", "app", ACCT, REGION, False, arn=arn))
+    )
+    sig.attack_signals(run, context(_d093_cache(offline_session)))
+    [row] = [
+        r
+        for r in run.artifacts["attack_signals"]["resources"]
+        if r["signal"] == sig.ECR_MUTABLE_TAGS
+    ]
+    assert row["severity_hint"] == "Medium" and row["evidence"]["exposed_per_ecr_01"] is True
+
+
+def test_d093_errors_are_recorded(offline_session: AccountSession) -> None:
+    cache = CollectorCache()
+
+    def denied() -> Any:
+        raise AccessDenied("iam", "get_credential_report", "AccessDenied", "no")
+
+    def ecr_denied() -> Any:
+        raise AccessDenied("ecr", "describe_repositories", "AccessDenied", "no")
+
+    with pytest.raises(AccessDenied):
+        cache.get(IamCollector, offline_session, REGION).memo("credential_report", denied)
+    with pytest.raises(AccessDenied):
+        cache.get(EcrCollector, offline_session, REGION).memo("repositories", ecr_denied)
+    s3 = cache.get(S3Collector, offline_session, REGION)
+    s3.memo("buckets", lambda: [{"Name": "b"}])
+
+    def acl_denied() -> Any:
+        raise AccessDenied("s3", "get_bucket_acl", "AccessDenied", "no")
+
+    with pytest.raises(AccessDenied):
+        s3.memo(("get_bucket_acl", "b"), acl_denied)
+    run = run_shell(offline_session, [REGION])
+    sig.attack_signals(run, context(cache))
+    doc = run.artifacts["attack_signals"]
+    assert doc["resources"] == []
+    assert {e["source"] for e in doc["errors"]} == {
+        "iam_credential_report",
+        "ecr_repositories",
+        "s3_bucket_acl",
+    }
 
 
 # ------------------------------------------------------------------ end to end
@@ -510,8 +777,16 @@ def test_end_to_end(session: AccountSession, tmp_path: Path) -> None:
         Code={"ZipFile": _zip()},
     )
 
+    iam.create_user(UserName="acme-ci-user")
+    iam.create_access_key(UserName="acme-ci-user")
+    iam.create_access_key(UserName="acme-ci-user")
+    iam.create_user(UserName="acme-old-user")
+    old_key = iam.create_access_key(UserName="acme-old-user")["AccessKey"]["AccessKeyId"]
+    iam.update_access_key(UserName="acme-old-user", AccessKeyId=old_key, Status="Inactive")
+    boto3.client("ecr", region_name=REGION).create_repository(repositoryName="acme-images")
+
     run = execute(
-        registered("IAM-10", "EC2-10", "LAMBDA-03", "CF-06", "S3-01"),
+        registered("IAM-10", "EC2-10", "LAMBDA-03", "CF-06", "S3-01", "IAM-09", "ECR-01"),
         [AccountTarget(session, [REGION])],
         client="Acme",
         config=ChecksConfig(),
@@ -526,6 +801,9 @@ def test_end_to_end(session: AccountSession, tmp_path: Path) -> None:
     dist = next(r for r in doc["resources"] if r["signal"] == sig.CF_S3_NOT_OWNED)
     assert dist["evidence"]["bucket"] == "acme-old-bucket"
     assert not any(r["signal"] == sig.EXTERNAL_LAYER for r in doc["resources"])
+    assert (sig.TWO_ACTIVE_KEYS, "acme-ci-user") in by
+    assert (sig.INACTIVE_KEY, "acme-old-user") in by
+    assert by[(sig.ECR_MUTABLE_TAGS, "acme-images")]["severity_hint"] == "Low"
     ops = {f"{o.service}.{o.method}" for o in RECORDER.operations()}
     assert not any("oidc" in op.lower() for op in ops)  # the step made no new calls
 
@@ -549,6 +827,10 @@ def test_end_to_end(session: AccountSession, tmp_path: Path) -> None:
             "acme-open-role",
             "acme-k8s-node",
             "acme-old-bucket",
+            "acme-ci-user",
+            "acme-old-user",
+            "acme-images",
+            old_key,
             inst["InstanceId"],
             ACCT,
         ):

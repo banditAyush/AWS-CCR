@@ -24,6 +24,18 @@ def as_list(value: Any) -> list[Any]:
     return value if isinstance(value, list) else [value]
 
 
+def is_aws_managed(arn: str) -> bool:
+    """True for AWS-managed policy ARNs (``arn:<partition>:iam::aws:policy/...``)."""
+    return ":iam::aws:policy/" in arn
+
+
+def _date_text(value: Any) -> str:
+    if value is None:
+        return ""
+    iso = getattr(value, "isoformat", None)
+    return str(iso()) if callable(iso) else str(value)
+
+
 def normalize_document(doc: Any) -> dict[str, Any]:
     """Return a policy document as a dict (accepts dict, JSON, or URL-encoded JSON)."""
     if isinstance(doc, dict):
@@ -155,6 +167,9 @@ class AuthorizationDetails:
     roles: list[dict[str, Any]] = field(default_factory=list)
     policy_documents: dict[str, dict[str, Any]] = field(default_factory=dict)  # arn -> default doc
     policy_names: dict[str, str] = field(default_factory=dict)
+    # Customer-managed policy ARN -> its non-default versions (D-093), each
+    # {version_id, is_default, create_date, document}. AWS-managed policies are skipped.
+    policy_versions: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
 
     @classmethod
     def from_pages(cls, pages: Iterable[dict[str, Any]]) -> AuthorizationDetails:
@@ -169,6 +184,15 @@ class AuthorizationDetails:
                 for ver in pol.get("PolicyVersionList", []):
                     if ver.get("IsDefaultVersion") or ver.get("VersionId") == default:
                         details.policy_documents[arn] = normalize_document(ver.get("Document"))
+                    elif not is_aws_managed(arn):
+                        details.policy_versions.setdefault(arn, []).append(
+                            {
+                                "version_id": str(ver.get("VersionId") or ""),
+                                "is_default": False,
+                                "create_date": _date_text(ver.get("CreateDate")),
+                                "document": normalize_document(ver.get("Document")),
+                            }
+                        )
                 details.policy_names[arn] = pol.get("PolicyName") or arn.rsplit("/", 1)[-1]
         return details
 
