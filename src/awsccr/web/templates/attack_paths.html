@@ -7,6 +7,7 @@
 <p class="lede">Findings in scan <code>{{ run }}</code> that chain together: an entry point (an exposed asset or a weak identity), a weakness on the same resource, and what its role can do. Built only from data the scan already collected. No extra AWS calls are made.</p>
 <nav class="subnav" aria-label="Result views">
   <a href="/e/{{ slug }}/results?run={{ run }}">Checks</a>
+  <a href="/e/{{ slug }}/inventory?run={{ run }}">Inventory</a>
   <a href="/e/{{ slug }}/exposure?run={{ run }}">Exposure{% if exposure %} <span class="muted">({{ exposure.total }})</span>{% endif %}</a>
   <a class="on" href="/e/{{ slug }}/attack-paths?run={{ run }}" aria-current="page">Attack paths</a>
   <a href="/e/{{ slug }}/api-calls?run={{ run }}">API calls</a>

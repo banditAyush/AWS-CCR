@@ -256,6 +256,7 @@ hand-over).
 | Log | Where | What |
 |---|---|---|
 | Command log | `runs/command_log.jsonl` (`output/command_log.jsonl` outside an engagement) | Every `awsccr` command and web action: when, who, the command (secrets as `***`), exit code |
+| Resource inventory | **Results → Inventory** tab; Download CSV | Every resource the checks evaluated, per service, with the checks that looked at it (D-087) |
 | AWS call log | **Results → API calls** tab; files `<run>/api_calls.json`, `<run>/api_calls_summary.csv` | Every AWS API call of the scan: account, region, operation, outcome, duration. No parameters or data. The tab shows totals, a per-operation table (failed first, then slowest), the slowest calls, an Errors only filter and download links |
 | Scan log | `<run>/scan.log` | The progress lines the web UI showed during the scan |
 | AI / evidence job logs | `runs/ai-<stage>-<UTC>.log`, `runs/evidence-<UTC>.log` | Progress lines of web AI and evidence jobs |

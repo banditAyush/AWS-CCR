@@ -1107,3 +1107,9 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - **Bug.** `Engagement.runs()` sorted run folders by full path, `runs/<client>/<UTC>`. If the client name was edited between scans, the client folder changed, and an older scan could sort last and be treated as "latest". This affected the Results default, the API calls tab, mask, the reports and `diff --engagement`. It was found during the UI trial.
 - **Fix.** Runs are ordered by the UTC timestamp folder name, with the path breaking ties.
 
+### D-087 Inventory tab (resources discovered, per service)
+- **Results → Inventory** (`/e/{slug}/inventory`) lists every resource the checks evaluated. It is built from the run's `all_resources.json` files only (`reporting/inventory.py`), so it makes no AWS calls and works on older scans.
+- A resource is keyed by service, account, region, type and ARN (or ID, then name), and is shown once with every check that evaluated it. Checks that flagged it are shown red, others green.
+- **Coverage stays visible.** A service with checks that ended in ERROR is flagged ("Partial inventory", plus per-service coverage), because its resources may be missing. Only what the checks collected is listed; this is not a full account inventory.
+- Filters: service, account (when there are several), text search on name, ID, ARN or type, and "With a finding only". The page renders up to 2,000 rows. **Download CSV** (`/e/{slug}/inventory.csv`) exports every row matching the current filters, through the CSV injection guard. It holds real identifiers, like the other raw-run exports.
+

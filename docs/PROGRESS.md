@@ -245,6 +245,7 @@
 | 12 | HTML executive report (D-083) | done |
 | L | Command log, AWS call log, saved web job logs (D-084) | done |
 | P | Faster IAM collection, live scan progress (D-085) | done |
+| I | Inventory tab, per-service resources + CSV (D-087; roadmap 16 in the UI) | done |
 | F | Secrets checks (Lambda env, CFN params/outputs, Glue args, CodeBuild) | waiting on the user's tracker rows |
 
 ## Next action

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Inventory</h1>
+{% if not run %}
+<p class="lede">No scans yet. Start one from <a href="/e/{{ slug }}/scope">Scope</a>.</p>
+{% else %}
+<p class="lede">Every resource the checks evaluated in scan <code>{{ run }}</code>, once per service, with the checks that looked at it. Built from the scan output; no extra AWS calls.</p>
+<nav class="subnav" aria-label="Result views">
+  <a href="/e/{{ slug }}/results?run={{ run }}">Checks</a>
+  <a class="on" href="/e/{{ slug }}/inventory?run={{ run }}" aria-current="page">Inventory</a>
+  <a href="/e/{{ slug }}/exposure?run={{ run }}">Exposure</a>
+  <a href="/e/{{ slug }}/attack-paths?run={{ run }}">Attack paths</a>
+  <a href="/e/{{ slug }}/api-calls?run={{ run }}">API calls</a>
+</nav>
+{% set gaps = inv.services|selectattr('checks_error')|list %}
+{% if gaps %}
+<p class="alert"><strong>Partial inventory.</strong> {{ gaps|length }} service(s) had checks that ended in ERROR, so some of their resources may be missing here: {% for s in gaps %}<a href="?run={{ run }}&service={{ s.service|urlencode }}">{{ s.service }}</a> ({{ s.checks_error|join(', ') }}){{ ', ' if not loop.last }}{% endfor %}.</p>
+{% endif %}
+<div class="kpis compact">
+  <div class="kpi"><b class="num">{{ inv.total }}</b><span>Resources</span></div>
+  <div class="kpi"><b class="num">{{ inv.services|selectattr('resources')|list|length }}</b><span>Services with resources</span></div>
+  <div class="kpi"><b class="num">{{ inv.types }}</b><span>Resource types</span></div>
+  <div class="kpi {{ 'sw-vulnerable' if inv.vulnerable }}"><b class="num">{{ inv.vulnerable }}</b><span>With a finding</span></div>
+</div>
+
+<h2>By service</h2>
+<div class="table-wrap flat"><table>
+  <thead><tr><th>Service</th><th class="num">Resources</th><th class="num">With a finding</th><th>Resource types</th><th>Coverage</th></tr></thead>
+  <tbody>
+  {% for s in inv.services %}
+    <tr{% if s.service == service %} class="active"{% endif %}>
+      <td><a href="?run={{ run }}&service={{ s.service|urlencode }}"><code>{{ s.service }}</code></a></td>
+      <td class="num">{{ s.resources }}</td>
+      <td class="num">{% if s.vulnerable %}<a href="?run={{ run }}&service={{ s.service|urlencode }}&vulnerable=1"><b class="api-err">{{ s.vulnerable }}</b></a>{% else %}0{% endif %}</td>
+      <td class="small">{{ s.types|join(', ') or '-' }}</td>
+      <td class="small">{% if s.checks_error %}<span class="tag bad">{{ s.checks_error|length }} of {{ s.checks }} check(s) errored</span>{% else %}<span class="tag good">{{ s.checks }} check(s) ok</span>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<h2>Resources <span class="muted">({{ matched }}{% if matched != inv.total %} of {{ inv.total }}{% endif %})</span></h2>
+<form method="get" class="filters">
+  <input type="hidden" name="run" value="{{ run }}">
+  <label>Service <select name="service" onchange="this.form.submit()"><option value="">All</option>{% for s in inv.services if s.resources %}<option {{ 'selected' if s.service == service }}>{{ s.service }}</option>{% endfor %}</select></label>
+  {% if accounts|length > 1 %}<label>Account <select name="account" onchange="this.form.submit()"><option value="">All</option>{% for a in accounts %}<option {{ 'selected' if a == account }}>{{ a }}</option>{% endfor %}</select></label>{% endif %}
+  <label>Search <input type="search" name="q" value="{{ q }}" placeholder="name, ID, ARN or type"></label>
+  <label><input type="checkbox" name="vulnerable" value="1" {{ 'checked' if vulnerable }} onchange="this.form.submit()"> With a finding only</label>
+  <button type="submit">Filter</button>
+  <a class="small" href="/e/{{ slug }}/inventory.csv?{{ query }}">Download CSV</a>
+</form>
+{% if matched > shown_cap %}<p class="small muted">Showing the first {{ shown_cap }}; the CSV has all {{ matched }}.</p>{% endif %}
+<div class="table-wrap flat"><table>
+  <thead><tr><th>Service · type</th><th>Name</th><th>ID / ARN</th><th>Account · region</th><th>Checks</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td><code>{{ r.service }}</code><br><span class="muted small">{{ r.resource_type }}</span></td>
+      <td>{{ r.resource_name or '-' }}</td>
+      <td class="small"><code>{{ r.resource_arn or r.resource_id or '-' }}</code></td>
+      <td class="num">{{ r.account_id or '-' }}<br><span class="muted small">{{ r.region or 'global' }}</span></td>
+      <td>{% for cid in r.checks %}<a href="/e/{{ slug }}/check/{{ cid }}?run={{ run }}" class="tag {{ 'bad' if cid in r.vulnerable_checks else 'good' }}">{{ cid }}</a> {% endfor %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="5" class="muted">No resources match{% if gaps %}; note that coverage is partial (see above){% endif %}.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% endblock %}

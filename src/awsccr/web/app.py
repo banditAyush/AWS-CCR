@@ -17,7 +17,7 @@ from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 import boto3
 import yaml
@@ -52,6 +52,7 @@ from awsccr.web.state import (
 HERE = Path(__file__).parent
 SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
 ALLOWED_HOSTS = {"localhost", "127.0.0.1", "[::1]", "testserver"}
+INVENTORY_ROWS = 2000  # rows rendered on the Inventory tab; the CSV has all
 DOWNLOAD_DIRS = ("runs", "masked", "report", "exports", "work")
 INLINE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox"
 
@@ -175,6 +176,7 @@ def create_app(engagements_dir: Path) -> FastAPI:
             "exposure.html": "results",
             "attack_paths.html": "results",
             "api_calls.html": "results",
+            "inventory.html": "results",
         }.get(name, name.removesuffix(".html"))
         return templates.TemplateResponse(request, name, {"slug": slug, "step": step, **ctx})
 
@@ -547,6 +549,64 @@ def create_app(engagements_dir: Path) -> FastAPI:
             run=rdir.name, runs=[r.name for r in eng.runs()],
             doc=views.exposure(rdir), data=summary(rdir),
         )  # fmt: skip
+
+    def inventory_rows(
+        rdir: Path, service: str, account: str, q: str, vulnerable: str
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        from awsccr.reporting.inventory import build_inventory
+        from awsccr.reporting.runio import load_run
+
+        inv = build_inventory(load_run(rdir))
+        needle = q.strip().lower()
+        rows = [
+            r for r in inv["resources"]
+            if (not service or r["service"] == service)
+            and (not account or r["account_id"] == account)
+            and (not vulnerable or r["vulnerable_checks"])
+            and (not needle or any(needle in str(r[k]).lower() for k in (
+                "resource_name", "resource_id", "resource_arn", "resource_type")))
+        ]  # fmt: skip
+        return inv, rows
+
+    @app.get("/e/{slug}/inventory")
+    def inventory_page(
+        request: Request, slug: str, run: str | None = None, service: str = "",
+        account: str = "", q: str = "", vulnerable: str = "",
+    ) -> Response:  # fmt: skip
+        eng = load(slug)
+        rdir = run_dir(eng, run)
+        if rdir is None:
+            return page(request, "inventory.html", slug, run=None)
+        inv, rows = inventory_rows(rdir, service, account, q, vulnerable)
+        return page(
+            request, "inventory.html", slug,
+            run=rdir.name, runs=[r.name for r in eng.runs()], inv=inv,
+            rows=rows[:INVENTORY_ROWS], shown_cap=INVENTORY_ROWS, matched=len(rows),
+            service=service, account=account, q=q, vulnerable=vulnerable,
+            accounts=sorted({r["account_id"] for r in inv["resources"]}),
+            query=urlencode({k: v for k, v in {"run": rdir.name, "service": service,
+                             "account": account, "q": q, "vulnerable": vulnerable}.items() if v}),
+        )  # fmt: skip
+
+    @app.get("/e/{slug}/inventory.csv")
+    def inventory_csv(
+        slug: str, run: str | None = None, service: str = "", account: str = "",
+        q: str = "", vulnerable: str = "",
+    ) -> Response:  # fmt: skip
+        from awsccr.reporting.csv_writer import render
+        from awsccr.reporting.inventory import CSV_COLUMNS, csv_rows
+
+        eng = load(slug)
+        rdir = run_dir(eng, run)
+        if rdir is None:
+            raise HTTPException(404, "no scans yet")
+        _, rows = inventory_rows(rdir, service, account, q, vulnerable)
+        name = f"inventory_{rdir.name}{'_' + service if service else ''}.csv"
+        return Response(
+            render(csv_rows(rows), CSV_COLUMNS),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{name}"'},
+        )
 
     @app.get("/e/{slug}/api-calls")
     def api_calls_page(
