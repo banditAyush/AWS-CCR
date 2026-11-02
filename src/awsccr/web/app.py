@@ -11,6 +11,7 @@ import asyncio
 import json
 import re
 import secrets
+import time
 import zipfile
 from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -30,6 +31,7 @@ from awsccr import engagement as eng_mod
 from awsccr.agents.backends import BackendError, load_backends
 from awsccr.agents.runner import RunnerError, backends_path, check_policy
 from awsccr.agents.schemas import IMPACT_ORDER
+from awsccr.core import auditlog
 from awsccr.core.aws_helpers import AwsCallError
 from awsccr.core.catalog import default_catalog
 from awsccr.core.config import ACCOUNT_ID_RE, OrganizationSource, StaticCredentials, Target
@@ -127,13 +129,32 @@ def create_app(engagements_dir: Path) -> FastAPI:
         host = (request.headers.get("host") or "").rsplit(":", 1)[0].lower()
         if host not in ALLOWED_HOSTS:
             return Response("aws-ccr only answers on localhost", status_code=403)
+        started = time.time()
         response = await call_next(request)
+        if request.method == "POST":
+            # Command log (D-084): the action and its HTTP status only, never form
+            # values (the Access form carries credentials).
+            auditlog.record(
+                action_log_path(request.url.path),
+                source="web",
+                command=["web", "POST", request.url.path],
+                started=started,
+                exit_code=response.status_code,
+            )
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
         return response
 
     # ------------------------------------------------------------- helpers
+
+    def action_log_path(url_path: str) -> Path:
+        match = re.match(r"^/e/([^/]+)/", url_path)
+        if match and SLUG_RE.match(match.group(1)):
+            runs = engagements_dir / match.group(1) / "runs"
+            if runs.is_dir():
+                return runs / auditlog.LOG_NAME
+        return engagements_dir / auditlog.LOG_NAME
 
     def load(slug: str) -> eng_mod.Engagement:
         if not SLUG_RE.match(slug):

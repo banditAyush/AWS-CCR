@@ -20,7 +20,7 @@ SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-from awsccr.core.aws_helpers import RECORDER  # noqa: E402
+from awsccr.core.aws_helpers import CALL_LOG, RECORDER  # noqa: E402
 from awsccr.core.session import AccountSession  # noqa: E402
 
 FAKE_ACCOUNT = "123456789012"
@@ -45,6 +45,8 @@ def _isolated_aws(
     monkeypatch.setenv("AWS_CONFIG_FILE", str(empty / "config"))
     monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", str(empty / "credentials"))
     monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
+    # CLI tests must not append to the repo's output/command_log.jsonl (D-084).
+    monkeypatch.setenv("AWSCCR_COMMAND_LOG", str(empty))
 
 
 @pytest.fixture
@@ -65,6 +67,7 @@ def session(aws: None) -> AccountSession:
 def _clear_recorder(request: pytest.FixtureRequest) -> Iterator[None]:
     """Clear the recorder; in service tests, check the policy scan saw every call."""
     RECORDER.clear()
+    CALL_LOG.take()
     yield
     if "services" in request.node.path.parts:
         from awsccr.policy.generator import Operation

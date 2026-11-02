@@ -324,6 +324,8 @@ def _free_text_left(obj: Any) -> bool:
 # --------------------------------------------------------------------- run level
 
 MASKED_SUFFIXES = (".json", ".csv")
+# Audit logs stay with the raw run only: agents do not need them (D-084).
+UNMASKED_FILES = frozenset({"api_calls.json", "api_calls_summary.csv"})
 
 
 @dataclass
@@ -336,7 +338,11 @@ class MaskResult:
 
 def mask_run(run_dir: Path, masked_root: Path, map_path: Path) -> MaskResult:
     """Write a pseudonymised copy of ``run_dir`` under ``masked_root/<timestamp>``."""
-    files = sorted(p for p in run_dir.rglob("*") if p.suffix in MASKED_SUFFIXES and p.is_file())
+    files = sorted(
+        p
+        for p in run_dir.rglob("*")
+        if p.suffix in MASKED_SUFFIXES and p.is_file() and p.name not in UNMASKED_FILES
+    )
     docs = [
         strip_free_text(json.loads(p.read_text(encoding="utf-8")))
         for p in files

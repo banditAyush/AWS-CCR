@@ -10,7 +10,13 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from awsccr.core.aws_helpers import RECORDER, AwsCallError, RecordedOperation
+from awsccr.core.aws_helpers import (
+    CALL_LOG,
+    RECORDER,
+    AwsCallError,
+    RecordedOperation,
+    call_account,
+)
 from awsccr.core.base_check import CheckContext
 from awsccr.core.catalog import CatalogEntry
 from awsccr.core.collector import CollectorCache
@@ -92,6 +98,8 @@ class RunResult:
     artifacts: dict[str, dict[str, Any]] = field(default_factory=dict)
     summary_extras: dict[str, Any] = field(default_factory=dict)
     check_extras: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # Every AWS call attempt made by this process for the run (D-084).
+    api_calls: list[dict[str, Any]] = field(default_factory=list)
 
 
 def now() -> str:
@@ -195,7 +203,8 @@ def execute(
 
     def work(task: Task) -> tuple[Task, CheckResult, str, str]:
         t0 = now()
-        res = run_task(task, config, collectors)
+        with call_account(_safe_account_id(task.target.session)):
+            res = run_task(task, config, collectors)
         return task, res, t0, now()
 
     with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
@@ -233,4 +242,20 @@ def execute(
     apply_postprocess(run, PostContext(collectors, config, post or PostOptions()))
     info.ended_at = now()
     run.operations = RECORDER.operations()
+    run.api_calls, dropped = CALL_LOG.take()
+    run.summary_extras["api_calls"] = api_call_stats(run.api_calls, dropped)
     return run
+
+
+def api_call_stats(calls: Sequence[dict[str, Any]], dropped: int = 0) -> dict[str, Any]:
+    """Counts for summary.json: total calls, errors, refusals and non read-only calls sent."""
+    return {
+        "total": len(calls),
+        "errors": sum(1 for c in calls if c["outcome"] not in ("ok", "refused")),
+        "refused": sum(1 for c in calls if c["outcome"] == "refused"),
+        "mutating_calls_sent": sum(
+            1 for c in calls if not c["read_only"] and c["outcome"] != "refused"
+        ),
+        "not_logged": dropped,
+        "file": "api_calls.json",
+    }

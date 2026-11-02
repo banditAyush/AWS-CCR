@@ -100,5 +100,6 @@ Inside the engagement folder, the agents (and you) use `./ccr`. It reads masked 
 |---|---|
 | `AWSCCR_ENGAGEMENTS` | Default engagements folder for `awsccr serve` (default `~/engagements`) |
 | `AWSCCR_GIT_COMMIT` | Commit recorded in scan provenance; overrides `git` when set (the container build sets it) |
+| `AWSCCR_COMMAND_LOG` | Folder for `command_log.jsonl` when a command names no engagement (default `output/`; D-084) |
 | `AWSCCR_CATALOG` | Path to another catalog CSV instead of `data/checks_catalog.csv` (testing) |
 | `<NAME>_API_KEY` (per `backends.yaml`) | API key for a cloud or self-hosted model backend |

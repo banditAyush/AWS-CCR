@@ -73,7 +73,7 @@ def summary_row(run_dir: Path, outcome: CheckOutcome) -> dict[str, Any]:
 
 
 ARTIFACT_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
-RESERVED_ARTIFACTS = {"summary", "operations"}
+RESERVED_ARTIFACTS = {"summary", "operations", "api_calls", "api_calls_summary"}
 IDENTITY_COLUMNS = [
     "resource_type",
     "resource_name",
@@ -146,4 +146,29 @@ def write_run(run: RunResult, output_dir: Path, timestamp: str | None = None) ->
         {"operations": [dataclasses.asdict(op) for op in run.operations]},
     )
     write_atomic(run_dir / "summary.csv", render(rows, SUMMARY_COLUMNS))
+    write_api_calls(run_dir, run.api_calls)
     return run_dir
+
+
+API_CALL_SUMMARY_COLUMNS = [
+    "account_id", "region", "service", "operation", "calls", "pages", "errors", "outcomes",
+]  # fmt: skip
+
+
+def write_api_calls(run_dir: Path, calls: list[dict[str, Any]]) -> None:
+    """``api_calls.json`` (one entry per call) and ``api_calls_summary.csv`` (D-084)."""
+    write_json(run_dir / "api_calls.json", {"calls": calls})
+    groups: dict[tuple[str, str, str, str], dict[str, Any]] = {}
+    for c in calls:
+        key = (c["account_id"], c["region"], c["service"], c["operation"])
+        g = groups.setdefault(
+            key,
+            dict(zip(API_CALL_SUMMARY_COLUMNS[:4], key, strict=True))
+            | {"calls": 0, "pages": 0, "errors": 0, "outcomes": set()},
+        )
+        g["calls"] += 1
+        g["pages"] += c["pages"]
+        g["errors"] += c["outcome"] != "ok"
+        g["outcomes"].add(c["outcome"])
+    rows = [{**g, "outcomes": ";".join(sorted(g["outcomes"]))} for _, g in sorted(groups.items())]
+    write_atomic(run_dir / "api_calls_summary.csv", render(rows, API_CALL_SUMMARY_COLUMNS))

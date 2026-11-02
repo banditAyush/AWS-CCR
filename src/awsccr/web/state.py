@@ -8,12 +8,14 @@ from __future__ import annotations
 
 import dataclasses
 import threading
+import time
 import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from awsccr import engagement as eng_mod
+from awsccr.core import auditlog
 from awsccr.core.catalog import default_catalog
 from awsccr.core.config import Target
 from awsccr.core.models import CheckResult, Scope
@@ -81,6 +83,36 @@ class Job:
         with self.lock:
             self.events.append(line)
 
+    def save_log(self, path: Path) -> None:
+        """Persist the job's progress lines (D-084). Never raises."""
+        with self.lock:
+            text = "".join(f"{line}\n" for line in self.events)
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        except OSError:
+            pass
+
+
+def finish_job(
+    job: Job, eng: eng_mod.Engagement, kind: str, command: list[str], started: float
+) -> None:
+    """Save the job log next to its run (or in runs/) and add a command-log entry."""
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(started))
+    log_path = (
+        job.run_dir / f"{kind}.log" if job.run_dir else eng.path("runs") / f"{kind}-{stamp}.log"
+    )
+    job.save_log(log_path)
+    auditlog.record(
+        eng.path("runs") / auditlog.LOG_NAME,
+        source="web",
+        command=command,
+        started=started,
+        exit_code=0 if job.status == "done" else 1,
+        error=job.error or "",
+        extra={"job_log": str(log_path.relative_to(eng.root))},
+    )
+
 
 @dataclass
 class AppState:
@@ -117,6 +149,9 @@ def start_scan(
     state.jobs[slug] = job
     selected = select(state.registered(), services)
     needs_regions = any(r.check.effective_scope(r.entry) is Scope.REGIONAL for r in selected)
+
+    started = time.time()
+    command = ["web", "scan", f"services={','.join(services) or 'all'}", f"regions={regions}"]
 
     def work() -> None:
         try:
@@ -207,6 +242,8 @@ def start_scan(
             job.log("Scan failed: " + job.error)
             job.log(traceback.format_exc(limit=3).splitlines()[-1])
             job.status = "failed"
+        finally:
+            finish_job(job, eng, "scan", command, started)
 
     threading.Thread(target=work, name=f"scan-{slug}", daemon=True).start()
     return job
@@ -229,6 +266,8 @@ def start_ai_job(
         for problem in result.problems:
             job.log(f"    {problem}")
 
+    started = time.time()
+
     def work() -> None:
         try:
             results = run_stage(eng, stage, backend, on_item=progress)
@@ -243,6 +282,8 @@ def start_ai_job(
             job.error = f"{type(exc).__name__}: {exc}"
             job.log("Failed: " + str(exc))
             job.status = "failed"
+        finally:
+            finish_job(job, eng, f"ai-{stage}", ["web", "ai", stage, backend], started)
 
     threading.Thread(target=work, name=f"ai-{slug}", daemon=True).start()
     return job
@@ -261,6 +302,8 @@ def start_evidence_job(state: AppState, slug: str, eng: eng_mod.Engagement) -> J
         job.total, job.done = total, n
         detail = f"exit {item.exit_code}" if item.exit_code is not None else item.note
         job.log(f"[{n}/{total}] {item.check_id} step {item.step}: {item.status} ({detail})")
+
+    started = time.time()
 
     def work() -> None:
         try:
@@ -281,6 +324,8 @@ def start_evidence_job(state: AppState, slug: str, eng: eng_mod.Engagement) -> J
             job.error = f"{type(exc).__name__}: {exc}"
             job.log("Failed: " + str(exc))
             job.status = "failed"
+        finally:
+            finish_job(job, eng, "evidence", ["web", "evidence"], started)
 
     threading.Thread(target=work, name=f"evidence-{slug}", daemon=True).start()
     return job

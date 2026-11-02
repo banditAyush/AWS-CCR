@@ -251,6 +251,21 @@ hand-over).
 
 ---
 
+## Logs (D-084)
+
+| Log | Where | What |
+|---|---|---|
+| Command log | `runs/command_log.jsonl` (`output/command_log.jsonl` outside an engagement) | Every `awsccr` command and web action: when, who, the command (secrets as `***`), exit code |
+| AWS call log | `<run>/api_calls.json`, `<run>/api_calls_summary.csv` | Every AWS API call of the scan: account, region, operation, outcome, duration. No parameters or data |
+| Scan log | `<run>/scan.log` | The progress lines the web UI showed during the scan |
+| AI / evidence job logs | `runs/ai-<stage>-<UTC>.log`, `runs/evidence-<UTC>.log` | Progress lines of web AI and evidence jobs |
+| AI calls | `work/transcripts/`, `work/ai_runs.jsonl` | Every model call and stage run |
+| Evidence commands | `runs/evidence/<UTC>/` | Each AWS CLI command run, its exit code and redacted output |
+
+`summary.json` → `api_calls.mutating_calls_sent` is the number of non read-only calls the scan sent, and it is always 0. You can show that to a client, alongside their CloudTrail entries for the role session `awsccr-readonly-audit`. The logs hold real identifiers, so they stay in `runs/` and are never in the masked copy.
+
+---
+
 ## Troubleshooting
 
 | Symptom | Cause and fix |

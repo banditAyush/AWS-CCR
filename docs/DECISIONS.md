@@ -1070,3 +1070,24 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
   - Every coverage gap is listed: errors, unscanned accounts, skipped regions, uncollected sources, unevaluated rules.
 - Light theme by default because it is a client deliverable; a dark variant applies on screen only. Every severity colour is paired with a text label.
 - Output: `<run>/executive_report.html`, or `exports/executive_report_<ts>.html` with `--engagement` or the UI. No overwrite without `--force`; the UI regenerates in place. The inline view is sandboxed with a CSP.
+
+### D-084 Command log and AWS call log
+- **Command log.** Each `awsccr` command adds one JSON line, and so does each web UI form action.
+  - Fields: start and end time, duration, `source` (`cli` or `web`), command, cwd, user, host, tool version, git commit, and exit code or error.
+  - Values of sensitive flags are written as `***`. This covers any flag whose name contains secret, token, password, external-id, mfa, key or credential.
+  - Web actions record only the route and the HTTP status, never form values, because the Access form carries credentials.
+  - Background scan, AI and evidence jobs add one completion entry each.
+  - Location: `<engagement>/runs/command_log.jsonl` when the command names an engagement, otherwise `output/command_log.jsonl` (`$AWSCCR_COMMAND_LOG` overrides the folder).
+  - It lives in the private `runs/` folder, **not** `work/`, because the log holds raw paths, profile names and role ARNs, and agents can read `work/`.
+  - A failed write only logs a warning. It never fails the command.
+- **AWS call log.** `call` and `iter_pages` record every attempt in a run's `api_calls.json`.
+  - Fields: timestamp, account, region, service, operation, `read_only`, page count, outcome (`ok`, the AWS error code, or `refused` for a non read-only operation blocked before sending) and duration.
+  - Request parameters and responses are never logged.
+  - `api_calls_summary.csv` rolls the calls up per account, region and operation.
+  - `summary.json` gains `api_calls`: total, errors, refused, `mutating_calls_sent` (always 0 by construction, kept as evidence) and not_logged (cap 200,000).
+  - The log holds every call the process made since the previous run, so the pre-scan identity, region and Organizations calls are included.
+  - Two scans running at once in one web server would share entries. This is conservative, because nothing is lost.
+- Both API call files stay with the raw run and are **left out of the masked copy**, since agents do not need them.
+- Web job progress is saved as `scan.log` in the run directory. AI and evidence jobs save theirs as `runs/<kind>-<UTC>.log`.
+- `scripts/*.py` are developer tools that never touch AWS or engagements, so they are not logged.
+

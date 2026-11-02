@@ -8,9 +8,13 @@ operations are allowed (see ``READ_ONLY_PREFIXES``).
 
 from __future__ import annotations
 
+import contextvars
 import threading
+import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from botocore.client import BaseClient
@@ -228,6 +232,69 @@ class OperationRecorder:
 RECORDER = OperationRecorder()
 
 
+# --------------------------------------------------------------------- call log
+
+# Account the current thread is working for; set by the runner around each task.
+CALL_ACCOUNT: contextvars.ContextVar[str] = contextvars.ContextVar("CALL_ACCOUNT", default="")
+MAX_CALLS = 200_000  # hard cap so a runaway process cannot grow the log forever
+
+
+class CallLog:
+    """Thread-safe log of every AWS call attempt (D-084).
+
+    One entry per ``call``/``iter_pages`` invocation: when, which account and
+    region, which operation, how many pages, the outcome and how long it took.
+    Request parameters and response bodies are never recorded.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._calls: list[dict[str, Any]] = []
+        self.dropped = 0
+
+    def add(self, entry: dict[str, Any]) -> None:
+        with self._lock:
+            if len(self._calls) >= MAX_CALLS:
+                self.dropped += 1
+                return
+            self._calls.append(entry)
+
+    def take(self) -> tuple[list[dict[str, Any]], int]:
+        """Return and clear every entry logged so far, plus the dropped count."""
+        with self._lock:
+            calls, dropped = self._calls, self.dropped
+            self._calls, self.dropped = [], 0
+            return calls, dropped
+
+
+CALL_LOG = CallLog()
+
+
+@contextmanager
+def call_account(account_id: str) -> Iterator[None]:
+    token = CALL_ACCOUNT.set(account_id)
+    try:
+        yield
+    finally:
+        CALL_ACCOUNT.reset(token)
+
+
+def _log_call(client: BaseClient, operation: str, started: float, pages: int, outcome: str) -> None:
+    CALL_LOG.add(
+        {
+            "ts": datetime.fromtimestamp(started, UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
+            "account_id": CALL_ACCOUNT.get(),
+            "region": client.meta.region_name or "",
+            "service": client.meta.service_model.service_name,
+            "operation": operation,
+            "read_only": is_read_only(operation),
+            "pages": pages,
+            "outcome": outcome,
+            "duration_ms": round((time.time() - started) * 1000),
+        }
+    )
+
+
 def _resolve(client: BaseClient, method: str) -> RecordedOperation:
     mapping: dict[str, str] = client.meta.method_to_api_mapping
     if method not in mapping:
@@ -237,6 +304,7 @@ def _resolve(client: BaseClient, method: str) -> RecordedOperation:
         )
     api_name = mapping[method]
     if not is_read_only(api_name):
+        _log_call(client, api_name, time.time(), 0, "refused")
         raise ReadOnlyViolation(
             f"refusing non read-only operation {client.meta.service_model.service_name}:{api_name}"
         )
@@ -270,10 +338,14 @@ def call(client: BaseClient, method: str, **kwargs: Any) -> dict[str, Any]:
     """Invoke one read-only operation and return the response dict."""
     op = _resolve(client, method)
     RECORDER.record(op)
+    started = time.time()
     try:
         response: dict[str, Any] = getattr(client, method)(**kwargs)
     except (ClientError, BotoCoreError) as exc:
-        raise _translate(op, exc) from exc
+        err = _translate(op, exc)
+        _log_call(client, op.operation, started, 0, err.code)
+        raise err from exc
+    _log_call(client, op.operation, started, 1, "ok")
     response.pop("ResponseMetadata", None)
     return response
 
@@ -282,17 +354,24 @@ def iter_pages(client: BaseClient, method: str, **kwargs: Any) -> Iterator[dict[
     """Yield every page of a paginated operation (or the single response)."""
     op = _resolve(client, method)
     RECORDER.record(op)
+    started, pages, outcome = time.time(), 0, "ok"
     try:
         if client.can_paginate(method):
             for page in client.get_paginator(method).paginate(**kwargs):
                 page.pop("ResponseMetadata", None)
+                pages += 1
                 yield page
         else:
             response = getattr(client, method)(**kwargs)
             response.pop("ResponseMetadata", None)
+            pages += 1
             yield response
     except (ClientError, BotoCoreError) as exc:
-        raise _translate(op, exc) from exc
+        err = _translate(op, exc)
+        outcome = err.code
+        raise err from exc
+    finally:
+        _log_call(client, op.operation, started, pages, outcome)
 
 
 def paginate(client: BaseClient, method: str, result_key: str, **kwargs: Any) -> list[Any]:

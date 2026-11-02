@@ -6,10 +6,12 @@ import argparse
 import logging
 import os
 import sys
+import time
 from collections.abc import Sequence
 from pathlib import Path
 
 from awsccr import agentcli, aicli, diffcli, engagement, reportcli
+from awsccr.core import auditlog
 from awsccr.core.catalog import Catalog, default_catalog
 from awsccr.core.config import ChecksConfig, Settings, Target, load_checks_config, load_settings
 from awsccr.core.coverage import coverage, load_deferred
@@ -494,15 +496,51 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def command_log_path(args: argparse.Namespace) -> Path:
+    """The engagement's private ``runs/`` folder when the command names one, else ``output/``.
+
+    ``runs/`` is owner-only and never readable by AI agents; the log holds raw
+    paths and profile names (D-084).
+    """
+    folder = getattr(args, "engagement", None)
+    if folder is None and getattr(args, "engagement_command", None):
+        folder = getattr(args, "folder", None)
+    if folder and (Path(folder) / "runs").is_dir():
+        return Path(folder) / "runs" / auditlog.LOG_NAME
+    return auditlog.default_log_path()
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    raw = list(sys.argv[1:] if argv is None else argv)
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(raw)
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(levelname)s %(message)s",
         stream=sys.stderr,
     )
     logging.getLogger("botocore").setLevel(logging.WARNING)
+    started = time.time()
+    rc: int | None = None
+    error = ""
+    try:
+        rc = run_command(args)
+        return rc
+    except BaseException as exc:
+        error = f"{type(exc).__name__}: {exc}"
+        raise
+    finally:
+        auditlog.record(
+            command_log_path(args),
+            source="cli",
+            command=["awsccr", *raw],
+            started=started,
+            exit_code=rc,
+            error=error,
+        )
+
+
+def run_command(args: argparse.Namespace) -> int:
     try:
         rc: int = args.func(args)
         return rc
