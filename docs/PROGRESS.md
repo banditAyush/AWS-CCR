@@ -234,11 +234,11 @@
 | Package | What | State |
 |---|---|---|
 | 0 | Post-process seams (D-074) | done |
-| A | Retest / scan diff | pending |
-| B | Optional client context resolves TBD severity | pending |
-| C | Accepted-risk mutelist | pending |
-| D | AWS Organizations multi-account (CLI + UI, no org checks) | pending |
-| E | Internet exposure inventory | pending |
+| A | Retest / scan diff (D-075) | done |
+| B | Optional client context resolves TBD severity (D-076) | done |
+| C | Accepted-risk mutelist (D-077) | done |
+| D | AWS Organizations multi-account (CLI + UI, no org checks) | in progress (one agent at a time, CPU limits) |
+| E | Internet exposure inventory (D-079) | done |
 | G | Web UI for A-E | pending (after A-E merge) |
 | F | Secrets checks (Lambda env, CFN params/outputs, Glue args, CodeBuild) | waiting on the user's tracker rows |
 

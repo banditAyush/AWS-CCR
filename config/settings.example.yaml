@@ -15,6 +15,25 @@ targets:
     # The MFA token is prompted for at runtime and never stored.
     mfa_serial: arn:aws:iam::<ACCOUNT_ID>:mfa/example-user
     session_duration_seconds: 3600
+  # An AWS Organization (D-078): every ACTIVE member account is scanned by
+  # assuming member_role_name in it (deploy it with
+  # iam-policy/member-role-stackset.example.yaml). Run from the management or
+  # delegated-admin account. Accounts that cannot be assumed are reported as
+  # ERROR in summary.json (accounts_status); the run continues.
+  # - name: example-org
+  #   organization:
+  #     # Org-reader credentials: a profile, or source_profile + role_arn
+  #     # (+ reader_external_id, mfa_serial; the MFA code is prompted for).
+  #     profile: example-mgmt-audit
+  #     # source_profile: example-audit-profile
+  #     # role_arn: arn:aws:iam::<ACCOUNT_ID>:role/ExampleOrgReader
+  #     # reader_external_id: example-reader-external-id
+  #     # mfa_serial: arn:aws:iam::<ACCOUNT_ID>:mfa/example-user
+  #     member_role_name: SecurityAudit-ReadOnly
+  #     external_id: example-member-external-id   # optional, member-role ExternalId
+  #     include_accounts: []                       # optional: only these 12-digit IDs
+  #     exclude_accounts: []                       # optional: never these
+  #     include_management: true                   # also scan the org reader's own account
 
 # Regions for regional checks: an explicit list, or "all" (every region
 # enabled for the account; opt-in regions that are not enabled are skipped).

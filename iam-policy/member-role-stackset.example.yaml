@@ -1,0 +1,65 @@
+# DOCUMENTATION ONLY: aws-ccr never deploys this (it makes read-only calls only).
+#
+# CloudFormation template for the read-only audit role assumed in every member
+# account by an organization target (D-078). The client deploys it, typically
+# as a service-managed StackSet from the management account to the whole
+# organization or selected OUs. StackSets do not deploy to the management
+# account itself; aws-ccr scans that account with the org-reader credentials
+# when include_management is true.
+#
+# Before deploying:
+#   - Replace <ACCOUNT_ID> with the account the auditor's org-reader identity
+#     lives in (management or delegated-admin account).
+#   - Paste the statement from iam-policy/readonly-audit-policy.json
+#     (regenerate with `awsccr gen-policy`) into AuditPolicy below.
+#   - Use the same ExternalId as `organization.external_id` in settings.yaml.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: aws-ccr read-only audit role (member accounts)
+
+Parameters:
+  RoleName:
+    Type: String
+    Default: SecurityAudit-ReadOnly
+  AuditorPrincipalArn:
+    Type: String
+    Description: Org-reader identity allowed to assume this role
+    Default: arn:aws:iam::<ACCOUNT_ID>:root
+  ExternalId:
+    Type: String
+    NoEcho: true
+    MinLength: 2
+
+Resources:
+  AuditRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Ref RoleName
+      MaxSessionDuration: 3600 # role chaining caps sessions at 1 hour anyway
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref AuditorPrincipalArn
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                sts:ExternalId: !Ref ExternalId
+      ManagedPolicyArns:
+        # AWS managed SecurityAudit is optional; AuditPolicy below is what aws-ccr needs.
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/SecurityAudit
+      Policies:
+        - PolicyName: AwsccrReadOnlyAudit
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # Replace with the statement from iam-policy/readonly-audit-policy.json.
+              - Sid: AwsccrReadOnlyAudit
+                Effect: Allow
+                Action:
+                  - "<actions from readonly-audit-policy.json>"
+                Resource: "*"
+
+Outputs:
+  AuditRoleArn:
+    Value: !GetAtt AuditRole.Arn

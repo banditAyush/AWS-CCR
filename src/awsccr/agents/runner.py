@@ -137,11 +137,16 @@ def _latest(eng: eng_mod.Engagement) -> tuple[Path, MaskedRun]:
     return masked, MaskedRun.load(masked)
 
 
-def triage_items(eng: eng_mod.Engagement, checks: list[str] | None, redo: bool) -> list[Item]:
+def triage_items(
+    eng: eng_mod.Engagement, checks: list[str] | None, redo: bool, include_muted: bool = False
+) -> list[Item]:
+    """Pending triage items. Fully muted checks (D-077) are skipped unless included or named."""
     masked, run = _latest(eng)
     folder = eng.path("work") / "triage"
     wanted = checks or [
-        cid for cid, row in sorted(run.checks.items()) if row.get("status") in TRIAGE_STATUSES
+        cid
+        for cid, row in sorted(run.checks.items())
+        if row.get("status") in TRIAGE_STATUSES and (include_muted or not row.get("fully_muted"))
     ]
     items = []
     for cid in wanted:
@@ -307,8 +312,13 @@ def run_stage(
     redo: bool = False,
     transport: httpx.BaseTransport | None = None,
     on_item: Callable[[ItemResult, int, int], None] | None = None,
+    include_muted: bool = False,
 ) -> list[ItemResult]:
-    """Run one stage on a backend; returns one result per item."""
+    """Run one stage on a backend; returns one result per item.
+
+    Triage skips checks whose vulnerable resources are all accepted risks (``fully_muted``
+    in the summary, D-077) unless ``include_muted`` is set or the check is named.
+    """
     if stage not in STAGE_ROLE:
         raise RunnerError(f"stage must be one of {', '.join(STAGE_ROLE)}")
     cfg = load_backends(backends_path(eng)).get(backend_name, stage)
@@ -317,7 +327,7 @@ def run_stage(
     role = next(r for r in roles() if r.name == STAGE_ROLE[stage])
     checks = [c.strip().upper() for c in checks or [] if c.strip()] or None
     if stage == "triage":
-        items = triage_items(eng, checks, redo)
+        items = triage_items(eng, checks, redo, include_muted)
     elif stage == "write":
         items = write_items(eng, checks, redo)
     else:

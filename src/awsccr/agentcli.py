@@ -80,8 +80,17 @@ def cmd_checks(args: argparse.Namespace) -> int:
         print(
             f"{c['check_id']:<13} {c['status']:<15} {c['severity']:<13} "
             f"{c['resources_vulnerable']}/{c['resources_evaluated']:<5} {c['check_title']}"
+            + _mute_marker(c)
         )
     return 0
+
+
+def _mute_marker(row: dict[str, Any]) -> str:
+    """MUTED when every vulnerable resource is an accepted risk (D-077)."""
+    if row.get("fully_muted"):
+        return "  [MUTED: accepted risk]"
+    muted = row.get("resources_muted")
+    return f"  [muted {muted}/{row.get('resources_vulnerable')}]" if muted else ""
 
 
 def cmd_show(args: argparse.Namespace) -> int:
@@ -132,6 +141,7 @@ def cmd_rerun(args: argparse.Namespace) -> int:
         client=eng.client,
         config=eng.checks_config(),
         global_home_region=session.home_region,
+        post=eng.post_options(),
     )
     run = write_run(result, eng.path("runs"))
     masked = mask_run(run, eng.path("masked"), eng.path("vault") / "token_map.json")

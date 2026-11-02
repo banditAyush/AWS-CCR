@@ -9,17 +9,19 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from awsccr import agentcli, aicli, engagement
+from awsccr import agentcli, aicli, diffcli, engagement
 from awsccr.core.catalog import Catalog, default_catalog
 from awsccr.core.config import ChecksConfig, Settings, Target, load_checks_config, load_settings
 from awsccr.core.coverage import coverage, load_deferred
 from awsccr.core.models import CheckResult, Scope
+from awsccr.core.mutelist import MutelistError, load_mutelist
 from awsccr.core.postprocess import PostOptions
 from awsccr.core.registry import RegisteredCheck, RegistryError, discover
 from awsccr.core.runner import AccountTarget, Task, execute
 from awsccr.core.session import open_session
 from awsccr.core.status import aggregate
 from awsccr.core.targets import apply_expansion, expand_targets
+from awsccr.rating.context import ContextError, load_context
 from awsccr.reporting.files import write_atomic
 
 log = logging.getLogger("awsccr")
@@ -125,9 +127,18 @@ def cmd_run(args: argparse.Namespace) -> int:
     if eng and not checks_path:
         checks_path = eng.checks_path
     checks_config: ChecksConfig = load_checks_config(checks_path)
+    post = eng.post_options() if eng else PostOptions()
+    if args.context:
+        post.context_path = Path(args.context)
+    if args.mutelist:
+        post.mutelist_path = Path(args.mutelist)
+    if post.context_path is not None:
+        load_context(post.context_path)  # validate before any AWS call (D-076)
     catalog = default_catalog()
     selected = select_checks(catalog, discover(catalog), _split(args.service), _split(args.check))
     region_request = resolve_region_request(selected, args.regions, settings)
+    if post.mutelist_path is not None:
+        load_mutelist(post.mutelist_path, catalog)  # fail before any AWS call (D-077)
     expanded = expand_targets(
         build_targets(args, settings),
         home_region=settings.global_home_region,
@@ -141,11 +152,6 @@ def cmd_run(args: argparse.Namespace) -> int:
     if not targets:
         detail = "; ".join(f"{f.name}: {f.message}" for f in expanded.failures)
         raise UsageError("no accounts could be opened" + (f" ({detail})" if detail else ""))
-    post = eng.post_options() if eng else PostOptions()
-    if args.context:
-        post.context_path = Path(args.context)
-    if args.mutelist:
-        post.mutelist_path = Path(args.mutelist)
     client = args.client or (eng.client if eng else None) or settings.client
     if not client:
         raise UsageError("--client is required")
@@ -474,6 +480,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     agentcli.register(sub)
     aicli.register(sub)
+    diffcli.register(sub)
 
     pol = sub.add_parser("gen-policy", help="generate the read-only IAM audit policy")
     pol.add_argument(
@@ -500,10 +507,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return rc
     except (
         UsageError,
+        MutelistError,
         RegistryError,
         FileExistsError,
         FileNotFoundError,
         engagement.EngagementError,
+        ContextError,
     ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

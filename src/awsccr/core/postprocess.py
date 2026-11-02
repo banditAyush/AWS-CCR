@@ -29,7 +29,11 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 # Modules that register steps. One line per feature.
-STEP_MODULES: tuple[str, ...] = ()
+STEP_MODULES: tuple[str, ...] = (
+    "awsccr.rating.context_step",  # order 10: context severity (D-076)
+    "awsccr.core.mutelist",  # order 50: accepted-risk mutes (D-077)
+    "awsccr.shared.exposure",  # order 80: internet exposure inventory (D-079)
+)
 
 
 @dataclass

@@ -191,7 +191,7 @@ def assume_from(
         metadata=refresh(), refresh_using=refresh, method="awsccr-assume-role"
     )
     core = botocore.session.get_session()
-    core._credentials = credentials
+    core._credentials = credentials  # type: ignore[attr-defined]  # no public setter
     assumed = boto3.Session(botocore_session=core, region_name=base.home_region)
     return AccountSession(
         assumed, name=name, home_region=base.home_region, max_attempts=base.max_attempts

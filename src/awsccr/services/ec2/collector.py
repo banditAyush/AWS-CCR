@@ -147,6 +147,10 @@ class Ec2Collector(Collector):
             lambda: self.paginate("describe_network_interfaces", "NetworkInterfaces"),
         )
 
+    def addresses(self) -> list[dict[str, Any]]:
+        """Elastic IPs, attached or not (read by the exposure inventory, D-079)."""
+        return self.memo("addresses", lambda: self.call("describe_addresses").get("Addresses", []))
+
     def route_tables(self) -> list[dict[str, Any]]:
         return self.memo(
             "route_tables", lambda: self.paginate("describe_route_tables", "RouteTables")

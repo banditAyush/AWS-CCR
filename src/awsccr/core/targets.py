@@ -91,7 +91,7 @@ class ExpandedTargets:
     organizations: dict[str, OrgListing] = field(default_factory=dict)  # target name -> listing
 
 
-def _message(exc: BaseException) -> str:
+def _message(exc: BaseException | str) -> str:
     text = scrub_text(" ".join(str(exc).split()))
     return text if len(text) <= MAX_FAILURE_MESSAGE else text[: MAX_FAILURE_MESSAGE - 3] + "..."
 

@@ -2,6 +2,7 @@
 output/
 engagements/
 config/settings.yaml
+config/mutelist.yaml
 *.local.yaml
 .env
 .env.*
@@ -28,3 +29,6 @@ dist/
 
 # Office lock files
 ~$*.xlsx
+
+# Claude Code agent worktrees and local settings
+.claude/

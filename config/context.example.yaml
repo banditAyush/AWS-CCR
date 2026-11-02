@@ -1,0 +1,29 @@
+# Optional client context (D-076). Entirely optional: without this file every
+# check keeps its catalog severity and output is unchanged.
+#
+# Use it by copying it to <engagement>/context.yaml, or pass it to a run:
+#   awsccr run --context path/to/context.yaml ...
+#
+# What it does: checks whose catalog severity is TBD (the rating depends on
+# context) get a severity per vulnerable resource when the rating row can be
+# chosen safely from the technical facts the check recorded plus the
+# "critical data" answer below. Anything that cannot be decided stays TBD.
+# Severity overrides in checks.yaml always win. Every key is optional; unknown
+# keys or values are an error.
+
+# Environment-wide label: production | staging | development | test | other
+environment: production
+
+# Does the environment hold critical data? true | false | auto (default).
+# auto derives it from the environment: production -> true,
+# development/test -> false, staging/other/unset -> unknown (stays TBD).
+critical_data: auto
+
+# Per-resource overrides. "match" is a glob (fnmatch, case-sensitive) tried
+# against the resource ID, name and ARN. Overrides win over the top level; if
+# several match, critical_data true wins.
+resources:
+  - match: "arn:aws:s3:::example-backup-*"
+    critical_data: true
+  - match: "snap-0123456789abcdef0"
+    environment: development
