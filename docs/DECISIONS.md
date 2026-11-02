@@ -1032,3 +1032,18 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - Not evaluated, and stated in `limitations`: permission boundaries, SCPs, RCPs, session policies and resource policies.
 - `severity_hint` is advisory (High for privilege escalation via unscoped PassRole) and is never written to the tracker.
 - Masking also collects names from the report's `principals` and `admins` lists. AWS-managed policy names stay readable.
+
+### D-082 Attack paths / toxic combinations (`attack_paths.json` / `.csv`)
+- A post-process step (order 90) joins the exposure inventory (D-079), the IAM analysis (D-081, read from `run.artifacts`), check results and cached collector data into paths. The paths are defined in a reviewable data table (`RULES`, `CONDITIONS`, `ENTRY_KINDS` in `shared/attack_paths.py`). There are 17 rules. Examples:
+  - Critical: public EC2 + IMDSv1 + admin or escalating role; Lambda URL with AuthType NONE + privileged role; console user without MFA (IAM-04) + admin or escalation; externally assumable role without ExternalId/MFA (IAM-10) + admin or escalation.
+  - High: public data store that is unencrypted or has an open security group; public unencrypted snapshot or AMI; ECS service with a public IP + privileged role or container; public EKS endpoint + admin node group; public EC2 with secrets in user data.
+- Resources are joined by ARN, otherwise by (account, region, type, id). Join keys were verified against each referenced check: RDS joins by ARN, CT-09 by `details.s3_bucket`, EKS-05 by `details.cluster`, ECS by task definition ARN, and EC2 by instance profile → role from the IAM authorization details.
+- Conservative choices:
+  - Muted resources still take part, and their paths are marked `includes_accepted_risk`.
+  - Missing inputs are always listed in `not_evaluated`, per rule, account and region.
+  - A missing `MetadataOptions` block counts as IMDSv1 allowed.
+  - Any vulnerable RDS-10, REDSHIFT-01 or EMR-02 result counts as weak encryption.
+  - A public data store with internet-open ports in the exposure inventory matches the open-SG rule even without an RDS-02 or REDSHIFT-03 hit.
+- One choice that flags less, reviewed and accepted: an instance with `HttpEndpoint=disabled` is not IMDS-reachable, because there is no metadata service.
+- Severities are advisory, not catalog ratings, and are never written to the tracker. Steps are in the JSON only. Masking also collects names from steps, so narratives are fully tokenised.
+- UI: an Attack paths tab (`/e/{slug}/attack-paths`) with a server-rendered SVG chain per path (no JS libraries), a "Partial analysis" notice and a Not evaluated section.

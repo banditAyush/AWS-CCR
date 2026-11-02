@@ -241,8 +241,8 @@
 | E | Internet exposure inventory (D-079) | done |
 | G | Web UI for A-E (D-080) | done |
 | 7 | IAM privilege-escalation analysis (D-081) | done |
-| 8 | Attack paths / toxic combinations | in progress |
-| 12 | HTML executive report (print to PDF) | pending |
+| 8 | Attack paths / toxic combinations (D-082) | done |
+| 12 | HTML executive report (print to PDF) | in progress |
 | F | Secrets checks (Lambda env, CFN params/outputs, Glue args, CodeBuild) | waiting on the user's tracker rows |
 
 ## Next action
