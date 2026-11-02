@@ -59,8 +59,11 @@ def test_rerun_refusals(eng: engagement.Engagement, capsys: pytest.CaptureFixtur
     assert run_ccr(eng, "rerun", "--checks", "IAM-14") == 2
     eng.save_meta(scope={"method": "role", "mfa_serial": "arn:mfa", "account_id": "1"})
     assert run_ccr(eng, "rerun", "--checks", "IAM-14") == 2
+    eng.save_meta(scope={"method": "organization", "profile": "p", "account_id": "1"})
+    assert run_ccr(eng, "rerun", "--checks", "IAM-14") == 2
     err = capsys.readouterr().err
     assert "no confirmed scope" in err and "re-run from the UI" in err
+    assert "AWS Organization" in err
 
 
 def test_rerun_checks_account_and_masks(

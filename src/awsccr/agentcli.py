@@ -120,6 +120,8 @@ def cmd_rerun(args: argparse.Namespace) -> int:
         raise AgentCliError("no confirmed scope: run the first scan from the UI")
     if scope.get("method") == "keys" or scope.get("mfa_serial"):
         raise AgentCliError("this engagement uses pasted keys or MFA: re-run from the UI")
+    if scope.get("method") == "organization":
+        raise AgentCliError("this engagement scans an AWS Organization: re-run from the UI")
     wanted = {c.strip().upper() for c in args.checks.split(",") if c.strip()}
     selected = [r for r in discover(default_catalog()) if r.entry.check_id in wanted]
     unknown = wanted - {r.entry.check_id for r in selected}

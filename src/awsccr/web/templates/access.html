@@ -3,7 +3,53 @@
 <h1>Access</h1>
 <p class="lede">Connect with read-only credentials, then confirm this is the account you are authorised to review.</p>
 {% if error %}<p class="alert">{{ error }}</p>{% endif %}
-{% if access %}
+{% if access and access.org %}
+{% set org = access.org %}
+<section class="card">
+  <h2>Connected to an organization</h2>
+  <dl>
+    <dt>Organization</dt><dd><code>{{ org.organization_id }}</code></dd>
+    <dt>Management account</dt><dd class="num">{{ org.management_account_id }}</dd>
+    <dt>Org reader</dt><dd><span class="num">{{ access.identity.Account }}</span> · <code>{{ access.identity.Arn }}</code></dd>
+    <dt>Member role</dt><dd><code>{{ access.target.organization.member_role_name }}</code></dd>
+  </dl>
+  {% if org.missing %}
+  <p class="alert"><strong>{{ org.missing|length }} included account(s) are not in this organization</strong> and will be reported as ERROR: {{ org.missing|join(', ') }}</p>
+  {% endif %}
+  {% if not access.confirmed %}
+  <p class="notice"><strong>Are these the client's accounts you are authorised to review?</strong> Untick any account you must not scan.</p>
+  <form method="post" action="/e/{{ slug }}/access/confirm">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <h3>To scan <span class="muted">· {{ org.selected|length }} account(s)</span></h3>
+    {% if org.selected %}
+    <div class="table-wrap flat"><table>
+      <thead><tr><th><label><input type="checkbox" data-check-all="org-accounts" checked> Scan</label></th><th>Account ID</th><th>Name</th><th>State</th></tr></thead>
+      <tbody id="org-accounts">
+      {% for a in org.selected %}
+        <tr><td><input type="checkbox" name="accounts" value="{{ a.id }}" aria-label="Scan {{ a.name }}" {{ 'checked' if a.id in access.org_accounts }}></td>
+            <td class="num">{{ a.id }}{% if a.id == org.reader_account_id %} <span class="tag">org reader</span>{% endif %}</td><td>{{ a.name }}</td><td>{{ a.status }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <button>Yes, scan the ticked accounts</button>
+    {% else %}<p class="alert">No account in this organization can be scanned with these settings.</p>{% endif %}
+  </form>
+  {% else %}
+  <p class="ok">✓ Confirmed: {{ access.org_accounts|length }} account(s) will be scanned. Continue to <a href="/e/{{ slug }}/scope">Scope</a>.</p>
+  <p class="muted small">{{ access.org_accounts|join(', ') }}</p>
+  {% endif %}
+  {% if org.skipped %}
+  <details class="res"><summary><b>Not scanned</b> <span class="muted">· {{ org.skipped|length }} account(s), listed as SKIPPED in the results</span></summary>
+    <div class="table-wrap flat"><table><thead><tr><th>Account ID</th><th>Name</th><th>Reason</th></tr></thead><tbody>
+    {% for a in org.skipped %}<tr><td class="num">{{ a.id }}</td><td>{{ a.name }}</td><td>{{ a.reason }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  </details>
+  {% endif %}
+  <form method="post" action="/e/{{ slug }}/access/reset" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary">Disconnect</button>
+  </form>
+</section>
+{% elif access %}
 <section class="card">
   <h2>Connected</h2>
   <dl>
@@ -30,23 +76,31 @@
       <label><input type="radio" name="method" value="profile" checked> Named profile</label>
       <label><input type="radio" name="method" value="role"> Assume role</label>
       <label><input type="radio" name="method" value="keys"> Temporary keys</label>
+      <label><input type="radio" name="method" value="org"> AWS Organization</label>
     </div>
-    <label data-for="profile role">Profile
+    <p class="wide muted small" data-for="org" style="margin: 0;">The org reader (management or delegated-admin account) lists the organization's accounts, then the member role is assumed in each one. Use a profile, a role to assume from it, or pasted keys for the reader.</p>
+    <label data-for="profile role org">Profile
       <select name="profile">
         <option value="">(default credentials)</option>
         {% for p in profiles %}<option>{{ p }}</option>{% endfor %}
       </select>
     </label>
     <label>Home region <input name="home_region" value="us-east-1"></label>
-    <label data-for="role">Role ARN <input name="role_arn" placeholder="arn:aws:iam::<account>:role/AuditRole"></label>
+    <label data-for="role org">Role ARN <input name="role_arn" placeholder="arn:aws:iam::<account>:role/AuditRole"></label>
     <label data-for="role">External ID <input name="external_id"></label>
-    <label data-for="role">MFA serial <input name="mfa_serial" placeholder="optional"></label>
-    <label data-for="role">MFA code <input name="mfa_code" inputmode="numeric" placeholder="optional"></label>
-    <label data-for="keys">Access key ID <input name="access_key_id"></label>
-    <label data-for="keys">Secret access key <input name="secret_access_key" type="password"></label>
-    <label data-for="keys" class="wide">Session token <input name="session_token" type="password"></label>
+    <label data-for="org">Reader External ID <input name="reader_external_id" placeholder="optional"></label>
+    <label data-for="role org">MFA serial <input name="mfa_serial" placeholder="optional"></label>
+    <label data-for="role org">MFA code <input name="mfa_code" inputmode="numeric" placeholder="optional"></label>
+    <label data-for="keys org">Access key ID <input name="access_key_id"></label>
+    <label data-for="keys org">Secret access key <input name="secret_access_key" type="password"></label>
+    <label data-for="keys org" class="wide">Session token <input name="session_token" type="password"></label>
+    <label data-for="org">Member role name <input name="member_role_name" placeholder="AuditRole"></label>
+    <label data-for="org">Member External ID <input name="member_external_id" placeholder="optional"></label>
+    <label data-for="org">Include accounts <input name="include_accounts" placeholder="optional: IDs, comma separated"></label>
+    <label data-for="org">Exclude accounts <input name="exclude_accounts" placeholder="optional: IDs, comma separated"></label>
+    <label data-for="org" class="wide"><input type="checkbox" name="include_management" value="1" checked> Also scan the org reader's own account</label>
     <div class="wide"><button>Connect and show account</button></div>
   </form>
-  <p class="muted" style="margin-bottom: 0;">Pasted keys and MFA codes are held in memory only and are never written to disk or shown again.</p>
+  <p class="muted" style="margin-bottom: 0;">Pasted keys and MFA codes are held in memory only and are never written to disk or shown again. For an organization, leave the key fields empty to use the profile.</p>
 </section>
 {% endblock %}

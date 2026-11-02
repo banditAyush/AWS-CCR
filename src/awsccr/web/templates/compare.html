@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Compare scans</h1>
+<p class="lede">Retest view: what changed between two scans of this engagement, resource by resource. GONE and NOT RETESTED are never counted as fixed.</p>
+{% if runs|length < 2 %}
+<p class="muted">Two scans are needed to compare. Run another from <a href="/e/{{ slug }}/scope">Scope</a>.</p>
+{% else %}
+<form method="get" class="filters">
+  <label>Base (before) <select name="base">{% for r in runs|reverse %}<option {{ 'selected' if r == base }}>{{ r }}</option>{% endfor %}</select></label>
+  <label>Head (after) <select name="head">{% for r in runs|reverse %}<option {{ 'selected' if r == head }}>{{ r }}</option>{% endfor %}</select></label>
+  <button class="small">Compare</button>
+</form>
+{% if error %}<p class="alert">{{ error }}</p>{% endif %}
+{% if diff %}
+{% if reversed_order %}<p class="notice">The base scan is newer than the head scan; classes read in reverse.</p>{% endif %}
+{% if diff.warnings %}
+<section class="card gaps">
+  <h2>Scope differences <span class="muted">· read these first</span></h2>
+  <ul>{% for w in diff.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+<div class="kpis compact">
+  {% for cls in classes %}
+  <div class="kpi" title="{{ class_help[cls] }}"><b class="num cls-{{ cls }}">{{ diff.totals[cls] }}</b><span>{{ cls|replace('_', ' ')|title }}{% if diff.muted_totals[cls] %} <span class="muted">({{ diff.muted_totals[cls] }} muted)</span>{% endif %}</span></div>
+  {% endfor %}
+</div>
+<section class="card">
+  <h2>Downloads <span class="muted">· saved in the engagement's work/diffs folder</span></h2>
+  <ul class="files">{% for name, path in files %}<li><a href="/e/{{ slug }}/file?path={{ path|urlencode }}">{{ name }}</a></li>{% endfor %}</ul>
+</section>
+<h2>By check <span class="muted">({{ checks|length }})</span></h2>
+<div class="table-wrap flat"><table>
+  <thead><tr><th>Check</th><th>Title</th><th>Before</th><th>After</th>{% for cls in classes %}<th class="cls-{{ cls }}">{{ cls|replace('_', ' ')|title }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for c in checks %}
+    <tr><td><a href="/e/{{ slug }}/check/{{ c.check_id }}?run={{ head }}"><code>{{ c.check_id }}</code></a></td><td>{{ c.check_title }}{% if c.gap %}<br><span class="muted small">{{ c.gap|replace('_', ' ') }}</span>{% endif %}</td>
+      <td>{{ c.base_status|replace('_', ' ')|title }}</td><td>{{ c.head_status|replace('_', ' ')|title }}</td>
+      {% for cls in classes %}<td class="num">{{ c.counts.get(cls, 0) or '' }}</td>{% endfor %}</tr>
+  {% else %}
+    <tr><td colspan="{{ 4 + classes|length }}" class="muted">No vulnerable resources in either scan.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -6,6 +6,7 @@ lifetime of the server process (D-056).
 
 from __future__ import annotations
 
+import dataclasses
 import threading
 import traceback
 from dataclasses import dataclass, field
@@ -16,18 +17,52 @@ from awsccr import engagement as eng_mod
 from awsccr.core.catalog import default_catalog
 from awsccr.core.config import Target
 from awsccr.core.models import CheckResult, Scope
+from awsccr.core.org import OrgListing
 from awsccr.core.registry import RegisteredCheck, discover
-from awsccr.core.runner import AccountTarget, Task, execute, plan
+from awsccr.core.runner import Task, execute, plan
 from awsccr.core.session import AccountSession
+from awsccr.core.targets import apply_expansion, expand_targets
 from awsccr.reporting.output import write_run
 
 
 @dataclass
 class Access:
+    """A connected identity. For an organization, ``session`` is the org reader (D-080)."""
+
     target: Target
     session: AccountSession
     identity: dict[str, Any]
     confirmed: bool = False
+    org: OrgListing | None = None
+    org_accounts: list[str] = field(default_factory=list)  # account IDs the user confirmed
+
+    @property
+    def method(self) -> str:
+        if self.target.organization is not None:
+            return "organization"
+        if self.target.credentials:
+            return "keys"
+        return "role" if self.target.role_arn else "profile"
+
+    def scan_target(self) -> Target:
+        """The target to expand. For an organization only the confirmed accounts run.
+
+        Accounts the user unticked are added to ``exclude_accounts``; when no
+        ``include_accounts`` were given, the include list becomes every account
+        listed at confirmation, so an account that joins the organization later
+        is skipped rather than scanned without confirmation.
+        """
+        org = self.target.organization
+        if org is None or self.org is None:
+            return self.target
+        listed = [a.id for a in self.org.selected] + [a.id for a in self.org.skipped]
+        unticked = [a.id for a in self.org.selected if a.id not in self.org_accounts]
+        source = dataclasses.replace(
+            org,
+            include_accounts=org.include_accounts or tuple(listed),
+            exclude_accounts=tuple(dict.fromkeys([*org.exclude_accounts, *unticked])),
+        )
+        return dataclasses.replace(self.target, organization=source)
 
 
 @dataclass
@@ -86,22 +121,45 @@ def start_scan(
     def work() -> None:
         try:
             post = eng.post_options()
-            if post.mutelist_path is not None:  # an invalid mutelist fails before AWS calls
+            # Invalid optional files fail before any AWS call (D-076, D-077).
+            if post.context_path is not None:
+                from awsccr.rating.context import load_context
+
+                load_context(post.context_path)
+            if post.mutelist_path is not None:
                 from awsccr.core.mutelist import load_mutelist
 
                 load_mutelist(post.mutelist_path)
-            resolved, skipped = (
-                access.session.resolve_regions(regions) if needs_regions else ([], [])
+            # Plain and organization access both go through expand_targets (D-078).
+            # The opener hands back the session opened on the Access page, so MFA is
+            # never asked twice and nothing is re-read from disk.
+            expanded = expand_targets(
+                [access.scan_target()],
+                home_region=access.session.home_region,
+                region_request=regions if needs_regions else None,
+                max_attempts=access.session.max_attempts,
+                token_prompt=lambda _serial: "",
+                opener=lambda *_args, **_kwargs: access.session,
             )
-            if skipped:
-                job.log(f"Regions not enabled, skipped: {', '.join(skipped)}")
-            targets = [AccountTarget(access.session, resolved, skipped)]
+            for note in expanded.notes:
+                job.log(note)
+            targets = expanded.account_targets
+            if not targets:
+                detail = "; ".join(f"{f.name}: {f.message}" for f in expanded.failures)
+                raise RuntimeError(
+                    "no accounts could be opened" + (f" ({detail})" if detail else "")
+                )
+            if access.org is not None:
+                job.log(f"Accounts to scan: {len(targets)}")
             job.total = len(plan(selected, targets))
             job.log(f"Running {len(selected)} checks ({job.total} tasks)...")
+            many = len(targets) > 1
 
             def progress(task: Task, result: CheckResult) -> None:
                 job.done += 1
                 where = task.region or "global"
+                if many:
+                    where = f"{task.target.session.name} {where}"
                 errors = f", {len(result.errors)} error(s)" if result.errors else ""
                 vuln = len(result.vulnerable_resources)
                 job.log(f"{task.registered.entry.check_id} {where}: {vuln} vulnerable{errors}")
@@ -116,6 +174,8 @@ def start_scan(
                 progress=progress,
                 post=post,
             )
+            if expanded.organizations or expanded.failures or expanded.skipped:
+                apply_expansion(result, expanded)
             job.run_dir = write_run(result, eng.path("runs"))
             job.log(f"Output written: {job.run_dir.relative_to(eng.root)}")
             if eng.meta.get("masking", True):
@@ -130,6 +190,16 @@ def start_scan(
                     "Masked copy verified for AI agents."
                     if not masked.problems
                     else f"Masking verification FAILED ({len(masked.problems)} problem(s))."
+                )
+            for failure in expanded.failures:
+                job.log(
+                    f"ACCOUNT NOT SCANNED: {failure.name} ({failure.account_id or 'unknown'}): "
+                    f"{failure.error_type}: {failure.message}"
+                )
+            if expanded.failures:
+                job.log(
+                    f"{len(expanded.failures)} account(s) could not be scanned; they are listed "
+                    "as ERROR in the results (accounts_status)."
                 )
             job.status = "done"
         except Exception as exc:  # the UI must show any failure

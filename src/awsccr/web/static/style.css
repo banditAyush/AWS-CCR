@@ -350,3 +350,18 @@ footer b { color: var(--accent); font-weight: 650; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+
+/* ---------- feature batch (D-080): compare link, accounts, exposure, compare ---------- */
+.side-link { flex: none; font-size: 14px; color: var(--muted); border: 1px solid var(--line-2); padding: 4px 12px;
+             border-radius: 999px; white-space: nowrap; }
+.side-link:hover { color: var(--text); text-decoration: none; border-color: var(--field); }
+.side-link[aria-current="page"] { color: var(--text); border-color: var(--accent); font-weight: 700; }
+.tag.mute { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+.tag.sev { font-variant-numeric: tabular-nums; }
+.subnav { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 0 0 18px; font-size: 14.5px; }
+.subnav a.on { color: var(--text); font-weight: 700; box-shadow: 0 2px 0 var(--accent); }
+tr.st-error td:first-child { box-shadow: inset 3px 0 0 var(--critical); }
+tr.st-skipped td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
+.gaps { border-color: color-mix(in srgb, var(--warning) 55%, var(--line)); }
+.cls-NEW, .cls-REGRESSED { color: var(--critical-ink); } .cls-STILL_OPEN { color: var(--serious-ink); }
+.cls-NOT_RETESTED, .cls-GONE { color: var(--warning-ink); } .cls-FIXED { color: var(--good-ink); }

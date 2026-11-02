@@ -32,10 +32,11 @@ from awsccr.agents.runner import RunnerError, backends_path, check_policy
 from awsccr.agents.schemas import IMPACT_ORDER
 from awsccr.core.aws_helpers import AwsCallError
 from awsccr.core.catalog import default_catalog
-from awsccr.core.config import StaticCredentials, Target
+from awsccr.core.config import ACCOUNT_ID_RE, OrganizationSource, StaticCredentials, Target
+from awsccr.core.org import OrganizationError, enumerate_organization
 from awsccr.core.session import open_session
 from awsccr.reporting.summary import DONUT_RADIUS, STATUSES, by_service, donut
-from awsccr.web import ai
+from awsccr.web import ai, views
 from awsccr.web.state import (
     Access,
     AppState,
@@ -49,6 +50,47 @@ HERE = Path(__file__).parent
 SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
 ALLOWED_HOSTS = {"localhost", "127.0.0.1", "[::1]", "testserver"}
 DOWNLOAD_DIRS = ("runs", "masked", "report", "exports", "work")
+
+
+def _ids(text: str, label: str) -> tuple[str, ...]:
+    ids = tuple(dict.fromkeys(x for x in re.split(r"[\s,]+", text.strip()) if x))
+    bad = [x for x in ids if not ACCOUNT_ID_RE.match(x)]
+    if bad:
+        raise ValueError(f"{label}: not 12-digit account IDs: {', '.join(bad)}")
+    return ids
+
+
+def organization_source(
+    *,
+    member_role_name: str,
+    profile: str,
+    role_arn: str,
+    reader_external_id: str,
+    mfa_serial: str,
+    member_external_id: str,
+    include: str,
+    exclude: str,
+    include_management: bool,
+    pasted_keys: bool,
+) -> OrganizationSource:
+    """The organization source from the Access form (same rules as settings files, D-078)."""
+    role_name = member_role_name.strip()
+    if not role_name or "/" in role_name or ":" in role_name:
+        raise ValueError("Member role name is required and must be a role name, not an ARN.")
+    role = role_arn.strip() or None
+    prof = None if pasted_keys else (profile.strip() or None)
+    return OrganizationSource(
+        member_role_name=role_name,
+        profile=None if role else prof,
+        source_profile=prof if role else None,
+        role_arn=role,
+        reader_external_id=reader_external_id.strip() or None,
+        mfa_serial=(mfa_serial.strip() or None) if role else None,
+        external_id=member_external_id.strip() or None,
+        include_accounts=_ids(include, "Include accounts"),
+        exclude_accounts=_ids(exclude, "Exclude accounts"),
+        include_management=include_management,
+    )
 
 
 def create_app(engagements_dir: Path) -> FastAPI:
@@ -105,7 +147,9 @@ def create_app(engagements_dir: Path) -> FastAPI:
             ctx.setdefault("access", state.access.get(slug))
             ctx.setdefault("job", state.jobs.get(slug))
             ctx.setdefault("progress", progress(ctx["eng"], ctx["access"]))
-        step = {"check.html": "results"}.get(name, name.removesuffix(".html"))
+        step = {"check.html": "results", "exposure.html": "results"}.get(
+            name, name.removesuffix(".html")
+        )
         return templates.TemplateResponse(request, name, {"slug": slug, "step": step, **ctx})
 
     def progress(eng: eng_mod.Engagement, access: Access | None) -> dict[str, bool]:
@@ -189,21 +233,73 @@ def create_app(engagements_dir: Path) -> FastAPI:
         secret_access_key: str = Form(""),
         session_token: str = Form(""),
         home_region: str = Form("us-east-1"),
+        reader_external_id: str = Form(""),
+        member_role_name: str = Form(""),
+        member_external_id: str = Form(""),
+        include_accounts: str = Form(""),
+        exclude_accounts: str = Form(""),
+        include_management: str = Form(""),
     ) -> Response:
         load(slug)
+
+        def failed(error: str) -> Response:
+            return page(
+                request,
+                "access.html",
+                slug,
+                error=error,
+                profiles=sorted(boto3.Session().available_profiles),
+            )
+
         creds = None
-        if method == "keys":
+        if method == "keys" or (method == "org" and access_key_id.strip()):
             if not access_key_id or not secret_access_key:
-                return page(
-                    request,
-                    "access.html",
-                    slug,
-                    error="Access key and secret are required.",
-                    profiles=sorted(boto3.Session().available_profiles),
-                )
+                return failed("Access key and secret are required.")
             creds = StaticCredentials(
                 access_key_id.strip(), secret_access_key.strip(), session_token.strip() or None
             )
+        if method == "org":
+            try:
+                org = organization_source(
+                    member_role_name=member_role_name,
+                    profile=profile,
+                    role_arn=role_arn,
+                    reader_external_id=reader_external_id,
+                    mfa_serial=mfa_serial,
+                    member_external_id=member_external_id,
+                    include=include_accounts,
+                    exclude=exclude_accounts,
+                    include_management=bool(include_management),
+                    pasted_keys=creds is not None,
+                )
+            except ValueError as exc:
+                return failed(str(exc))
+            target = Target(name="organization", organization=org, credentials=creds)
+            try:
+                reader = open_session(
+                    target.reader_target(),
+                    home_region=home_region or "us-east-1",
+                    token_prompt=lambda _serial: mfa_code.strip(),
+                )
+                identity = reader.caller_identity()
+                listing = enumerate_organization(reader, org)
+            except OrganizationError as exc:
+                state.access.pop(slug, None)
+                return failed(f"Could not list the organization: {exc.message}")
+            except (AwsCallError, Exception) as exc:  # show any connection problem to the user
+                state.access.pop(slug, None)
+                msg = str(exc)
+                if secret_access_key:
+                    msg = msg.replace(secret_access_key, "********")
+                return failed(f"Could not connect: {msg}")
+            state.access[slug] = Access(
+                target=target,
+                session=reader,
+                identity=identity,
+                org=listing,
+                org_accounts=[a.id for a in listing.selected],
+            )
+            return go(f"/e/{slug}/access")
         target = Target(
             name=profile or role_arn or "pasted credentials",
             profile=(profile or None) if method in ("profile", "role") else None,
@@ -233,11 +329,26 @@ def create_app(engagements_dir: Path) -> FastAPI:
         return go(f"/e/{slug}/access")
 
     @app.post("/e/{slug}/access/confirm")
-    def confirm(slug: str) -> Response:
+    async def confirm(request: Request, slug: str) -> Response:
         load(slug)
-        if slug not in state.access:
+        access = state.access.get(slug)
+        if access is None:
             return go(f"/e/{slug}/access")
-        state.access[slug].confirmed = True
+        if access.org is not None:
+            form = await request.form()
+            listed = [a.id for a in access.org.selected]
+            chosen = {str(a) for a in form.getlist("accounts")}
+            picked = [a for a in listed if a in chosen]
+            if not picked:
+                return page(
+                    request,
+                    "access.html",
+                    slug,
+                    error="Tick at least one account to scan.",
+                    profiles=sorted(boto3.Session().available_profiles),
+                )
+            access.org_accounts = picked
+        access.confirmed = True
         return go(f"/e/{slug}/scope")
 
     @app.post("/e/{slug}/access/reset")
@@ -247,8 +358,7 @@ def create_app(engagements_dir: Path) -> FastAPI:
 
     # ------------------------------------------------------------- scope and run
 
-    @app.get("/e/{slug}/scope")
-    def scope_page(request: Request, slug: str) -> Response:
+    def scope_view(request: Request, slug: str, **extra: Any) -> Response:
         eng = load(slug)
         access = state.access.get(slug)
         if not access or not access.confirmed:
@@ -263,12 +373,21 @@ def create_app(engagements_dir: Path) -> FastAPI:
             e = reg.entry
             svc = services.setdefault(e.service_slug, {"name": e.service, "count": 0})
             svc["count"] += 1
+        configs = {
+            name: extra.pop(f"{name}_file", None) or views.config_file(eng, name)
+            for name in ("context", "mutelist")
+        }
         return page(
             request, "scope.html", slug,
             regions=regions, region_error=region_error,
             services=sorted(services.items(), key=lambda kv: kv[1]["name"].lower()),
             checks_yaml=eng.checks_path.read_text(encoding="utf-8"),
+            configs=configs, **extra,
         )  # fmt: skip
+
+    @app.get("/e/{slug}/scope")
+    def scope_page(request: Request, slug: str, msg: str = "") -> Response:
+        return scope_view(request, slug, msg=msg)
 
     @app.post("/e/{slug}/checks-config")
     def save_checks(request: Request, slug: str, content: str = Form(...)) -> Response:
@@ -278,9 +397,23 @@ def create_app(engagements_dir: Path) -> FastAPI:
             if not isinstance(data, dict):
                 raise ValueError("the file must be a YAML mapping")
         except (yaml.YAMLError, ValueError) as exc:
-            return go(f"/e/{slug}/scope?config_error={str(exc)[:200]}")
+            return go(f"/e/{slug}/scope?config_error={quote(str(exc)[:200])}")
         eng.checks_path.write_text(content, encoding="utf-8")
         return go(f"/e/{slug}/scope?saved=1")
+
+    @app.post("/e/{slug}/optional-config/{name}")
+    def save_optional(request: Request, slug: str, name: str, content: str = Form("")) -> Response:
+        """Save context.yaml or mutelist.yaml (validated; empty = off, never deleted)."""
+        eng = load(slug)
+        if name not in views.EXAMPLES:
+            raise HTTPException(404, "unknown configuration file")
+        try:
+            msg = views.save_config(eng, name, content)
+        except ValueError as exc:
+            current = views.config_file(eng, name, content=content)
+            current.error = str(exc)
+            return scope_view(request, slug, **{f"{name}_file": current})
+        return go(f"/e/{slug}/scope?msg={quote(msg)}#{name}")
 
     @app.post("/e/{slug}/run")
     async def run(request: Request, slug: str) -> Response:
@@ -299,23 +432,7 @@ def create_app(engagements_dir: Path) -> FastAPI:
         if not regions:
             regions = [access.session.home_region]
         start_scan(state, slug, eng, services, regions)
-        target = access.target
-        eng.save_meta(
-            scope={
-                # Re-runs by the operator agent reuse this; credentials are never saved.
-                "method": "keys"
-                if target.credentials
-                else ("role" if target.role_arn else "profile"),
-                "profile": target.profile,
-                "role_arn": target.role_arn,
-                "external_id": target.external_id,
-                "mfa_serial": target.mfa_serial,
-                "home_region": access.session.home_region,
-                "regions": regions,
-                "services": services,
-                "account_id": str(access.identity.get("Account", "")),
-            }
-        )
+        eng.save_meta(scope=views.scope_meta(access, regions, services))
         return go(f"/e/{slug}/run")
 
     @app.get("/e/{slug}/run")
@@ -352,7 +469,12 @@ def create_app(engagements_dir: Path) -> FastAPI:
 
     @app.get("/e/{slug}/results")
     def results(
-        request: Request, slug: str, run: str | None = None, status: str = "", service: str = ""
+        request: Request,
+        slug: str,
+        run: str | None = None,
+        status: str = "",
+        service: str = "",
+        account: str = "",
     ) -> Response:
         eng = load(slug)
         rdir = run_dir(eng, run)
@@ -362,8 +484,13 @@ def create_app(engagements_dir: Path) -> FastAPI:
         checks = data.get("checks", [])
         counts = Counter(c["status"] for c in checks)
         services = sorted({c["service"] for c in checks})
+        accounts = views.accounts(data)
+        scanned = [a for a in accounts if a.get("status") == "SCANNED" and a.get("account_id")]
+        if account and account not in {str(a["account_id"]) for a in scanned}:
+            account = ""
+        rows = views.account_rows(rdir, checks, account) if account else checks
         shown = [
-            c for c in checks
+            c for c in rows
             if (not status or c["status"] == status) and (not service or c["service"] == service)
         ]  # fmt: skip
         order = {s: i for i, s in enumerate(STATUSES)}
@@ -374,11 +501,59 @@ def create_app(engagements_dir: Path) -> FastAPI:
             counts=counts, services=services, status=status, service=service,
             donut=donut(counts), donut_r=DONUT_RADIUS, service_rows=by_service(checks),
             vulnerable_resources=sum(int(c.get("resources_vulnerable") or 0) for c in checks),
+            accounts=accounts, scanned_accounts=scanned, account=account,
+            failed_accounts=[a for a in accounts if a.get("status") == "ERROR"],
+            muted_resources=sum(int(c.get("resources_muted") or 0) for c in checks),
+            fully_muted=sum(1 for c in checks if c.get("fully_muted")),
+            exposure=data.get("exposure"), context=data.get("context"),
+            mutelist=data.get("mutelist"), can_compare=len(eng.runs()) >= 2,
+        )  # fmt: skip
+
+    @app.get("/e/{slug}/exposure")
+    def exposure_page(request: Request, slug: str, run: str | None = None) -> Response:
+        eng = load(slug)
+        rdir = run_dir(eng, run)
+        if rdir is None:
+            return page(request, "exposure.html", slug, run=None)
+        return page(
+            request, "exposure.html", slug,
+            run=rdir.name, runs=[r.name for r in eng.runs()],
+            doc=views.exposure(rdir), data=summary(rdir),
+        )  # fmt: skip
+
+    @app.get("/e/{slug}/compare")
+    def compare(request: Request, slug: str, base: str = "", head: str = "") -> Response:
+        from awsccr.reporting.diff import CLASS_HELP, CLASSES, diff_runs, write_diff
+        from awsccr.reporting.runio import load_run
+
+        eng = load(slug)
+        names = [r.name for r in eng.runs()]
+        ctx: dict[str, Any] = {"runs": names, "base": base, "head": head}
+        if len(names) < 2:
+            return page(request, "compare.html", slug, **ctx)
+        ctx["base"] = base = base or names[-2]
+        ctx["head"] = head = head or names[-1]
+        if base == head:
+            return page(request, "compare.html", slug, error="Pick two different scans.", **ctx)
+        base_dir, head_dir = run_dir(eng, base), run_dir(eng, head)
+        assert base_dir is not None and head_dir is not None
+        diff = diff_runs(load_run(base_dir), load_run(head_dir))
+        out = views.diff_dir(eng, base, head)
+        if not (out.is_dir() and any(out.iterdir())):  # reuse an existing diff, never overwrite
+            write_diff(diff, out)
+        return page(
+            request, "compare.html", slug,
+            diff=diff, classes=CLASSES, class_help=CLASS_HELP,
+            checks=[c for c in diff.checks if any(c.counts.values())],
+            files=[(n, f"{out.relative_to(eng.root).as_posix()}/{n}")
+                   for n in ("retest.md", "diff.csv", "diff.json") if (out / n).is_file()],
+            reversed_order=names.index(base) > names.index(head),
+            **ctx,
         )  # fmt: skip
 
     @app.get("/e/{slug}/check/{check_id}")
     def check_detail(
-        request: Request, slug: str, check_id: str, run: str | None = None
+        request: Request, slug: str, check_id: str, run: str | None = None, account: str = ""
     ) -> Response:
         eng = load(slug)
         rdir = run_dir(eng, run)
@@ -391,10 +566,13 @@ def create_app(engagements_dir: Path) -> FastAPI:
         resources = sorted(
             doc.get("resources", []), key=lambda r: (r["compliant"], r["resource_name"])
         )
+        if account:
+            resources = [r for r in resources if str(r.get("account_id")) == account]
         return page(
             request,
             "check.html",
             slug,
+            account=account,
             run=rdir.name,
             row=row,
             doc=doc,
@@ -434,7 +612,8 @@ def create_app(engagements_dir: Path) -> FastAPI:
             findings=findings, real=bool(real), msg=msg, err=err, xmsg=xmsg, xerr=xerr,
             final=final,
             preview=preview, preview_text=preview_text,
-            can_capture=bool(access and access.confirmed),
+            # Evidence commands run with one account's credentials: not for organizations.
+            can_capture=bool(access and access.confirmed and access.org is None),
         )  # fmt: skip
 
     @app.post("/e/{slug}/ai/evidence")
@@ -443,6 +622,9 @@ def create_app(engagements_dir: Path) -> FastAPI:
         access = state.access.get(slug)
         if not access or not access.confirmed:
             return go(f"/e/{slug}/access")
+        if access.org is not None:
+            msg = quote("Evidence capture needs a single-account connection, not an organization")
+            return go(f"/e/{slug}/ai?xerr={msg}#final")
         job = state.ai_jobs.get(slug)
         if job and job.status == "running":
             return go(f"/e/{slug}/ai?xerr=Another+job+is+already+running#final")

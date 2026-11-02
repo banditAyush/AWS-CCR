@@ -4,6 +4,8 @@
 <p class="lede">Choose regions and services. Global services (IAM, S3, CloudFront, Route 53) run once regardless of regions.</p>
 {% if request.query_params.get('saved') %}<p class="ok">Check configuration saved.</p>{% endif %}
 {% if request.query_params.get('config_error') %}<p class="alert">Not saved: {{ request.query_params.get('config_error') }}</p>{% endif %}
+{% if msg %}<p class="ok">{{ msg }}</p>{% endif %}
+{% if access and access.org %}<p class="notice">Organization scan: {{ access.org_accounts|length }} account(s). Regions below are the org reader's enabled regions; each member account is checked against its own.</p>{% endif %}
 <form method="post" action="/e/{{ slug }}/run">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <section class="card">
@@ -31,4 +33,26 @@
     <button class="secondary">Save configuration</button>
   </form>
 </section>
+{% set labels = {
+  'context': ('Client context', 'context.yaml', 'Optional. Lets checks whose severity is TBD get a severity per vulnerable resource from the environment and critical-data answer. Anything that cannot be decided stays TBD. Allowed: environment production | staging | development | test | other; critical_data true | false | auto; resources: list of {match, critical_data, environment}.'),
+  'mutelist': ('Accepted risks', 'mutelist.yaml', 'Optional. Each entry needs check, resource, reason, approved_by and expires (YYYY-MM-DD). A matching vulnerable resource is marked MUTED until the expiry date; statuses never change.'),
+} %}
+<div class="cols">
+{% for name in ['context', 'mutelist'] %}
+{% set f = configs[name] %}
+{% set label = labels[name] %}
+<section class="card" id="{{ name }}">
+  <h2>{{ label[0] }} <span class="muted">· {{ label[1] }}</span>
+    {% if f.active and not f.error %}<span class="tag good">on · {{ f.summary }}</span>{% elif f.active %}<span class="tag bad">invalid</span>{% else %}<span class="tag">off</span>{% endif %}</h2>
+  <p class="muted small">{{ label[2] }}</p>
+  {% if f.error %}<p class="alert">Not valid, not applied: {{ f.error }}</p>{% endif %}
+  <form method="post" action="/e/{{ slug }}/optional-config/{{ name }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <textarea name="content" rows="14" spellcheck="false" aria-label="{{ label[1] }}">{{ f.content }}</textarea>
+    <button class="secondary">Validate and save</button>
+  </form>
+  <p class="muted small" style="margin-bottom: 0;">Saving empty or comment-only content turns it off; an existing file is kept as <code>{{ label[1] }}.off-&lt;date&gt;</code>, never deleted.{% if f.archived %} Archived: {{ f.archived|join(', ') }}.{% endif %}</p>
+</section>
+{% endfor %}
+</div>
 {% endblock %}

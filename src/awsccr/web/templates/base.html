@@ -27,10 +27,11 @@
         {% endfor %}
       </ol>
     </nav>
+    <a class="side-link" href="/e/{{ slug }}/compare" {% if step == 'compare' %}aria-current="page"{% endif %} title="Compare two scans (retest)">Compare</a>
     {% endif %}
   </div>
   <div class="right">
-    {% if access and access.confirmed %}<span class="acct" title="Connected and confirmed AWS account">{{ access.identity.Account }}</span>{% endif %}
+    {% if access and access.confirmed %}<span class="acct" title="Connected and confirmed AWS account">{{ access.identity.Account }}{% if access.org %} · org, {{ access.org_accounts|length }} accounts{% endif %}</span>{% endif %}
     <button class="theme" type="button" id="theme-toggle" aria-label="Switch between dark and light theme">◐</button>
   </div>
 </header>
