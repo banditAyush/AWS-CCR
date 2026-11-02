@@ -19,6 +19,7 @@ from awsccr.core.registry import RegisteredCheck, RegistryError, discover
 from awsccr.core.runner import AccountTarget, Task, execute
 from awsccr.core.session import open_session
 from awsccr.core.status import aggregate
+from awsccr.core.targets import apply_expansion, expand_targets
 from awsccr.reporting.files import write_atomic
 
 log = logging.getLogger("awsccr")
@@ -127,18 +128,19 @@ def cmd_run(args: argparse.Namespace) -> int:
     catalog = default_catalog()
     selected = select_checks(catalog, discover(catalog), _split(args.service), _split(args.check))
     region_request = resolve_region_request(selected, args.regions, settings)
-    targets: list[AccountTarget] = []
-    for target in build_targets(args, settings):
-        session = open_session(
-            target, home_region=settings.global_home_region, max_attempts=settings.max_attempts
-        )
-        regions, skipped = session.resolve_regions(region_request)
-        if skipped:
-            print(
-                f"note: {target.name}: regions not enabled, skipped: {', '.join(skipped)}",
-                file=sys.stderr,
-            )
-        targets.append(AccountTarget(session=session, regions=regions, skipped_regions=skipped))
+    expanded = expand_targets(
+        build_targets(args, settings),
+        home_region=settings.global_home_region,
+        region_request=region_request,
+        max_attempts=settings.max_attempts,
+        opener=open_session,
+    )
+    for note in expanded.notes:
+        print(note, file=sys.stderr)
+    targets: list[AccountTarget] = expanded.account_targets
+    if not targets:
+        detail = "; ".join(f"{f.name}: {f.message}" for f in expanded.failures)
+        raise UsageError("no accounts could be opened" + (f" ({detail})" if detail else ""))
     post = eng.post_options() if eng else PostOptions()
     if args.context:
         post.context_path = Path(args.context)
@@ -157,6 +159,8 @@ def cmd_run(args: argparse.Namespace) -> int:
         progress=_progress,
         post=post,
     )
+    if expanded.organizations or expanded.failures or expanded.skipped:
+        apply_expansion(result, expanded)
     output_dir = Path(args.output_dir) if args.output_dir else settings.output_dir
     if eng and not args.output_dir:
         output_dir = eng.path("runs")
@@ -166,6 +170,13 @@ def cmd_run(args: argparse.Namespace) -> int:
             f"{o.entry.check_id:<14} {o.status.value:<15} {o.rating.severity:<14} {o.entry.title}"
         )
     print(f"output: {run_dir}")
+    if expanded.failures:
+        print(
+            f"error: {len(expanded.failures)} account(s) could not be scanned; "
+            "see accounts_status in summary.json",
+            file=sys.stderr,
+        )
+        return 1
     return 0
 
 
@@ -227,7 +238,8 @@ def cmd_whoami(args: argparse.Namespace) -> int:
     """Show the caller identity for a profile (read-only ``sts:GetCallerIdentity``)."""
     settings = load_settings(Path(args.config) if args.config else None)
     for target in build_targets(args, settings):
-        session = open_session(target, home_region=settings.global_home_region)
+        # For an organization target this is the org-reader identity.
+        session = open_session(target.reader_target(), home_region=settings.global_home_region)
         ident = session.caller_identity()
         print(f"target:  {target.name}")
         print(f"account: {ident.get('Account')}")

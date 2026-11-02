@@ -8,13 +8,17 @@ from collections.abc import Callable
 from typing import Any
 
 import boto3
+import botocore.session
 from botocore.client import BaseClient
 from botocore.config import Config
+from botocore.credentials import RefreshableCredentials
 
 from awsccr.core import aws_helpers
 from awsccr.core.config import DEFAULT_HOME_REGION, DEFAULT_MAX_ATTEMPTS, Target
 
 ROLE_SESSION_NAME = "awsccr-readonly-audit"
+# AWS caps a role session obtained with role-session credentials (role chaining) at 1 hour.
+CHAINED_SESSION_MAX_SECONDS = 3600
 ENABLED_OPT_IN = frozenset({"opt-in-not-required", "opted-in"})
 
 TokenPrompt = Callable[[str], str]
@@ -39,6 +43,7 @@ class AccountSession:
         self.boto_session = boto_session
         self.name = name
         self.home_region = home_region
+        self.max_attempts = max_attempts
         self._config = Config(
             retries={"mode": "adaptive", "max_attempts": max_attempts},
             user_agent_extra="awsccr",
@@ -142,4 +147,52 @@ def open_session(
     )
     return AccountSession(
         assumed, name=target.name, home_region=home_region, max_attempts=max_attempts
+    )
+
+
+def _expiry(value: Any) -> str:
+    return value.isoformat() if hasattr(value, "isoformat") else str(value)
+
+
+def assume_from(
+    base: AccountSession,
+    role_arn: str,
+    *,
+    name: str,
+    external_id: str | None = None,
+    session_duration: int = CHAINED_SESSION_MAX_SECONDS,
+) -> AccountSession:
+    """Assume ``role_arn`` with ``base``'s credentials (role chaining, D-078).
+
+    The first AssumeRole happens here, so a role that cannot be assumed fails
+    now rather than mid-run. The returned session holds botocore
+    ``RefreshableCredentials`` that re-assume the role before expiry, so runs
+    longer than the 1-hour chained-session cap keep working. MFA is never sent
+    on this hop: it applies only to the org-reader session.
+    """
+    params: dict[str, Any] = {
+        "RoleArn": role_arn,
+        "RoleSessionName": ROLE_SESSION_NAME,
+        "DurationSeconds": max(900, min(int(session_duration), CHAINED_SESSION_MAX_SECONDS)),
+    }
+    if external_id:
+        params["ExternalId"] = external_id
+
+    def refresh() -> dict[str, str]:
+        creds = aws_helpers.call(base.client("sts"), "assume_role", **params)["Credentials"]
+        return {
+            "access_key": creds["AccessKeyId"],
+            "secret_key": creds["SecretAccessKey"],
+            "token": creds["SessionToken"],
+            "expiry_time": _expiry(creds["Expiration"]),
+        }
+
+    credentials = RefreshableCredentials.create_from_metadata(
+        metadata=refresh(), refresh_using=refresh, method="awsccr-assume-role"
+    )
+    core = botocore.session.get_session()
+    core._credentials = credentials
+    assumed = boto3.Session(botocore_session=core, region_name=base.home_region)
+    return AccountSession(
+        assumed, name=name, home_region=base.home_region, max_attempts=base.max_attempts
     )

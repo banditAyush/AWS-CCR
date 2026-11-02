@@ -36,6 +36,7 @@ class AccountTarget:
     session: AccountSession
     regions: list[str]
     skipped_regions: list[str] = field(default_factory=list)
+    organization: str | None = None  # the organization target this account came from (D-078)
 
 
 @dataclass(frozen=True)
@@ -176,6 +177,7 @@ def execute(
                 "account_id": _safe_account_id(t.session),
                 "regions": t.regions,
                 "skipped_regions": t.skipped_regions,
+                **({"organization": t.organization} if t.organization else {}),
             }
             for t in targets
         ],
