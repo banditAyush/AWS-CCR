@@ -238,7 +238,7 @@
 | B | Optional client context resolves TBD severity (D-076) | done |
 | C | Accepted-risk mutelist (D-077) | done |
 | D | AWS Organizations multi-account (CLI + UI, no org checks) | in progress (one agent at a time, CPU limits) |
-| E | Internet exposure inventory | in progress |
+| E | Internet exposure inventory (D-079) | done |
 | G | Web UI for A-E | pending (after A-E merge) |
 | F | Secrets checks (Lambda env, CFN params/outputs, Glue args, CodeBuild) | waiting on the user's tracker rows |
 

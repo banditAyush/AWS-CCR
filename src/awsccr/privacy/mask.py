@@ -44,7 +44,7 @@ IPV4_RE = re.compile(
 )
 HOST_RE = re.compile(
     r"\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+"
-    r"(?:com|net|org|io|in|co|cloud|dev|app|biz|info|us|uk|de|ai|internal|local|tech)\b",
+    r"(?:com|net|org|io|in|co|cloud|dev|app|biz|info|us|uk|de|ai|internal|local|tech|aws)\b",
     re.IGNORECASE,
 )
 KEEP_IPS = {"0.0.0.0", "255.255.255.255", "127.0.0.1", "169.254.169.254"}  # noqa: S104 (kept unmasked, not a bind address)
@@ -68,7 +68,7 @@ NAME_KEYS = {
     "owner", "username", "trail", "trails", "covering_trails", "effective_trails",
     "logging_trails_with_global_events", "admin_groups", "cluster", "topic", "queue",
     "function", "repository", "subnet_group", "parameter_group", "security_configuration",
-    "log_group", "hostname", "host",
+    "log_group", "hostname", "host", "endpoint", "endpoints",
 }  # fmt: skip
 GENERIC = {
     "default", "root", "n/a", "none", "null", "true", "false", "*", "all", "any", "global",

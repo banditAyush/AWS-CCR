@@ -168,7 +168,10 @@ def test_no_context_file_output_is_byte_identical(tmp_path: Path) -> None:
     plain = sample()
     write_run(plain, tmp_path / "a", timestamp="20260101T000000Z")
     stepped = sample()
-    postprocess.apply(stepped, PostContext(CollectorCache(), ChecksConfig(), PostOptions()))
+    # Only the context step: other steps (e.g. the exposure inventory) add their own files.
+    postprocess.apply(
+        stepped, PostContext(CollectorCache(), ChecksConfig(), PostOptions()), [apply_context]
+    )
     write_run(stepped, tmp_path / "b", timestamp="20260101T000000Z")
     a_files = sorted(p.relative_to(tmp_path / "a") for p in (tmp_path / "a").rglob("*.*"))
     b_files = sorted(p.relative_to(tmp_path / "b") for p in (tmp_path / "b").rglob("*.*"))

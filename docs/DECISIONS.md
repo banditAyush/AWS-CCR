@@ -961,3 +961,17 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - Excel "Affected Resources" shows `(accepted risk until <date>)`.
 - AI triage skips fully-muted checks unless `--include-muted` is given. `./ccr checks` marks them MUTED.
 - Masking: the masked copy keeps only the entry index and expiry. `reason` and `approved_by` (which may name a person) and the mutelist globs are dropped, and `verify` enforces this.
+
+### D-079 Internet exposure inventory (`exposure.json` / `exposure.csv`)
+- A post-process step (`shared/exposure.py`, order 80) lists internet-reachable assets using only collector data the run's checks already fetched (`CollectorCache.cached` + `Collector.peek`). It never calls AWS and never creates collectors.
+- Sources:
+  - Public and Elastic IPs (EC2 instances, network interfaces)
+  - Internet-facing ELB/ALB/NLB, CloudFront, API Gateway except private-only, and Lambda URLs with their AuthType
+  - Public buckets, EBS snapshots, AMIs and RDS snapshots
+  - Public RDS, Redshift, EMR and MQ
+  - EKS public endpoints and ECS assignPublicIp
+- Each asset has an endpoint, open ports (from security groups open to 0.0.0.0/0 or ::/0, or "unknown" when the groups were not collected) and related check IDs. The summary gets `exposure = {total, by_type, not_collected, errors}`.
+- Coverage is conservative. Every source not fetched for an account and region is listed in `not_collected` with a reason, and every failed fetch is listed in `errors`. A partial or IAM-only scan therefore never reads as "nothing exposed". Per-resource gaps are counted, not named, so masking stays complete.
+- Elastic IPs: `Ec2Collector.addresses()` (DescribeAddresses) was added to the code and the policy, but no check calls it yet, so `ec2_addresses` shows as `not_collected`. Attached Elastic IPs are still found through instance and interface data. Unattached ones need a future tracker check.
+- Not covered yet: Neptune, DocumentDB, OpenSearch, SageMaker, Global Accelerator, Lightsail, VPC endpoints, and resource-policy exposure (SNS, SQS, KMS, ECR, SES; other checks cover those).
+- Masking: `endpoint` and `endpoints` were added to `NAME_KEYS`, and `.aws` to the host pattern. This also masks Lambda URL hosts in LAMBDA-01 output.
