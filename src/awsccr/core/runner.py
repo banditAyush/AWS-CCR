@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections import defaultdict
 from collections.abc import Callable, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -207,14 +207,22 @@ def execute(
             res = run_task(task, config, collectors)
         return task, res, t0, now()
 
+    # Progress is reported as tasks finish, so one slow task (e.g. a large IAM
+    # download) never makes the scan look stuck. Results are then gathered in plan
+    # order so the output does not depend on timing.
+    finished: dict[int, tuple[Task, CheckResult, str, str]] = {}
     with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
-        for task, res, t0, t1 in pool.map(work, tasks):
-            cid = task.registered.entry.check_id
-            by_check[cid].append(res)
-            started[cid] = min(started.get(cid, t0), t0)
-            ended[cid] = max(ended.get(cid, t1), t1)
+        futures = {pool.submit(work, task): i for i, task in enumerate(tasks)}
+        for future in as_completed(futures):
+            finished[futures[future]] = item = future.result()
             if progress:
-                progress(task, res)
+                progress(item[0], item[1])
+    for i in range(len(tasks)):
+        task, res, t0, t1 = finished[i]
+        cid = task.registered.entry.check_id
+        by_check[cid].append(res)
+        started[cid] = min(started.get(cid, t0), t0)
+        ended[cid] = max(ended.get(cid, t1), t1)
 
     outcomes: list[CheckOutcome] = []
     for reg in enabled:

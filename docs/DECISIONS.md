@@ -1091,3 +1091,14 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - Web job progress is saved as `scan.log` in the run directory. AI and evidence jobs save theirs as `runs/<kind>-<UTC>.log`.
 - `scripts/*.py` are developer tools that never touch AWS or engagements, so they are not logged.
 
+### D-085 Faster IAM collection and live scan progress
+- **Problem.** `GetAccountAuthorizationDetails` with the `AWSManagedPolicy` filter returns every AWS-managed policy (1,300+, all versions). On a small test account it took 151 s, and every IAM check waited on it.
+- **Change.** The IAM collector asks for users, roles, groups and customer-managed policies only. It then fetches only the AWS-managed policies attached to a user, group or role:
+  - one `ListPolicies` (`Scope=AWS`, `OnlyAttached=True`) for the default version IDs;
+  - then one `GetPolicyVersion` per attached policy;
+  - `GetPolicy` only for an attached policy missing from that list.
+- **Why it is safe.** Checks, IAM analysis and attack paths read policy documents only through attachments (`AuthorizationDetails._managed`), so unattached AWS policies were never used.
+- **Conservative fallback.** If `ListPolicies` or `GetPolicyVersion` is denied (an older audit policy at the client), the collector falls back to the full fetch. A permission gap never leaves a policy document empty, because empty would read as "no permissions" and so as clean. Other errors propagate and become ERROR.
+- **Audit policy.** Three read-only actions added: `iam:ListPolicies`, `iam:GetPolicy`, `iam:GetPolicyVersion` (183 actions).
+- **Progress.** The runner reports each task as it finishes (`as_completed`), not in plan order, so one slow task no longer makes the scan look stuck. Results are still gathered in plan order, so the output is unchanged and deterministic.
+

@@ -7,9 +7,9 @@ import io
 import time
 from typing import Any
 
-from awsccr.core.aws_helpers import AwsCallError, NotFound
+from awsccr.core.aws_helpers import AccessDenied, AwsCallError, NotFound
 from awsccr.core.collector import Collector
-from awsccr.shared.iam_policy import AuthorizationDetails
+from awsccr.shared.iam_policy import AuthorizationDetails, normalize_document
 
 ROOT_USER = "<root_account>"
 REPORT_POLL_SECONDS = 2.0
@@ -28,15 +28,57 @@ class IamCollector(Collector):
     sleep = staticmethod(time.sleep)
 
     def authorization_details(self) -> AuthorizationDetails:
-        return self.memo(
-            "auth_details",
-            lambda: AuthorizationDetails.from_pages(
+        return self.memo("auth_details", self._fetch_authorization_details)
+
+    def _fetch_authorization_details(self) -> AuthorizationDetails:
+        """Principals, customer-managed policies and the AWS-managed policies in use.
+
+        Asking for every AWS-managed policy (1,300+, all versions) makes the
+        response many MB and can take minutes, so only the AWS-managed policies
+        attached to a user, group or role are fetched (D-085). Checks only ever
+        read policies through those attachments. If the role lacks
+        ``ListPolicies``/``GetPolicyVersion``, fall back to the full fetch so a
+        missing permission never leaves a policy empty (empty would read clean).
+        """
+        details = AuthorizationDetails.from_pages(
+            self.pages(
+                "get_account_authorization_details",
+                Filter=["User", "Role", "Group", "LocalManagedPolicy"],
+            )
+        )
+        missing = sorted(
+            {
+                a["PolicyArn"]
+                for principal in (*details.users, *details.groups, *details.roles)
+                for a in principal.get("AttachedManagedPolicies") or []
+            }
+            - set(details.policy_documents)
+        )
+        if not missing:
+            return details
+        try:
+            self._add_aws_managed(details, missing)
+        except AccessDenied:
+            return AuthorizationDetails.from_pages(
                 self.pages(
                     "get_account_authorization_details",
                     Filter=["User", "Role", "Group", "LocalManagedPolicy", "AWSManagedPolicy"],
                 )
-            ),
-        )
+            )
+        return details
+
+    def _add_aws_managed(self, details: AuthorizationDetails, arns: list[str]) -> None:
+        listed = {
+            p["Arn"]: p
+            for p in self.paginate("list_policies", "Policies", Scope="AWS", OnlyAttached=True)
+        }
+        for arn in arns:
+            policy = listed.get(arn) or self.call("get_policy", PolicyArn=arn)["Policy"]
+            version = self.call(
+                "get_policy_version", PolicyArn=arn, VersionId=policy["DefaultVersionId"]
+            )["PolicyVersion"]
+            details.policy_documents[arn] = normalize_document(version.get("Document"))
+            details.policy_names[arn] = policy.get("PolicyName") or arn.rsplit("/", 1)[-1]
 
     def credential_report(self) -> list[dict[str, str]]:
         """Generate (if needed) and return the credential report rows, cached per account."""

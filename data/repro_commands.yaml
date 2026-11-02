@@ -66,9 +66,12 @@ generated:
   CF-07:
   - aws cloudfront list-distributions --profile {profile}
   CFN-01:
+  - aws iam list-policies --profile {profile}
   - aws cloudformation describe-stacks --region {region} --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam get-policy --policy-arn {policy_arn} --profile {profile}
+  - aws iam get-policy-version --policy-arn {policy_arn} --version-id {version_id} --profile {profile}
   - aws iam generate-credential-report --profile {profile}
   CFN-02:
   - aws cloudformation describe-stacks --region {region} --profile {profile}
@@ -310,9 +313,12 @@ generated:
   EKS-05:
   - aws eks list-clusters --region {region} --profile {profile}
   - aws eks list-nodegroups --cluster-name {cluster_name} --region {region} --profile {profile}
+  - aws iam list-policies --profile {profile}
   - aws eks describe-nodegroup --cluster-name {cluster_name} --nodegroup-name {nodegroup_name} --region {region} --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam get-policy --policy-arn {policy_arn} --profile {profile}
+  - aws iam get-policy-version --policy-arn {policy_arn} --version-id {version_id} --profile {profile}
   - aws iam generate-credential-report --profile {profile}
   EKS-06:
   - aws eks list-clusters --region {region} --profile {profile}
@@ -361,69 +367,114 @@ generated:
   - aws guardduty list-detectors --region {region} --profile {profile}
   - aws guardduty get-detector --detector-id {detector_id} --region {region} --profile {profile}
   IAM-01:
+  - aws iam list-policies --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam get-policy --policy-arn {policy_arn} --profile {profile}
+  - aws iam get-policy-version --policy-arn {policy_arn} --version-id {version_id} --profile {profile}
   - aws iam generate-credential-report --profile {profile}
   IAM-02:
+  - aws iam list-policies --profile {profile}
   - aws iam list-virtual-mfa-devices --profile {profile}
   - aws iam get-account-summary --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam get-policy --policy-arn {policy_arn} --profile {profile}
+  - aws iam get-policy-version --policy-arn {policy_arn} --version-id {version_id} --profile {profile}
   - aws iam generate-credential-report --profile {profile}
   IAM-03:
+  - aws iam list-policies --profile {profile}
   - aws iam get-account-summary --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam get-policy --policy-arn {policy_arn} --profile {profile}
+  - aws iam get-policy-version --policy-arn {policy_arn} --version-id {version_id} --profile {profile}
   - aws iam generate-credential-report --profile {profile}
   IAM-04:
   - aws iam list-mfa-devices --user-name {user_name?} --profile {profile}
+  - aws iam list-policies --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam get-policy --policy-arn {policy_arn} --profile {profile}
+  - aws iam get-policy-version --policy-arn {policy_arn} --version-id {version_id} --profile {profile}
   - aws iam generate-credential-report --profile {profile}
   IAM-05:
+  - aws iam list-policies --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam get-policy --policy-arn {policy_arn} --profile {profile}
+  - aws iam get-policy-version --policy-arn {policy_arn} --version-id {version_id} --profile {profile}
   - aws iam generate-credential-report --profile {profile}
   IAM-06:
+  - aws iam list-policies --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam get-policy --policy-arn {policy_arn} --profile {profile}
+  - aws iam get-policy-version --policy-arn {policy_arn} --version-id {version_id} --profile {profile}
   - aws iam generate-credential-report --profile {profile}
   IAM-07:
+  - aws iam list-policies --profile {profile}
   - aws iam get-account-password-policy --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam get-policy --policy-arn {policy_arn} --profile {profile}
+  - aws iam get-policy-version --policy-arn {policy_arn} --version-id {version_id} --profile {profile}
   - aws iam generate-credential-report --profile {profile}
   IAM-08:
   - aws iam list-access-keys --user-name {user_name?} --profile {profile}
+  - aws iam list-policies --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam get-policy --policy-arn {policy_arn} --profile {profile}
+  - aws iam get-policy-version --policy-arn {policy_arn} --version-id {version_id} --profile {profile}
   - aws iam generate-credential-report --profile {profile}
   IAM-09:
+  - aws iam list-policies --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam get-policy --policy-arn {policy_arn} --profile {profile}
+  - aws iam get-policy-version --policy-arn {policy_arn} --version-id {version_id} --profile {profile}
   - aws iam generate-credential-report --profile {profile}
   IAM-10:
+  - aws iam list-policies --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam get-policy --policy-arn {policy_arn} --profile {profile}
+  - aws iam get-policy-version --policy-arn {policy_arn} --version-id {version_id} --profile {profile}
   - aws iam generate-credential-report --profile {profile}
   IAM-11:
   - aws accessanalyzer list-analyzers --region {region} --profile {profile}
   IAM-12:
+  - aws iam list-policies --profile {profile}
   - aws iam list-ssh-public-keys --user-name {user_name?} --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam get-policy --policy-arn {policy_arn} --profile {profile}
+  - aws iam get-policy-version --policy-arn {policy_arn} --version-id {version_id} --profile {profile}
   - aws iam generate-credential-report --profile {profile}
   IAM-13:
   - aws iam list-access-keys --user-name {user_name?} --profile {profile}
+  - aws iam list-policies --profile {profile}
   - aws iam get-access-key-last-used --access-key-id {access_key_id} --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam get-policy --policy-arn {policy_arn} --profile {profile}
+  - aws iam get-policy-version --policy-arn {policy_arn} --version-id {version_id} --profile {profile}
   - aws iam generate-credential-report --profile {profile}
   IAM-14:
+  - aws iam list-policies --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam get-policy --policy-arn {policy_arn} --profile {profile}
+  - aws iam get-policy-version --policy-arn {policy_arn} --version-id {version_id} --profile {profile}
   - aws iam generate-credential-report --profile {profile}
   IAM-15:
+  - aws iam list-policies --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam get-policy --policy-arn {policy_arn} --profile {profile}
+  - aws iam get-policy-version --policy-arn {policy_arn} --version-id {version_id} --profile {profile}
   - aws iam generate-credential-report --profile {profile}
   IAM-16:
+  - aws iam list-policies --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam get-policy --policy-arn {policy_arn} --profile {profile}
+  - aws iam get-policy-version --policy-arn {policy_arn} --version-id {version_id} --profile {profile}
   - aws iam generate-credential-report --profile {profile}
   IAM-17:
   - aws cloudtrail describe-trails --region {region} --profile {profile}
@@ -453,8 +504,11 @@ generated:
   - aws lambda list-functions --region {region} --profile {profile}
   LAMBDA-02:
   - aws lambda list-functions --region {region} --profile {profile}
+  - aws iam list-policies --profile {profile}
   - aws iam get-account-authorization-details --profile {profile}
   - aws iam get-credential-report --profile {profile}
+  - aws iam get-policy --policy-arn {policy_arn} --profile {profile}
+  - aws iam get-policy-version --policy-arn {policy_arn} --version-id {version_id} --profile {profile}
   - aws iam generate-credential-report --profile {profile}
   LAMBDA-03:
   - aws lambda list-functions --region {region} --profile {profile}
