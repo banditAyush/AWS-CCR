@@ -26,6 +26,8 @@
 <div class="kpis compact">
   <div class="kpi"><b class="num">{{ paths|length }}</b><span>Attack paths</span></div>
   {% for sev, n in counts.items() %}<div class="kpi ap-sev-{{ sev|lower }}"><b class="num">{{ n }}</b><span>{{ sev }}</span></div>{% endfor %}
+  <div class="kpi {{ 'sw-vulnerable' if undetected }}" title="CloudTrail does not log there, or GuardDuty is off and no CloudTrail alarm is set"><b class="num">{{ undetected }}</b><span>Likely unnoticed</span></div>
+  {% if detection_unknown %}<div class="kpi sw-manual_review" title="The CloudTrail, GuardDuty or CloudWatch alarm checks did not run or could not decide"><b class="num">{{ detection_unknown }}</b><span>Detection unknown</span></div>{% endif %}
   <div class="kpi"><b class="num">{{ accepted }}</b><span>Include accepted risk</span></div>
   <div class="kpi {{ 'sw-manual_review' if doc.not_evaluated }}"><b class="num">{{ doc.not_evaluated|length }}</b><span>Rules not fully evaluated</span></div>
 </div>
@@ -35,8 +37,17 @@
 <details class="res ap ap-sev-{{ p.severity|lower }}" id="{{ p.id }}" {{ 'open' if loop.index <= 3 }}>
   <summary><span class="tag ap-tag">{{ p.severity }}</span> <b>{{ p.title }}</b>
     <span class="muted">{{ p.account_id }} · {{ p.region or 'global' }}</span>
+    {% if p.undetected %}<span class="tag bad ap-undetected" title="{{ p.detection.summary if p.detection else '' }}">Likely unnoticed</span>
+    {% elif p.detection_unknown %}<span class="tag warn ap-detection-unknown" title="{{ p.detection.summary if p.detection else '' }}">Detection unknown</span>{% endif %}
     {% if p.includes_accepted_risk %}<span class="tag mute" title="At least one step is an accepted risk (mutelist); the path is still shown">includes accepted risk</span>{% endif %}</summary>
   <p class="ap-narrative">{{ p.narrative }}</p>
+  {% if p.detection %}
+  <div class="ap-detection small">
+    <p><b>Would anyone notice?</b> {{ p.detection.summary }}</p>
+    {% if p.detection.seen_by %}<ul class="ap-seen-by">{% for s in p.detection.seen_by %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
+    {% if p.attack_catalog_ids %}<p class="muted">Attack catalog: {% for t in p.attack_catalog_ids %}<code>{{ t }}</code>{{ ' ' if not loop.last }}{% endfor %}</p>{% endif %}
+  </div>
+  {% endif %}
   <div class="ap-graph-wrap"><svg class="ap-graph" viewBox="-2 -2 {{ g.width + 4 }} {{ g.h + 4 }}" width="{{ g.width + 4 }}" role="img" aria-label="Steps of path {{ p.id }}">
     <defs><marker id="arrow-{{ p.id }}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ap-arrowhead"/></marker></defs>
     {% for e in g.edges %}<line x1="{{ e.x1 }}" y1="{{ g.h / 2 }}" x2="{{ e.x2 }}" y2="{{ g.h / 2 }}" class="ap-edge" marker-end="url(#arrow-{{ p.id }})"/>{% endfor %}

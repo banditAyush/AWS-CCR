@@ -138,6 +138,7 @@ svg { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
                    background: var(--c); margin-right: 6px; vertical-align: 1px;
                    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .tag.accepted { border-style: dashed; }
+.tag.unnoticed { color: var(--crit-ink); border-color: var(--crit); background: var(--crit-soft); }
 
 /* ---------- findings and paths ---------- */
 .card { border: 1px solid var(--line); border-left: 5px solid var(--c, var(--line-2)); border-radius: 10px;
@@ -312,9 +313,11 @@ footer.end { text-align: center; color: var(--muted); font-size: 12px; margin-to
   {% for p in attack.major %}
   <article class="card {{ p.severity|sevclass }}">
     <header><span class="tag sev">{{ p.severity|sevlabel }}</span><h4>{{ p.title }}</h4>
+      {% if p.undetected %}<span class="tag unnoticed">likely unnoticed</span>{% elif p.detection_unknown %}<span class="tag accepted">detection unknown</span>{% endif %}
       {% if p.accepted %}<span class="tag accepted">includes accepted risk</span>{% endif %}</header>
     <div class="facts"><span>Account <b class="num">{{ p.account_id }}</b></span><span>Region <b>{{ p.region }}</b></span>{% if p.related %}<span>Related checks <b>{{ p.related|join(", ") }}</b></span>{% endif %}</div>
     <p class="narrative">{{ p.narrative }}</p>
+    {% if p.detection %}<p class="small muted">{{ p.detection }}</p>{% endif %}
     {% if p.steps %}
     <ol class="steps">
       {% for s in p.steps %}<li><span class="stage">{{ s.stage }}</span><span><b>{{ s.name }}</b> <span class="muted small">{{ s.type }}{{ " · accepted risk" if s.muted }}</span><br><span class="ev">{{ s.evidence }}</span></span></li>{% endfor %}
@@ -326,7 +329,7 @@ footer.end { text-align: center; color: var(--muted); font-size: 12px; margin-to
   {% if attack.minor %}
   <div class="table-wrap"><table>
     <thead><tr><th>Severity</th><th>Path</th><th>Account · region</th></tr></thead>
-    <tbody>{% for p in attack.minor %}<tr><td><span class="tag sev {{ p.severity|sevclass }}">{{ p.severity|sevlabel }}</span></td><td><b>{{ p.title }}</b><br><span class="small muted">{{ p.narrative }}</span></td><td class="num">{{ p.account_id }} · {{ p.region }}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for p in attack.minor %}<tr><td><span class="tag sev {{ p.severity|sevclass }}">{{ p.severity|sevlabel }}</span></td><td><b>{{ p.title }}</b>{% if p.undetected %} <span class="tag unnoticed">likely unnoticed</span>{% elif p.detection_unknown %} <span class="tag accepted">detection unknown</span>{% endif %}<br><span class="small muted">{{ p.narrative }}</span></td><td class="num">{{ p.account_id }} · {{ p.region }}</td></tr>{% endfor %}</tbody>
   </table></div>
   {% endif %}
   {% if not attack.total %}<p class="muted">No attack paths were found in the collected data{{ ", but some rules could not be fully evaluated" if attack.partial }}.</p>{% endif %}

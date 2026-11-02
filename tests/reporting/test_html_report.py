@@ -221,6 +221,12 @@ def make_run(artifacts: bool = True) -> RunResult:
                     },
                 ],
                 "related_check_ids": ["EC2-04"],
+                "undetected": True,
+                "detection_unknown": False,
+                "detection": {
+                    "summary": "Likely unnoticed: CloudTrail does not log management events "
+                    "in this region."
+                },
             },
             {
                 "id": "AP-0002",
@@ -231,6 +237,8 @@ def make_run(artifacts: bool = True) -> RunResult:
                 "account_id": ACCT,
                 "region": REGION,
                 "steps": [],
+                "undetected": False,
+                "detection_unknown": True,
             },
         ],
         "not_evaluated": [
@@ -294,6 +302,30 @@ def test_full_report_sections(tmp_path: Path) -> None:
     assert "collector not used" in text and "Public Lambda URL" in text
     assert "ValueError: boom" in text
     assert "IAM-07" in text and "need manual review" in text.lower()
+
+
+def test_undetected_paths_marked_and_counted(tmp_path: Path) -> None:
+    """D-092: undetected paths are tagged and the executive summary gives the count."""
+    data = html_report.report_data(load_run(write(tmp_path)))
+    attack = data["attack"]
+    assert attack["undetected"] == 1 and attack["detection_unknown"] == 1
+    assert [p["undetected"] for p in attack["major"]] == [True]
+    bullet = next(b for b in data["bullets"] if "attack path" in b)
+    assert "1 of them would likely go unnoticed" in bullet
+    assert "for 1, the logging and detection checks did not run" in bullet
+    html = html_report.build_report(load_run(tmp_path / "out" / "Acme-Corp" / "20260101T000000Z"))
+    text = text_of(html)
+    assert "likely unnoticed" in text and "detection unknown" in text
+    assert "CloudTrail does not log management events in this region" in text
+    assert '<span class="tag unnoticed">' in html
+
+
+def test_older_paths_without_detection_add_no_sentence() -> None:
+    attack = html_report.attack_summary(
+        {"resources": [{"id": "AP-1", "severity": "High", "title": "x"}]}
+    )
+    assert attack is not None and attack["has_detection"] is False
+    assert html_report._detection_sentence(attack) == ""
 
 
 def test_report_false_excluded_from_findings(tmp_path: Path) -> None:

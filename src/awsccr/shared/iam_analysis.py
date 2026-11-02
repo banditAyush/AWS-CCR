@@ -65,13 +65,19 @@ DATA_EXFIL = "data_exfiltration"
 RESOURCE_EXPOSURE = "resource_exposure"
 INFRA_MOD = "infrastructure_modification"
 CREDENTIALS = "credentials_exposure"
-CATEGORIES = (FULL_ADMIN, PRIVESC, DATA_EXFIL, RESOURCE_EXPOSURE, INFRA_MOD, CREDENTIALS)
+DEFENSE_EVASION = "defense_evasion"  # who can blind you (D-092)
+CATEGORIES = (
+    FULL_ADMIN, PRIVESC, DATA_EXFIL, RESOURCE_EXPOSURE, INFRA_MOD, CREDENTIALS, DEFENSE_EVASION,
+)  # fmt: skip
 
 PASS_ROLE = "iam:PassRole"  # noqa: S105 (an IAM action name, not a password)
 RHINO = "https://rhinosecuritylabs.com/aws/aws-privilege-escalation-methods-mitigation/"
 CLOUDSPLAINING = "https://github.com/salesforce/cloudsplaining"
 PATHFINDING = "https://pathfinding.cloud/"
 HACKTRICKS = "https://cloud.hacktricks.wiki/en/pentesting-cloud/aws-security/index.html"
+STRATUS = "https://stratus-red-team.cloud/attack-techniques/AWS/"
+SIGMA_AWS = "https://github.com/SigmaHQ/sigma/tree/master/rules/cloud/aws"
+ELASTIC = "https://github.com/elastic/detection-rules"
 
 LIMITATIONS = (
     "Permission boundaries, service control policies, resource control policies, session "
@@ -306,7 +312,60 @@ ATTACK_RULES: tuple[Rule, ...] = (
            "cloudshell:StartEnvironment", "cloudshell:PutCredentials"),),
          "Use CloudShell: a browser shell that runs with the principal's credentials from an "
          "AWS address (bypasses source-IP conditions) with a persistent home directory.",
-         "https://github.com/SigmaHQ/sigma/tree/master/rules/cloud/aws", "Low"),
+         SIGMA_AWS, "Low"),
+    # ---- who can blind you (D-092): any one action is enough. Full admins are already
+    # summarised by full_admin and never get these findings.
+    Rule(DEFENSE_EVASION, "cloudtrail_tamper",
+         (("cloudtrail:StopLogging", "cloudtrail:DeleteTrail", "cloudtrail:UpdateTrail",
+           "cloudtrail:PutEventSelectors", "cloudtrail:PutInsightSelectors",
+           "cloudtrail:DeleteEventDataStore", "cloudtrail:UpdateEventDataStore"),),
+         "Stop, delete or narrow CloudTrail logging (trail, event selectors or event data "
+         "store) so later actions leave no audit record.",
+         STRATUS + "aws.defense-evasion.cloudtrail-stop/", "High"),
+    Rule(DEFENSE_EVASION, "guardduty_tamper",
+         (("guardduty:DeleteDetector", "guardduty:UpdateDetector",
+           "guardduty:DisassociateFromAdministratorAccount",
+           "guardduty:DisassociateFromMasterAccount", "guardduty:CreateIPSet",
+           "guardduty:UpdateIPSet", "guardduty:CreateFilter", "guardduty:UpdateFilter",
+           "guardduty:DeletePublishingDestination", "guardduty:UpdateMalwareScanSettings"),),
+         "Disable GuardDuty, detach it from the administrator account, trust attacker IPs or "
+         "auto-archive findings.", SIGMA_AWS, "High"),
+    Rule(DEFENSE_EVASION, "config_tamper",
+         (("config:StopConfigurationRecorder", "config:DeleteConfigurationRecorder",
+           "config:DeleteDeliveryChannel", "config:DeleteConfigRule",
+           "config:PutConfigurationRecorder"),),
+         "Stop or narrow AWS Config recording, or delete its rules, so configuration changes "
+         "are not tracked.", SIGMA_AWS, "Medium"),
+    Rule(DEFENSE_EVASION, "securityhub_tamper",
+         (("securityhub:DisableSecurityHub", "securityhub:BatchDisableStandards",
+           "securityhub:DisableImportFindingsForProduct", "securityhub:BatchUpdateFindings",
+           "securityhub:DeleteInsight"),),
+         "Disable Security Hub or its standards, stop importing findings, or suppress "
+         "findings.", SIGMA_AWS, "Medium"),
+    Rule(DEFENSE_EVASION, "network_log_tamper",
+         (("ec2:DeleteFlowLogs", "route53resolver:DeleteResolverQueryLogConfig",
+           "route53resolver:DisassociateResolverQueryLogConfig"),),
+         "Delete VPC flow logs or Route 53 Resolver query logging to hide network activity.",
+         STRATUS + "aws.defense-evasion.vpc-remove-flow-logs/", "Medium"),
+    Rule(DEFENSE_EVASION, "alarm_log_tamper",
+         (("logs:DeleteLogGroup", "logs:DeleteLogStream", "logs:PutRetentionPolicy",
+           "logs:DeleteMetricFilter", "logs:DeleteSubscriptionFilter",
+           "cloudwatch:DeleteAlarms", "cloudwatch:DisableAlarmActions", "events:DeleteRule",
+           "events:DisableRule"),),
+         "Delete or shorten logs, or remove the metric filters, alarms and EventBridge rules "
+         "that would raise an alert.", ELASTIC, "Medium"),
+    Rule(DEFENSE_EVASION, "detection_service_tamper",
+         (("access-analyzer:DeleteAnalyzer", "detective:DeleteGraph", "inspector2:Disable",
+           "macie2:DisableMacie", "wafv2:DeleteLoggingConfiguration",
+           "bedrock:DeleteModelInvocationLoggingConfiguration",
+           "ec2:DisableEbsEncryptionByDefault"),),
+         "Turn off another detection or protection service (Access Analyzer, Detective, "
+         "Inspector, Macie, WAF logging, Bedrock invocation logging, EBS default encryption).",
+         SIGMA_AWS, "Medium"),
+    Rule(DEFENSE_EVASION, "leave_organization", _one("organizations:LeaveOrganization"),
+         "Remove the account from its AWS Organization, escaping SCPs, organization trails "
+         "and delegated security services.",
+         STRATUS + "aws.defense-evasion.organizations-leave/", "High"),
 )  # fmt: skip
 
 # Sensitive actions granted on all resources (Cloudsplaining-style). One finding per
@@ -857,7 +916,7 @@ class Report:
                     "rule_description": r.description,
                     "reference": r.reference,
                 }
-                for r in (FULL_ADMIN_RULE, *PRIVESC_RULES, *ACTION_RULES, INFRA_RULE)
+                for r in (FULL_ADMIN_RULE, *PRIVESC_RULES, *ATTACK_RULES, *ACTION_RULES, INFRA_RULE)
             ],
             "accounts_analysed": self.accounts_analysed,
             "service_linked_roles_skipped": self.analysis.service_linked_skipped,

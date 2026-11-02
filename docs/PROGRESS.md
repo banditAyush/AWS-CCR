@@ -249,6 +249,7 @@
 | A1 | Attack catalog step 1: 222 sourced techniques/chains from 30 sources (2 research rounds) + coverage report (D-088) | done, awaiting user review; round-2 sources not reached listed in D-088 |
 | D1 | Attack signals (trust & config) (D-090) | done |
 | C1 | Multi-hop role chains (D-091) | done |
+| B1 | Defense evasion rules + detection posture (D-092) | done |
 | F | Secrets checks (Lambda env, CFN params/outputs, Glue args, CodeBuild) | waiting on the user's tracker rows |
 
 ## Next action

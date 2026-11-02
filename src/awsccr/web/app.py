@@ -644,6 +644,9 @@ def create_app(engagements_dir: Path) -> FastAPI:
             chains=views.role_chains(rdir), chains_shown=views.ROLE_CHAINS_SHOWN,
             accepted=sum(1 for p in (doc or {}).get("resources") or []
                          if p.get("includes_accepted_risk")),
+            undetected=sum(1 for p in (doc or {}).get("resources") or [] if p.get("undetected")),
+            detection_unknown=sum(1 for p in (doc or {}).get("resources") or []
+                                  if p.get("detection_unknown")),
         )  # fmt: skip
 
     @app.get("/e/{slug}/attack-signals")

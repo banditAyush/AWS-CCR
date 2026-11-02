@@ -52,6 +52,7 @@ IAM_CATEGORY_LABELS = {
     "resource_exposure": "Resource exposure",
     "infrastructure_modification": "Infrastructure modification",
     "credentials_exposure": "Credentials exposure",
+    "defense_evasion": "Defense evasion (can disable logging or detection)",
 }
 TOP_RESOURCES = 5  # resource names shown per finding
 TOP_ASSETS = 10  # exposed assets / IAM principals shown in the summaries
@@ -388,9 +389,19 @@ def attack_summary(doc: dict[str, Any] | None) -> dict[str, Any] | None:
                     if isinstance(s, dict)
                 ],
                 "related": [str(c) for c in p.get("related_check_ids") or []],
+                "undetected": p.get("undetected") is True,
+                "detection_unknown": p.get("detection_unknown") is True,
+                "detection": str((p.get("detection") or {}).get("summary") or ""),
             }
         )
-    paths.sort(key=lambda p: (order.get(str(p["severity"]), -1), str(p["title"]), str(p["id"])))
+    paths.sort(
+        key=lambda p: (
+            order.get(str(p["severity"]), -1),
+            not p["undetected"],
+            str(p["title"]),
+            str(p["id"]),
+        )
+    )
     major = [p for p in paths if p["severity"] in ("Critical", "High", TBD)]
     minor = [p for p in paths if p not in major]
     counts = Counter(p["severity"] for p in paths)
@@ -416,6 +427,9 @@ def attack_summary(doc: dict[str, Any] | None) -> dict[str, Any] | None:
         "rules": len(doc.get("rules") or []),
         "partial": bool(not_evaluated),
         "limitations": [str(x) for x in doc.get("limitations") or []],
+        "undetected": sum(1 for p in paths if p["undetected"]),
+        "detection_unknown": sum(1 for p in paths if p["detection_unknown"]),
+        "has_detection": any("undetected" in p for p in doc.get("resources") or []),
     }
 
 
@@ -533,6 +547,23 @@ def coverage(
     }
 
 
+def _detection_sentence(attack: dict[str, Any]) -> str:
+    """One sentence on whether the paths would be noticed (D-092); empty for older scans."""
+    if not attack["has_detection"]:
+        return ""
+    n, unknown = attack["undetected"], attack["detection_unknown"]
+    if n:
+        text = (
+            f" {n} of them would likely go unnoticed: CloudTrail does not log there, or "
+            "GuardDuty is off and no CloudTrail alarm is set"
+        )
+    else:
+        text = " None of them is where logging and detection were found to be off"
+    if unknown:
+        text += f"; for {unknown}, the logging and detection checks did not run or could not decide"
+    return text + "."
+
+
 def bullets(
     kpi: dict[str, Any],
     exposure: dict[str, Any] | None,
@@ -565,7 +596,7 @@ def bullets(
         sev_parts = [f"{c['count']} {c['severity']}" for c in attack["counts"]]
         out.append(
             f"{_plural(attack['total'], 'attack path')} chain findings together "
-            f"({', '.join(sev_parts)})."
+            f"({', '.join(sev_parts)})." + _detection_sentence(attack)
         )
     else:
         note = " (some rules could not be fully evaluated)" if attack["partial"] else ""

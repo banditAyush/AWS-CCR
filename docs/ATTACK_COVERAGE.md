@@ -14,14 +14,14 @@ Coverage states: **covered** (an existing check or rule detects the enabling con
 | execution | 2 | 4 | 0 | 3 | 0 | 9 |
 | persistence | 5 | 8 | 1 | 15 | 4 | 33 |
 | privilege-escalation | 29 | 8 | 0 | 15 | 0 | 52 |
-| defense-evasion | 3 | 7 | 0 | 3 | 1 | 14 |
+| defense-evasion | 3 | 9 | 0 | 1 | 1 | 14 |
 | credential-access | 7 | 4 | 0 | 9 | 5 | 25 |
 | discovery | 1 | 1 | 0 | 0 | 5 | 7 |
 | lateral-movement | 0 | 6 | 0 | 0 | 0 | 6 |
 | collection | 4 | 1 | 0 | 4 | 0 | 9 |
 | exfiltration | 3 | 5 | 0 | 4 | 1 | 13 |
 | impact | 2 | 6 | 0 | 5 | 1 | 14 |
-| **all techniques** | **63** | **61** | **1** | **62** | **17** | **204** |
+| **all techniques** | **63** | **63** | **1** | **60** | **17** | **204** |
 
 Chains: 4 covered, 11 partial, 3 needs_data.
 
@@ -169,11 +169,11 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-PS-013 | CodeBuild GitHub runner persistence | persistence | T1546 | Needs new read-only data | Needs CodeBuild project and webhook data. | 0 |
 | ATK-PS-014 | IAM Identity Center persistence (new user or permission set assignment) | persistence | T1098.003, T1136.003 | Needs new read-only data | - | 1 |
 | ATK-PS-015 | IAM eventual consistency persistence | persistence | T1098 | Out of scope (runtime only) | Runtime only. | 0 |
-| ATK-DE-001 | Stop, delete or degrade CloudTrail | defense-evasion | T1685.002 | Partly covered | `IAM-17`, `CT-04`, `CT-10`, `CT-08`, `CW-02`. Logging state is checked; who can stop or delete it is not yet a rule. | 1 |
-| ATK-DE-002 | Disable or tamper with GuardDuty, Security Hub, Config, Detective | defense-evasion | T1685 | Partly covered | `GUARDDUTY-01`, `SECHUB-01`, `CONFIG-01`. Enablement is checked; who can disable them and GuardDuty protection features are not. | 2 |
-| ATK-DE-003 | Delete VPC flow logs or DNS query logs | defense-evasion | T1685.002 | Partly covered | `VPC-02`, `R53-01` | 0 |
-| ATK-DE-004 | Leave AWS Organization | defense-evasion | T1666 | Needs new read-only data | Needs Organizations/SCP data. | 0 |
-| ATK-DE-005 | Use unused or unmonitored regions | defense-evasion | T1535 | Partly covered | `CT-02`, `IAM-17`. Multi-region trail is checked; region opt-in and GuardDuty per region need a rule. | 0 |
+| ATK-DE-001 | Stop, delete or degrade CloudTrail | defense-evasion | T1685.002 | Partly covered | `CT-04`, `CT-08`, `CT-10`, `CW-02`, `IAM-17`, `iam:cloudtrail_tamper`. Trail logging, management and data events, CloudTrail alarms and who can stop or change trails (iam:cloudtrail_tamper) are checked. CloudTrail Lake event data stores, trail-bucket lifecycle rules and SCPs need data. | 1 |
+| ATK-DE-002 | Disable or tamper with GuardDuty, Security Hub, Config, Detective | defense-evasion | T1685 | Partly covered | `CONFIG-01`, `GUARDDUTY-01`, `SECHUB-01`, `iam:config_tamper`, `iam:detection_service_tamper`, `iam:guardduty_tamper`, `iam:securityhub_tamper`. Enablement (GuardDuty, Security Hub, Config) and who can disable or tamper with them are checked. GuardDuty IP sets, filters, protection features, delegated administration and Detective state need data. | 2 |
+| ATK-DE-003 | Delete VPC flow logs or DNS query logs | defense-evasion | T1685.002 | Partly covered | `R53-01`, `VPC-02`, `iam:network_log_tamper`. VPC flow logs, DNS query logging and who can delete them are checked. Resolver query logging is only checked for VPCs associated with private hosted zones. | 0 |
+| ATK-DE-004 | Leave AWS Organization | defense-evasion | T1666 | Partly covered | `iam:leave_organization`. Who can call LeaveOrganization is checked; whether an SCP denies it needs Organizations data. | 0 |
+| ATK-DE-005 | Use unused or unmonitored regions | defense-evasion | T1535 | Partly covered | `CONFIG-01`, `CT-02`, `GUARDDUTY-01`, `IAM-17`, `SECHUB-01`. Multi-region trail and per-region GuardDuty, Security Hub and Config are checked, and the attack-path detection posture (D-092) flags regions where nothing would notice. Region opt-in status and region-deny SCPs need data. | 0 |
 | ATK-DE-006 | S3 server access logging or data events disabled | defense-evasion | T1685.002 | Covered | `S3-03`, `CT-08` | 0 |
 | ATK-DE-007 | Credential use from attacker infrastructure to bypass exfil detection | defense-evasion | T1078.004 | Out of scope (runtime only) | Runtime only; SCP/RCP network conditions are covered by the guardrails entry. | 0 |
 | ATK-CA-002 | Secrets in EC2 user data | credential-access | T1552.001 | Covered | `EC2-05`, `ASG-01`, `ap:ec2_user_data_secrets` | 0 |
@@ -231,7 +231,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-PE-022 | Elevated temporary access abuse (long sessions, broad permission sets) | privilege-escalation | T1548.005 | Needs new read-only data | Needs Identity Center permission sets; role MaxSessionDuration is already collected. | 0 |
 | ATK-IA-017 | Exposed management interfaces on EC2 (SSH, RDP, Docker, Kubelet) | initial-access | T1190, T1021.008 | Covered | `EC2-08`, `EC2-09`, `VPC-05`, `ap:ec2_admin_port_privileged_role` | 2 |
 | ATK-CA-017 | IMDS hop-limit allows container credential theft | credential-access | T1552.005 | Covered | `sig:imds_hop_limit` | 0 |
-| ATK-DE-009 | Disable or bypass Bedrock or AI guardrails and logging | defense-evasion | T1685.002 | Needs new read-only data | - | 0 |
+| ATK-DE-009 | Disable or bypass Bedrock or AI guardrails and logging | defense-evasion | T1685.002 | Partly covered | `iam:detection_service_tamper`. Who can delete Bedrock model invocation logging is checked; whether invocation logging and guardrails are configured needs Bedrock data. | 0 |
 | ATK-IM-012 | Request service quota increases or support cases (resource expansion) | impact | T1496 | Out of scope (runtime only) | Runtime only. | 0 |
 | ATK-PS-017 | Generate console session or keys outside IdP (federation from IAM user) | persistence | T1550.001 | Partly covered | `IAM-04`, `IAM-08` | 0 |
 | ATK-IA-018 | Third-party SaaS integration role over-permission | initial-access | T1199 | Partly covered | `IAM-10`. Trust without ExternalId is flagged; over-permission of third-party roles needs a rule over role capabilities. | 2 |
@@ -266,7 +266,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-PS-029 | RAM resource share to external account | persistence | T1537 | Needs new read-only data | - | 0 |
 | ATK-PS-030 | RDS made public with planted database user or credentials | persistence | T1098.001 | Partly covered | `RDS-01`, `RDS-02`. Public RDS is flagged; planted users are inside the database. | 0 |
 | ATK-DE-010 | WAF or Network Firewall rule weakening | defense-evasion | T1685 | Partly covered | `WAF-01`, `WAF-02`, `WAF-03`, `NFW-01` | 0 |
-| ATK-DE-011 | CloudWatch alarm, metric filter or log retention tampering | defense-evasion | T1685 | Partly covered | `CW-01`, `CW-02`, `CW-03`. Alarm presence is checked; log retention and who can change them are not. | 0 |
+| ATK-DE-011 | CloudWatch alarm, metric filter or log retention tampering | defense-evasion | T1685 | Partly covered | `CW-01`, `CW-02`, `CW-03`, `iam:alarm_log_tamper`. Alarm presence and who can delete logs, metric filters, alarms or EventBridge rules are checked. Log group retention is not. | 0 |
 | ATK-CA-020 | Lightsail credential and key retrieval | credential-access | T1552 | Needs new read-only data | - | 0 |
 | ATK-CA-021 | Site-to-Site VPN pre-shared key disclosure | credential-access | T1552 | Needs new read-only data | - | 0 |
 | ATK-CA-022 | ECR pull-through cache upstream credential exposure | credential-access | T1552 | Needs new read-only data | - | 0 |
@@ -309,7 +309,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-CA-025 | Credential-returning API inventory (non-IAM credential vending) | credential-access | T1528 | Covered | `iam:credential_vending` | 0 |
 | ATK-EF-013 | EC2 instance export to S3 (CreateInstanceExportTask) | exfiltration | T1537 | Covered | `iam:ec2_instance_export` | 0 |
 | ATK-EX-009 | AWS CloudShell used for sensitive operations | execution | T1651 | Covered | `iam:cloudshell_access` | 0 |
-| ATK-DE-012 | Disable EBS encryption by default | defense-evasion | T1685 | Covered | `EC2-02` | 0 |
+| ATK-DE-012 | Disable EBS encryption by default | defense-evasion | T1685 | Covered | `EC2-02`, `iam:detection_service_tamper` | 0 |
 | ATK-DE-013 | Network ACL or route table modification to open paths | defense-evasion | T1685 | Partly covered | `VPC-01`, `VPC-04`, `VPC-05`, `VPC-07`. Route tables are not evaluated. | 0 |
 | ATK-DE-014 | EKS control-plane audit logging disabled | defense-evasion | T1685.002 | Covered | `EKS-04` | 0 |
 | ATK-PE-052 | Privesc: remove or replace a permissions boundary | privilege-escalation | T1098.003 | Covered | `iam:permissions_boundary_removal` | 0 |

@@ -32,8 +32,8 @@ from awsccr.core.postprocess import PostContext, step
 from awsccr.services.ec2.collector import Ec2Collector
 from awsccr.services.ecs.collector import EcsCollector
 from awsccr.services.lambda_.collector import LambdaCollector
+from awsccr.shared import detection, role_graph
 from awsccr.shared import iam_analysis as iam_mod
-from awsccr.shared import role_graph
 
 if TYPE_CHECKING:
     from awsccr.core.models import Resource
@@ -66,6 +66,11 @@ LIMITATIONS = (
     "Role chains (D-091) assume the first hop from another account, federated provider or "
     "'*' is allowed by policies this scan cannot see; chains longer than the IAM analysis "
     "depth limit are not searched.",
+    "Detection (D-092) is configuration posture from the CloudTrail, GuardDuty, CloudWatch, "
+    "Security Hub, Config and VPC checks of this run, not live telemetry. undetected=true "
+    "means CloudTrail does not log there, or GuardDuty is off and no CloudTrail alarm is set; "
+    "a check that did not run or failed gives detection_unknown. An organization trail or "
+    "delegated GuardDuty in another account is only counted when this account's checks see it.",
 )
 
 
@@ -238,6 +243,7 @@ class Graph:
         self._hits: dict[tuple[str, int], Hit | None] = {}
         self._profiles: dict[str, dict[str, str] | None] = {}
         self.chains: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+        self.posture = detection.Posture.from_run(run)
         for c in (self.iam or {}).get("role_chains") or []:
             self.chains[(str(c.get("account_id") or ""), str(c.get("start") or ""))].append(c)
 
@@ -1176,10 +1182,14 @@ def evaluate(g: Graph) -> list[dict[str, Any]]:
             if any(g.condition(name, entry) is not None for name in rule.excludes):
                 continue
             paths.append(_path(rule, entry, [h for h in hits if h is not None]))
+    posture = g.posture
+    for p in paths:
+        detection.annotate(p, posture)
     rank = {s: i for i, s in enumerate(SEVERITIES)}
     paths.sort(
         key=lambda p: (
             rank.get(p["severity"], len(SEVERITIES)),
+            0 if p["undetected"] else 1 if p["detection_unknown"] else 2,
             p["rule"],
             p["account_id"],
             p["region"],
@@ -1220,6 +1230,9 @@ def build(run: RunResult, ctx: PostContext) -> dict[str, Any]:
             for r in RULES
         ],
         "counts": {s: counts[s] for s in SEVERITIES if counts[s]},
+        "undetected": sum(1 for p in paths if p["undetected"]),
+        "detection_unknown": sum(1 for p in paths if p["detection_unknown"]),
+        "detection_posture": g.posture.table(),
     }
 
 
@@ -1231,4 +1244,6 @@ def attack_paths(run: RunResult, ctx: PostContext) -> None:
         "total": len(doc["resources"]),
         "by_severity": doc["counts"],
         "not_evaluated": len(doc["not_evaluated"]),
+        "undetected": doc["undetected"],
+        "detection_unknown": doc["detection_unknown"],
     }

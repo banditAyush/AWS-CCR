@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from awsccr import engagement
 from awsccr.core.collector import CollectorCache
+from awsccr.core.runner import CheckOutcome
 from awsccr.core.session import AccountSession
 from awsccr.reporting.output import write_run
 from awsccr.shared import attack_paths as ap
@@ -37,9 +38,10 @@ def client(aws: None, tmp_path: Path) -> TestClient:
     return TestClient(create_app(tmp_path / "engagements"), follow_redirects=False)
 
 
-def synthetic_run(runs: Path) -> Path:
+def synthetic_run(runs: Path, *extra: CheckOutcome) -> Path:
     arn = "arn:aws:s3:::acme-logs"
     run = make_run(
+        *extra,
         outcome(
             "S3-04",
             res(
@@ -93,6 +95,31 @@ def test_attack_paths_page(client: TestClient, tmp_path: Path) -> None:
 
     exposure = client.get(f"/e/{slug}/exposure").text
     assert f"/e/{slug}/attack-paths?run=" in exposure
+
+
+def test_detection_badges_and_kpi(client: TestClient, tmp_path: Path) -> None:
+    """D-092: undetected paths get a badge, the KPI counts them, seen_by is listed."""
+    slug = new_engagement(client)
+    eng = engagement.load(tmp_path / "engagements" / slug)
+    no_trail = outcome("CT-04", res("cloudtrail-region-coverage", "cov", reason="No trail."))
+    synthetic_run(eng.path("runs"), no_trail)
+    text = client.get(f"/e/{slug}/attack-paths").text
+    assert text.count('class="tag bad ap-undetected"') == 2
+    assert '<b class="num">2</b><span>Likely unnoticed</span>' in text
+    assert "Would anyone notice?" in text
+    assert "CloudTrail does not log management events in this region" in text
+    assert "CloudTrail management events (not logged)" in text
+    assert "Detection unknown</span>" not in text
+
+
+def test_detection_unknown_badge(client: TestClient, tmp_path: Path) -> None:
+    slug = new_engagement(client)
+    eng = engagement.load(tmp_path / "engagements" / slug)
+    synthetic_run(eng.path("runs"))  # no CloudTrail / GuardDuty checks ran
+    text = client.get(f"/e/{slug}/attack-paths").text
+    assert text.count('class="tag warn ap-detection-unknown"') == 2
+    assert '<b class="num">0</b><span>Likely unnoticed</span>' in text
+    assert "<span>Detection unknown</span>" in text
 
 
 def test_attack_paths_page_for_old_runs(client: TestClient, tmp_path: Path) -> None:

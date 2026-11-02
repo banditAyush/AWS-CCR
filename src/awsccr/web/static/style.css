@@ -392,4 +392,7 @@ details.res.ap { box-shadow: inset 3px 0 0 var(--sev, var(--line-2)); }
 .ap-steps { margin: 0 0 8px; padding-left: 22px; display: grid; gap: 8px; }
 .ap-steps li { line-height: 1.45; }
 .ap-steps li .tag { text-transform: uppercase; font-size: 11px; letter-spacing: .04em; }
+.ap-detection { margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid var(--line-2); max-width: 78ch; }
+.ap-detection p { margin: 0 0 4px; }
+.ap-seen-by { margin: 0 0 4px; padding-left: 18px; }
 .api-err { color: var(--error-ink); }

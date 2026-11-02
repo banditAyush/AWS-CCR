@@ -24,8 +24,8 @@ from awsccr.services.ec2.collector import Ec2Collector
 from awsccr.services.ecs.collector import EcsCollector
 from awsccr.services.iam.collector import IamCollector
 from awsccr.services.lambda_.collector import LambdaCollector
+from awsccr.shared import attack_catalog, exposure
 from awsccr.shared import attack_paths as ap
-from awsccr.shared import exposure
 from awsccr.shared import iam_analysis as ia
 from tests.conftest import FAKE_ACCOUNT
 from tests.shared.test_iam_analysis import ADMIN_ARN, allow, details, inline, role, user
@@ -612,6 +612,55 @@ def test_iam_identity_paths(offline: AccountSession) -> None:
     assert cross["severity"] == "Critical" and "attach_role_policy" in cross["narrative"]
 
 
+def test_detection_annotates_and_undetected_sorts_first(offline: AccountSession) -> None:
+    """D-092: every path carries detection; undetected paths lead within a severity."""
+    boss = f"arn:aws:iam::{ACCT}:user/boss"
+    vendor = f"arn:aws:iam::{ACCT}:role/vendor-role"
+    run = make_run(
+        outcome("IAM-04", res("iam-user", "boss", arn=boss, region=None)),
+        outcome("IAM-10", res("iam-role", "AROAVENDOR", name="vendor-role", arn=vendor)),
+        # Regional: no trail logs us-east-1. Account level: global events logged, GuardDuty on.
+        outcome("CT-04", res("cloudtrail-region-coverage", "cov", reason="No trail.")),
+        outcome("CT-02", res("cloudtrail-global-service-events", "gse", region=None,
+                             compliant=True, reason="ok")),
+        outcome("GUARDDUTY-01", res("guardduty-detector", "det", compliant=True, reason="ok")),
+    )  # fmt: skip
+    cache = CollectorCache()
+    with_iam(
+        cache,
+        offline,
+        run,
+        users=[user("boss", managed=[ADMIN_ARN])],
+        roles=[role("vendor-role", inline("p", allow("iam:AttachRolePolicy")))],
+    )
+    ap.attack_paths(run, ctx(cache))
+    doc = run.artifacts["attack_paths"]
+    crit = [p for p in doc["resources"] if p["severity"] == "Critical"]
+    assert [p["rule"] for p in crit] == [
+        "iam_cross_account_privileged",  # us-east-1: CloudTrail not logging -> first
+        "iam_console_no_mfa_privileged",  # global: visible
+    ]
+    cross, mfa = crit
+    assert cross["undetected"] is True and cross["detection_unknown"] is False
+    assert cross["detection"]["posture"]["cloudtrail"] == "not_logged"
+    assert cross["detection"]["summary"].startswith("Likely unnoticed")
+    assert mfa["undetected"] is False and mfa["detection_unknown"] is False
+    assert mfa["detection"]["scope"] == "account"
+    assert mfa["detection"]["summary"].startswith("Would be visible to CloudTrail and GuardDuty")
+    for p in doc["resources"]:
+        assert {"undetected", "detection_unknown", "attack_catalog_ids", "detection"} <= set(p)
+        assert p["attack_catalog_ids"] == attack_catalog.ids_for(f"ap:{p['rule']}")
+        assert p["detection"]["seen_by"]
+    assert mfa["attack_catalog_ids"]
+    undetected = sum(1 for p in doc["resources"] if p["undetected"])
+    assert undetected and doc["undetected"] == undetected
+    assert run.summary_extras["attack_paths"]["undetected"] == undetected
+    assert {(r["region"], r["cloudtrail"]) for r in doc["detection_posture"]} == {
+        ("global", "logged"),
+        (REGION, "not_logged"),
+    }
+
+
 # ------------------------------------------------------------------ coverage
 
 
@@ -627,6 +676,8 @@ def test_nothing_collected_lists_every_rule(offline: AccountSession) -> None:
         "total": 0,
         "by_severity": {},
         "not_evaluated": len(ap.RULES),
+        "undetected": 0,
+        "detection_unknown": 0,
     }
     assert [r["rule"] for r in doc["rules"]] == [r.name for r in ap.RULES]
 
@@ -711,7 +762,10 @@ def test_written_and_masked(offline: AccountSession, tmp_path: Path) -> None:
         rows = list(csv.DictReader(f))
     assert len(rows) == len(doc["resources"])
     assert {"rule", "severity", "title", "narrative", "includes_accepted_risk"} <= set(rows[0])
-    assert "steps" not in rows[0]  # nested steps stay in the JSON only
+    assert {"undetected", "detection_unknown", "attack_catalog_ids_text"} <= set(rows[0])
+    assert rows[0]["attack_catalog_ids_text"] == doc["resources"][0]["attack_catalog_ids_text"]
+    assert "steps" not in rows[0] and "detection" not in rows[0]  # nested: JSON only
+    assert summary["attack_paths"]["undetected"] == doc["undetected"]
 
     # Names inside steps are collected from attack_paths.json on its own (D-082).
     assert {"zebra-portal", "quokka-admin"} <= set(collect([doc]).names)
