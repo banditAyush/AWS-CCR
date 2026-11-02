@@ -19,6 +19,7 @@ from awsccr.core.registry import RegisteredCheck, RegistryError, discover
 from awsccr.core.runner import AccountTarget, Task, execute
 from awsccr.core.session import open_session
 from awsccr.core.status import aggregate
+from awsccr.rating.context import ContextError, load_context
 from awsccr.reporting.files import write_atomic
 
 log = logging.getLogger("awsccr")
@@ -124,6 +125,13 @@ def cmd_run(args: argparse.Namespace) -> int:
     if eng and not checks_path:
         checks_path = eng.checks_path
     checks_config: ChecksConfig = load_checks_config(checks_path)
+    post = eng.post_options() if eng else PostOptions()
+    if args.context:
+        post.context_path = Path(args.context)
+    if args.mutelist:
+        post.mutelist_path = Path(args.mutelist)
+    if post.context_path is not None:
+        load_context(post.context_path)  # validate before any AWS call (D-076)
     catalog = default_catalog()
     selected = select_checks(catalog, discover(catalog), _split(args.service), _split(args.check))
     region_request = resolve_region_request(selected, args.regions, settings)
@@ -139,11 +147,6 @@ def cmd_run(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
         targets.append(AccountTarget(session=session, regions=regions, skipped_regions=skipped))
-    post = eng.post_options() if eng else PostOptions()
-    if args.context:
-        post.context_path = Path(args.context)
-    if args.mutelist:
-        post.mutelist_path = Path(args.mutelist)
     client = args.client or (eng.client if eng else None) or settings.client
     if not client:
         raise UsageError("--client is required")
@@ -492,6 +495,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         FileExistsError,
         FileNotFoundError,
         engagement.EngagementError,
+        ContextError,
     ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
