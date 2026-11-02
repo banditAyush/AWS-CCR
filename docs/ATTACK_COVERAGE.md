@@ -11,17 +11,17 @@ Coverage states: **covered** (an existing check or rule detects the enabling con
 | Tactic | covered | partial | rule_only | needs_data | out_of_scope | Total |
 |---|---:|---:|---:|---:|---:|---:|
 | initial-access | 7 | 11 | 0 | 4 | 0 | 22 |
-| execution | 2 | 4 | 0 | 3 | 0 | 9 |
-| persistence | 5 | 8 | 1 | 15 | 4 | 33 |
+| execution | 3 | 4 | 0 | 2 | 0 | 9 |
+| persistence | 5 | 9 | 0 | 15 | 4 | 33 |
 | privilege-escalation | 29 | 8 | 0 | 15 | 0 | 52 |
 | defense-evasion | 3 | 9 | 0 | 1 | 1 | 14 |
 | credential-access | 7 | 4 | 0 | 9 | 5 | 25 |
 | discovery | 1 | 1 | 0 | 0 | 5 | 7 |
 | lateral-movement | 0 | 6 | 0 | 0 | 0 | 6 |
-| collection | 4 | 1 | 0 | 4 | 0 | 9 |
+| collection | 4 | 2 | 0 | 3 | 0 | 9 |
 | exfiltration | 3 | 5 | 0 | 4 | 1 | 13 |
-| impact | 2 | 6 | 0 | 5 | 1 | 14 |
-| **all techniques** | **63** | **63** | **1** | **60** | **17** | **204** |
+| impact | 2 | 7 | 0 | 4 | 1 | 14 |
+| **all techniques** | **64** | **66** | **0** | **57** | **17** | **204** |
 
 Chains: 4 covered, 11 partial, 3 needs_data.
 
@@ -56,7 +56,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | directconnect | `directconnect:DescribeDirectConnectGatewayAssociations` | ATK-PS-022 |
 | ds | `ds:DescribeDirectories` | ATK-PE-049 |
 | dynamodb | `dynamodb:GetResourcePolicy`, `dynamodb:ListExports` | ATK-CO-002, ATK-EF-012, ATK-PE-044 |
-| ec2 | `ec2:DescribeClientVpnAuthorizationRules`, `ec2:DescribeClientVpnEndpoints`, `ec2:DescribeIamInstanceProfileAssociations`, `ec2:DescribeImageAttribute`, `ec2:DescribeInstanceConnectEndpoints`, `ec2:DescribeReplaceRootVolumeTasks`, `ec2:DescribeSecurityGroupRules`, `ec2:DescribeSpotFleetRequests`, `ec2:DescribeSubnets`, `ec2:DescribeTrafficMirrorSessions`, `ec2:DescribeTrafficMirrorTargets`, `ec2:DescribeTransitGatewayAttachments`, `ec2:DescribeVpnConnections`, `ec2:GetAllowedImagesSettings`, `ec2:GetSerialConsoleAccessStatus` | ATK-CA-021, ATK-CO-006, ATK-EF-001, ATK-EF-008, ATK-EX-002, ATK-EX-003, ATK-IA-004, ATK-IA-013, ATK-LM-001, ATK-LM-005, ATK-PS-021, ATK-PS-022 |
+| ec2 | `ec2:DescribeClientVpnAuthorizationRules`, `ec2:DescribeClientVpnEndpoints`, `ec2:DescribeIamInstanceProfileAssociations`, `ec2:DescribeImageAttribute`, `ec2:DescribeInstanceConnectEndpoints`, `ec2:DescribeReplaceRootVolumeTasks`, `ec2:DescribeSecurityGroupRules`, `ec2:DescribeSpotFleetRequests`, `ec2:DescribeSubnets`, `ec2:DescribeTrafficMirrorSessions`, `ec2:DescribeTrafficMirrorTargets`, `ec2:DescribeTransitGatewayAttachments`, `ec2:DescribeVpnConnections`, `ec2:GetAllowedImagesSettings`, `ec2:GetSerialConsoleAccessStatus` | ATK-CA-021, ATK-CO-006, ATK-EF-001, ATK-EF-008, ATK-EX-002, ATK-IA-004, ATK-IA-013, ATK-LM-001, ATK-LM-005, ATK-PS-021, ATK-PS-022 |
 | ecr | `ecr:DescribeImageScanFindings`, `ecr:DescribePullThroughCacheRules`, `ecr:DescribeRegistry`, `ecr:DescribeRepositoryCreationTemplates`, `ecr:GetRegistryPolicy` | ATK-CA-022, ATK-EF-012, ATK-EX-001, ATK-PS-027 |
 | ecr-public | `ecr-public:DescribeRepositories`, `ecr-public:GetRepositoryPolicy` | ATK-LM-004 |
 | ecs | `ecs:DescribeTasks` | ATK-CA-023 |
@@ -130,7 +130,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-IA-015 | Federated identity provider compromise (SAML or Identity Center) | initial-access | T1606.002, T1556.007, T1078.004 | Needs new read-only data | Needs SAML provider and Identity Center configuration. | 3 |
 | ATK-IA-016 | Publicly exposed Lambda function URL or API without auth | initial-access | T1190 | Covered | `LAMBDA-01`, `LAMBDA-06`, `APIGW-04`, `ap:lambda_url_privileged_role`, `ap:lambda_url_data_role` | 0 |
 | ATK-EX-002 | Run commands on EC2 via SSM SendCommand or StartSession | execution | T1651 | Partly covered | `iam:ssm_send_command`, `iam:ssm_start_session`. Who can run commands is analysed; which instances are SSM-managed (and their roles) needs ssm:DescribeInstanceInformation. | 0 |
-| ATK-EX-003 | EC2 user-data command execution (stop, modify, start) | execution | T1578.005 | Needs new read-only data | Needs an IAM rule for ec2:ModifyInstanceAttribute + StopInstances/StartInstances. | 0 |
+| ATK-EX-003 | EC2 user-data command execution (stop, modify, start) | execution | T1578.005 | Covered | `iam:ec2_user_data_modify` | 0 |
 | ATK-IM-001 | Launch unusual or many EC2 instances (cryptomining) | impact | T1496.001, T1578.002, T1535 | Partly covered | `GUARDDUTY-01`, `iam:passrole_ec2`. Needs budget/anomaly alerts and service quotas (new data). | 2 |
 | ATK-EX-004 | SageMaker notebook lifecycle configuration code execution | execution | T1648 | Needs new read-only data | - | 0 |
 | ATK-PE-001 | Serverless code execution via existing Lambda (UpdateFunctionCode) | privilege-escalation | T1648 | Covered | `iam:lambda_update_function_code` | 0 |
@@ -154,18 +154,18 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-PE-017 | Privesc: Lambda-based policy-applying function abuse | privilege-escalation | T1648 | Partly covered | `LAMBDA-02`, `iam:lambda_update_function_code` | 0 |
 | ATK-PE-018 | Obfuscated or hidden admin policy | privilege-escalation | T1098.003 | Covered | `IAM-05`, `IAM-06` | 0 |
 | ATK-LM-002 | Assume role in other org accounts via OrganizationAccountAccessRole | lateral-movement | T1078.004, T1021.007 | Partly covered | `ap:cross_account_chain_to_admin`, `ap:iam_cross_account_privileged`. In a member-account scan, an admin OrganizationAccountAccessRole trusting the management account is reported as a privileged cross-account role (directly or through a chain, D-091). The management account's own weaknesses, delegated administrators and other member accounts need Organizations mode and are not joined. | 0 |
-| ATK-PS-001 | Create access key on IAM user (backdoor) | persistence | T1098.001 | Covered | `iam:create_access_key`. Who can do it is analysed; the act itself is a runtime event. | 1 |
+| ATK-PS-001 | Create access key on IAM user (backdoor) | persistence | T1098.001 | Covered | `iam:create_access_key`, `iam:update_access_key` | 1 |
 | ATK-PS-002 | Create new admin IAM user or login profile | persistence | T1136.003, T1098.003 | Covered | `iam:create_login_profile`, `IAM-06` | 6 |
 | ATK-PS-003 | Backdoor IAM role trust policy or create backdoor role | persistence | T1098.003 | Covered | `iam:update_assume_role_policy`, `IAM-10` | 1 |
 | ATK-PS-004 | Rogue OIDC or SAML identity provider | persistence | T1556.007, T1098.003 | Needs new read-only data | - | 0 |
 | ATK-PS-005 | IAM Roles Anywhere trust anchor persistence | persistence | T1098.001 | Needs new read-only data | - | 0 |
 | ATK-PS-006 | STS GetFederationToken to survive key deletion | persistence | T1550.001 | Out of scope (runtime only) | Runtime only; no configuration footprint beyond the permission. | 0 |
 | ATK-PS-007 | Role chain juggling | persistence | T1550.001 | Out of scope (runtime only) | Runtime only. | 0 |
-| ATK-PS-008 | Lambda backdoor via resource policy, code, layer or extension | persistence | T1546, T1648 | Partly covered | `LAMBDA-07`, `LAMBDA-06`, `iam:lambda_update_function_code` | 1 |
-| ATK-PS-009 | User-data script persistence | persistence | T1578.005 | Partly covered | `EC2-05`, `ASG-01` | 0 |
+| ATK-PS-008 | Lambda backdoor via resource policy, code, layer or extension | persistence | T1546, T1648 | Partly covered | `LAMBDA-06`, `LAMBDA-07`, `iam:lambda_config_injection`, `iam:lambda_layer_publish`, `iam:lambda_update_function_code`. Who can change code, configuration or layers is analysed; extensions inside existing layers are not inspected. | 1 |
+| ATK-PS-009 | User-data script persistence | persistence | T1578.005 | Partly covered | `ASG-01`, `EC2-05`, `iam:ec2_user_data_modify`. Who can replace user data is analysed and secrets in user data are checked; malicious content already in user data is not judged. | 0 |
 | ATK-PS-010 | EC2 key pair or SSH authorized_keys persistence | persistence | T1098.004 | Partly covered | `EC2-06`, `IAM-12`. Keys inside the OS are not visible. | 0 |
 | ATK-PS-011 | Security group backdoor (open ingress) | persistence | T1578.005 | Covered | `EC2-08`, `EC2-09`, `RDS-02`, `REDSHIFT-03`, `EKS-02`, `ELB-02` | 0 |
-| ATK-PS-012 | S3 ACL or bucket policy persistence and backdoor | persistence | T1098 | Covered | `S3-01`, `S3-02`, `S3-05` | 0 |
+| ATK-PS-012 | S3 ACL or bucket policy persistence and backdoor | persistence | T1098 | Covered | `S3-01`, `S3-02`, `S3-05`, `iam:s3_acl_change` | 0 |
 | ATK-PS-013 | CodeBuild GitHub runner persistence | persistence | T1546 | Needs new read-only data | Needs CodeBuild project and webhook data. | 0 |
 | ATK-PS-014 | IAM Identity Center persistence (new user or permission set assignment) | persistence | T1098.003, T1136.003 | Needs new read-only data | - | 1 |
 | ATK-PS-015 | IAM eventual consistency persistence | persistence | T1098 | Out of scope (runtime only) | Runtime only. | 0 |
@@ -194,7 +194,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-DI-005 | Discover security tooling and logging | discovery | T1518.001, T1654 | Out of scope (runtime only) | Runtime only. | 0 |
 | ATK-DI-006 | Enumerate services via AWS Backup or Resource Explorer | discovery | T1580 | Out of scope (runtime only) | Runtime only. | 0 |
 | ATK-LM-003 | Cross-account role assumption with harvested creds | lateral-movement | T1021.007, T1078.004 | Partly covered | `IAM-10`, `ap:cross_account_chain_to_admin`, `ap:iam_cross_account_privileged`. Roles trusting other accounts are flagged (IAM-10, iam_cross_account_privileged) and multi-hop chains from another account into an admin or escalating role are joined (cross_account_chain_to_admin, D-091). Which keys or sessions in the other account can actually use the trust is unknown unless that account's policies are analysed. | 1 |
-| ATK-LM-004 | Abuse ECR to move laterally (image poisoning) | lateral-movement | T1525 | Partly covered | `ECR-01`. Who can push images to repositories used by privileged workloads needs an IAM+ECS join rule. | 0 |
+| ATK-LM-004 | Abuse ECR to move laterally (image poisoning) | lateral-movement | T1525 | Partly covered | `ECR-01`, `iam:ecr_image_push`. Who can push images is analysed; which privileged workloads pull mutable tags needs an ECS/EKS join rule. | 0 |
 | ATK-LM-005 | EC2 Instance Connect and serial console across many instances | lateral-movement | T1021.008 | Partly covered | `iam:ec2_instance_connect`. Who can push keys is analysed; serial console status needs ec2:GetSerialConsoleAccessStatus. | 0 |
 | ATK-LM-006 | ECS takeover via container instance and task rescheduling | lateral-movement | - | Partly covered | `ECS-08`, `ap:ecs_public_privileged_container` | 0 |
 | ATK-CO-001 | Data from public or over-permissive S3 buckets | collection | T1530, T1619 | Covered | `S3-01`, `S3-02`, `S3-05`, `ap:s3_public_weak_bucket` | 3 |
@@ -215,7 +215,7 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-IM-008 | Account access removal or root takeover | impact | T1531 | Partly covered | `IAM-02`, `IAM-03` | 1 |
 | ATK-IM-009 | Lifecycle-triggered deletion | impact | T1485.001 | Needs new read-only data | Needs s3:GetBucketLifecycleConfiguration. | 0 |
 | ATK-IM-010 | Service stop and resource deletion (deregister AMI, terminate) | impact | T1489, T1578.003 | Covered | `EC2-10`, `RDS-05`, `RDS-06`, `DDB-03`, `ELBV2-01`, `CFN-02`, `NFW-02` | 0 |
-| ATK-IM-011 | Route 53 or ACM-PCA hijacking of AWS API calls | impact | - | Needs new read-only data | - | 0 |
+| ATK-IM-011 | Route 53 or ACM-PCA hijacking of AWS API calls | impact | - | Partly covered | `iam:route53_record_change`. Who can change records or private-zone associations is analysed; resolver rules and ACM-PCA need new data. | 0 |
 | ATK-DE-008 | Missing or weak SCP and RCP guardrails | defense-evasion | T1666 | Needs new read-only data | Needs Organizations policies (organizations:ListPolicies, DescribePolicy). | 0 |
 | ATK-PE-019 | Root user usage and root access keys | privilege-escalation | T1078.001 | Covered | `IAM-01`, `IAM-02`, `IAM-03` | 3 |
 | ATK-CO-004 | Public ECR repository leaking internal images | collection | T1530, T1552.001 | Covered | `ECR-01` | 0 |
@@ -245,12 +245,12 @@ API calls no collector makes yet, with the catalog entries that need them. Build
 | ATK-IA-020 | Dangling DNS to released AWS endpoints (EIP, Elastic Beanstalk CNAME, CloudFront, ELB) | initial-access | T1190 | Partly covered | `R53-03`. R53-03 covers dangling DNS records; released EIP/Beanstalk/ELB targets need new data. | 0 |
 | ATK-IA-021 | Origin bypass of CloudFront or WAF (direct access to ALB, API Gateway or S3 origin) | initial-access | T1190 | Partly covered | `CF-06`, `WAF-01`. S3 OAC/OAI is checked; ALB/API origins reachable directly need a rule. | 0 |
 | ATK-CA-019 | Public CodeBuild project visibility exposing build logs | credential-access | T1552.001 | Needs new read-only data | - | 0 |
-| ATK-PS-019 | API Gateway authorizer, API key or resource policy backdoor | persistence | T1098, T1556 | Rule missing (data already collected) | - | 0 |
+| ATK-PS-019 | API Gateway authorizer, API key or resource policy backdoor | persistence | T1098, T1556 | Partly covered | `APIGW-04`, `iam:apigateway_policy_change`. Who can change API policies is analysed and open policies are checked; authorizer and API key settings need new data. | 0 |
 | ATK-PS-020 | Cognito rogue app client or user pool persistence | persistence | T1098, T1136.003 | Needs new read-only data | - | 0 |
 | ATK-PS-021 | EC2 ReplaceRootVolume or launch-template backdoor persistence | persistence | T1525, T1578 | Needs new read-only data | - | 0 |
 | ATK-PS-022 | Network backdoor via VPN, VPC peering, Transit Gateway or Direct Connect to attacker | persistence | - | Needs new read-only data | - | 0 |
 | ATK-CO-006 | VPC Traffic Mirroring to capture traffic | collection | T1040 | Needs new read-only data | - | 0 |
-| ATK-CO-007 | Network traffic redirection (EIP or ENI hijack, ELB listener, Route 53 record, resolver rule) | collection | - | Needs new read-only data | - | 0 |
+| ATK-CO-007 | Network traffic redirection (EIP or ENI hijack, ELB listener, Route 53 record, resolver rule) | collection | - | Partly covered | `iam:route53_record_change`. DNS redirection rights are analysed; EIP/ENI/ELB listener redirection needs new data. | 0 |
 | ATK-CO-008 | CloudFront origin or edge function hijack | collection | - | Needs new read-only data | - | 0 |
 | ATK-EF-009 | EventBridge rule or bus policy forwarding to attacker | exfiltration | T1537, T1546 | Needs new read-only data | - | 0 |
 | ATK-EF-010 | SNS or SQS forwarding to attacker sink (subscription, DLQ redrive, filter policy) | exfiltration | T1537 | Partly covered | `SNS-02`, `SNS-03`, `SQS-02` | 0 |

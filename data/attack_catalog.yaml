@@ -1379,9 +1379,9 @@ techniques:
   - Restrict ModifyInstanceAttribute
   - Tag-based conditions
   coverage:
-    state: needs_data
-    refs: []
-    note: Needs an IAM rule for ec2:ModifyInstanceAttribute + StopInstances/StartInstances.
+    state: covered
+    refs:
+    - iam:ec2_user_data_modify
   sources:
   - stratus
   - htc
@@ -2281,7 +2281,7 @@ techniques:
     state: covered
     refs:
     - iam:create_access_key
-    note: Who can do it is analysed; the act itself is a runtime event.
+    - iam:update_access_key
   sources:
   - stratus
   - htc
@@ -2565,9 +2565,13 @@ techniques:
   coverage:
     state: partial
     refs:
-    - LAMBDA-07
     - LAMBDA-06
+    - LAMBDA-07
+    - iam:lambda_config_injection
+    - iam:lambda_layer_publish
     - iam:lambda_update_function_code
+    note: Who can change code, configuration or layers is analysed; extensions inside existing layers
+      are not inspected.
   sources:
   - stratus
   - htc
@@ -2608,8 +2612,11 @@ techniques:
   coverage:
     state: partial
     refs:
-    - EC2-05
     - ASG-01
+    - EC2-05
+    - iam:ec2_user_data_modify
+    note: Who can replace user data is analysed and secrets in user data are checked; malicious content
+      already in user data is not judged.
   sources:
   - htc
   - pacu
@@ -2720,6 +2727,7 @@ techniques:
     - S3-01
     - S3-02
     - S3-05
+    - iam:s3_acl_change
   sources:
   - stratus
   - htc
@@ -3868,7 +3876,9 @@ techniques:
     state: partial
     refs:
     - ECR-01
-    note: Who can push images to repositories used by privileged workloads needs an IAM+ECS join rule.
+    - iam:ecr_image_push
+    note: Who can push images is analysed; which privileged workloads pull mutable tags needs an ECS/EKS
+      join rule.
   sources:
   - htc
   - prowler
@@ -4793,8 +4803,11 @@ techniques:
   - Restrict private zone creation for amazonaws.com names
   - Restrict PCA issuance
   coverage:
-    state: needs_data
-    refs: []
+    state: partial
+    refs:
+    - iam:route53_record_change
+    note: Who can change records or private-zone associations is analysed; resolver rules and ACM-PCA
+      need new data.
   sources:
   - htc
   incidents: []
@@ -6576,8 +6589,12 @@ techniques:
   - Restrict API Gateway write actions
   - code signing on authorizers
   coverage:
-    state: rule_only
-    refs: []
+    state: partial
+    refs:
+    - APIGW-04
+    - iam:apigateway_policy_change
+    note: Who can change API policies is analysed and open policies are checked; authorizer and API key
+      settings need new data.
   sources:
   - hacktricks
   incidents: []
@@ -6743,8 +6760,10 @@ techniques:
   - Restrict network and DNS write actions
   - alarms on record changes
   coverage:
-    state: needs_data
-    refs: []
+    state: partial
+    refs:
+    - iam:route53_record_change
+    note: DNS redirection rights are analysed; EIP/ENI/ELB listener redirection needs new data.
   sources:
   - hacktricks
   incidents: []
