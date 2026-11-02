@@ -922,3 +922,42 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - `Resource` gains optional `severity`, `severity_source`, `mute`; omitted from JSON when unset, so default output is unchanged. The CSV `severity` column shows the per-resource severity when set; CSV columns are unchanged.
 - `PostOptions` carries optional `context.yaml` / `mutelist.yaml` paths: engagement root by default, `--context` / `--mutelist` on `awsccr run`. Absent files mean the feature is off.
 - `reporting/runio.py` `load_run()` is a typed read-back of a run (raw or masked) for diff and UI use.
+
+### D-075 Retest diff (`awsccr diff`)
+- Compares two finished runs, raw or masked, resource by resource. The resource key is `resource_arn` when it is set, otherwise (account, region, type, id), always together with the check ID.
+- Classes: NEW, REGRESSED, STILL_OPEN, FIXED, GONE, NOT_RETESTED.
+  - GONE means vulnerable before and absent now (deleted or renamed).
+  - NOT_RETESTED means the head run cannot vouch for the resource: the check is missing, disabled or ERROR in head; an automated check ended MANUAL_REVIEW; head recorded a task error for that account and region (even when the check status is VULNERABLE); or no head task covered that account and region.
+  - Neither GONE nor NOT_RETESTED is ever counted as fixed (conservative).
+  - A vulnerable result in head is always trusted. A compliant or absent result is trusted only when head is reliable.
+- Scope differences (accounts, regions, disabled checks, check set) appear as warnings at the top of `retest.md`.
+- Per-resource severity and `mute` are carried into the output.
+- Output is `diff.json`, `diff.csv` (formula-safe) and `retest.md`:
+  - With `--engagement` (latest vs previous run; `--masked` uses masked runs), written to `work/diffs/<base>__<head>/`.
+  - Otherwise written to `<head>/diff_vs_<base>/`.
+  - Existing output is never overwritten without `--force`.
+- Masked tokens are stable across runs that share an engagement vault, so masked diffs match raw ones (tested).
+
+### D-076 Optional client context for severity (`context.yaml`)
+- Entirely optional (user requirement). With no file, output is byte-identical.
+- The file has:
+  - An environment label for the whole scan: production, staging, development, test or other.
+  - An optional top-level `critical_data` value: true, false or auto.
+  - Optional per-resource overrides, matched by glob on id, name or ARN.
+- Derivation is conservative: production means critical data, development and test mean not critical, and staging, other or unset mean unknown. An explicit value beats the derived one, and a resource override beats the top-level value.
+- Rows are selected only for TBD checks and only for vulnerable resources. A row applies only when every factor in its condition is known and matches:
+  - Technical facts come from the check's `details["rating_condition"]` or from unambiguous details.
+  - Business facts come from the context.
+  - When several rows match, the highest severity wins. Otherwise the resource stays TBD.
+- Check severity is the maximum of its resources' severities, and only when every vulnerable resource resolved; `severity_source` is `context`. `severity_overrides` in checks.yaml always win.
+- 30 of the 46 TBD checks can be resolved this way. The other 16 need facts the tool does not have (privilege judgement, usage history, external logging, public codebase), so they always stay TBD. They are listed and reviewed in `tests/rating/test_context.py` (`UNPARSED`).
+- The context file is validated before any AWS call; an invalid file is a usage error. `engagement new` does not create one. Example: `config/context.example.yaml`.
+
+### D-077 Accepted-risk mutelist (`mutelist.yaml`)
+- Optional. Each entry has check (ID or `*`), resource glob, accounts, regions, reason, approved_by and expires; reason, approved_by and expires are required.
+- Blanket entries (`*` check with `*` resource), unknown check IDs, unknown keys and bad dates are rejected before any AWS call.
+- A matching **vulnerable** resource gets a `mute` annotation. Compliant resources are never muted, and statuses never change: the check stays VULNERABLE (conservative).
+- Expired entries mute nothing. The summary `mutelist` block lists active, expired and unused entries plus the file hash. Per-check summary fields are `resources_muted` and `fully_muted`.
+- Excel "Affected Resources" shows `(accepted risk until <date>)`.
+- AI triage skips fully-muted checks unless `--include-muted` is given. `./ccr checks` marks them MUTED.
+- Masking: the masked copy keeps only the entry index and expiry. `reason` and `approved_by` (which may name a person) and the mutelist globs are dropped, and `verify` enforces this.
