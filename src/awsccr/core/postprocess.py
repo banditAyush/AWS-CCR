@@ -29,7 +29,9 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 # Modules that register steps. One line per feature.
-STEP_MODULES: tuple[str, ...] = ()
+STEP_MODULES: tuple[str, ...] = (
+    "awsccr.core.mutelist",  # order 50: accepted-risk mutes (D-077)
+)
 
 
 @dataclass

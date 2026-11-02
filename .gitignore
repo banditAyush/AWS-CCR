@@ -2,6 +2,7 @@
 output/
 engagements/
 config/settings.yaml
+config/mutelist.yaml
 *.local.yaml
 .env
 .env.*

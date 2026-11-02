@@ -1,0 +1,45 @@
+# Accepted-risk mutelist (D-077). Copy to <engagement>/mutelist.yaml, or pass
+# `awsccr run --mutelist <file>`. Every value below is fake.
+#
+# A matching VULNERABLE resource gets a "mute" annotation (reason, approver, expiry).
+# Statuses never change: the check stays VULNERABLE, the Excel report lists the
+# resource as "<name> (accepted risk until <date>)", and AI triage skips a check only
+# when every one of its vulnerable resources is muted (`awsccr ai run --include-muted`
+# to include it anyway). Compliant resources are never muted.
+#
+# Keys (anything else is an error):
+#   check        required  check ID from data/checks_catalog.csv, or "*" for every check
+#   resource     required  glob (fnmatch, case-sensitive) tried against resource_id,
+#                          resource_name and resource_arn. check "*" with resource "*"
+#                          (a blanket mute) is refused.
+#   accounts     optional  list of account ID globs, default ["*"]
+#   regions      optional  list of region globs, default ["*"]; "global" matches
+#                          global resources (IAM, S3 account settings, ...)
+#   reason       required  why the risk is accepted (ticket or document reference)
+#   approved_by  required  who accepted it (role rather than a person's name is better)
+#   expires      required  ISO date YYYY-MM-DD; the entry mutes up to and including it.
+#                          Expired entries mute nothing and are listed in summary.json.
+#
+# The masked copy for AI agents keeps only the entry number and expiry of each mute:
+# reason, approved_by and resource patterns stay in the raw run.
+
+- check: S3-03
+  resource: "example-logs-*"
+  reason: "Log buckets do not need access logging; ticket SEC-0000"
+  approved_by: "Client CISO"
+  expires: 2027-03-31
+
+- check: EC2-04
+  resource: "i-0123456789abcdef0"
+  accounts: ["<ACCOUNT_ID>"]
+  regions: ["eu-west-1"]
+  reason: "Legacy appliance, replacement planned; risk register RR-00"
+  approved_by: "Head of Infrastructure"
+  expires: 2026-12-31
+
+- check: "*"
+  resource: "arn:aws:s3:::example-sandbox-*"
+  regions: ["*"]
+  reason: "Sandbox buckets hold no client data; ticket SEC-0001"
+  approved_by: "Client CISO"
+  expires: 2027-01-31

@@ -14,6 +14,7 @@ from awsccr.core.catalog import Catalog, default_catalog
 from awsccr.core.config import ChecksConfig, Settings, Target, load_checks_config, load_settings
 from awsccr.core.coverage import coverage, load_deferred
 from awsccr.core.models import CheckResult, Scope
+from awsccr.core.mutelist import MutelistError, load_mutelist
 from awsccr.core.postprocess import PostOptions
 from awsccr.core.registry import RegisteredCheck, RegistryError, discover
 from awsccr.core.runner import AccountTarget, Task, execute
@@ -127,6 +128,13 @@ def cmd_run(args: argparse.Namespace) -> int:
     catalog = default_catalog()
     selected = select_checks(catalog, discover(catalog), _split(args.service), _split(args.check))
     region_request = resolve_region_request(selected, args.regions, settings)
+    post = eng.post_options() if eng else PostOptions()
+    if args.context:
+        post.context_path = Path(args.context)
+    if args.mutelist:
+        post.mutelist_path = Path(args.mutelist)
+    if post.mutelist_path is not None:
+        load_mutelist(post.mutelist_path, catalog)  # fail before any AWS call (D-077)
     targets: list[AccountTarget] = []
     for target in build_targets(args, settings):
         session = open_session(
@@ -139,11 +147,6 @@ def cmd_run(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
         targets.append(AccountTarget(session=session, regions=regions, skipped_regions=skipped))
-    post = eng.post_options() if eng else PostOptions()
-    if args.context:
-        post.context_path = Path(args.context)
-    if args.mutelist:
-        post.mutelist_path = Path(args.mutelist)
     client = args.client or (eng.client if eng else None) or settings.client
     if not client:
         raise UsageError("--client is required")
@@ -488,6 +491,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return rc
     except (
         UsageError,
+        MutelistError,
         RegistryError,
         FileExistsError,
         FileNotFoundError,

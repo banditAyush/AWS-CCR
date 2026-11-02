@@ -80,6 +80,14 @@ def affected_name(resource: dict[str, Any], qualify_account: bool, qualify_regio
     return f"{name} [{'/'.join(where)}]" if where else name
 
 
+def mute_suffix(resource: dict[str, Any]) -> str:
+    """`` (accepted risk until <date>)`` for a muted resource (D-077), else empty."""
+    mute = resource.get("mute")
+    if isinstance(mute, dict) and mute.get("expires"):
+        return f" (accepted risk until {mute['expires']})"
+    return ""
+
+
 def affected_cell(names: list[str], limit: int = CELL_LIMIT) -> str:
     """One name per line; truncated with '+N more, see CSV' to fit one cell."""
     text = "\n".join(names)
@@ -113,7 +121,10 @@ def load_run(run_dir: Path) -> tuple[dict[str, Any], list[ControlResult]]:
             else []
         )
         names = list(
-            dict.fromkeys(affected_name(r, qualify_account, qualify_region) for r in resources)
+            dict.fromkeys(
+                affected_name(r, qualify_account, qualify_region) + mute_suffix(r)
+                for r in resources
+            )
         )
         controls.append(
             ControlResult(

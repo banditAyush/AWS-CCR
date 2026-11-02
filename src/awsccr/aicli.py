@@ -66,7 +66,13 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     checks = [c for c in (args.checks or "").split(",") if c.strip()] or None
     results = run_stage(
-        eng, args.stage, args.backend, checks=checks, redo=args.redo, on_item=progress
+        eng,
+        args.stage,
+        args.backend,
+        checks=checks,
+        redo=args.redo,
+        on_item=progress,
+        include_muted=args.include_muted,
     )
     if not results:
         print("nothing to do for this stage")
@@ -93,6 +99,11 @@ def register(sub: Any) -> None:
     p.add_argument("--backend", help="backend name (default: the stage default)")
     p.add_argument("--checks", help="comma-separated check IDs (default: all pending)")
     p.add_argument("--redo", action="store_true", help="redo items that already have output")
+    p.add_argument(
+        "--include-muted",
+        action="store_true",
+        help="triage: also include checks whose vulnerable resources are all accepted risks",
+    )
     p.set_defaults(func=_wrap(cmd_run))
 
 

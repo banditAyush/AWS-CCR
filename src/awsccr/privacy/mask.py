@@ -82,6 +82,13 @@ RESOURCE_KEYS = {"resource_name", "resource_id", "resource_type", "resource_arn"
 METADATA_KEYS = {"check", "tasks", "provenance"}  # tool metadata: not collected from
 UNMASKED_KEYS = {"check", "provenance"}  # catalog metadata and hashes: copied unchanged
 
+# Accepted-risk mutes (D-077): ``reason`` and ``approved_by`` are free text (approved_by
+# usually names a person) and mutelist resource globs can carry client names that no
+# pattern recognises. The masked copy keeps only these fields; verify enforces it.
+MUTE_KEPT = ("entry", "expires")
+MUTELIST_ITEM_KEPT = ("entry", "check", "expires")
+MUTELIST_ITEM_LISTS = ("expired", "unused")
+
 
 def _is_name_key(key: str) -> bool:
     return key in NAME_KEYS or key.endswith(("_name", "_names"))
@@ -256,6 +263,56 @@ class Masker:
         return obj
 
 
+# --------------------------------------------------------------------- free text
+
+
+def _mutelist_block(block: dict[str, Any]) -> dict[str, Any]:
+    out = dict(block)
+    for key in MUTELIST_ITEM_LISTS:
+        items = out.get(key)
+        if isinstance(items, list):
+            out[key] = [
+                {k: i[k] for k in MUTELIST_ITEM_KEPT if k in i} if isinstance(i, dict) else i
+                for i in items
+            ]
+    return out
+
+
+def strip_free_text(obj: Any) -> Any:
+    """Drop accepted-risk free text (mute reason/approved_by, mutelist globs), D-077."""
+    if isinstance(obj, dict):
+        out: dict[str, Any] = {}
+        for k, v in obj.items():
+            if k == "mute" and isinstance(v, dict):
+                out[k] = {f: v[f] for f in MUTE_KEPT if f in v}
+            elif k == "mutelist" and isinstance(v, dict):
+                out[k] = _mutelist_block(v)
+            else:
+                out[k] = strip_free_text(v)
+        return out
+    if isinstance(obj, list):
+        return [strip_free_text(v) for v in obj]
+    return obj
+
+
+def _free_text_left(obj: Any) -> bool:
+    """True if a mute or mutelist block still carries fields the masked copy must drop."""
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k == "mute" and isinstance(v, dict) and set(v) - set(MUTE_KEPT):
+                return True
+            if k == "mutelist" and isinstance(v, dict):
+                for key in MUTELIST_ITEM_LISTS:
+                    for item in v.get(key) or []:
+                        if isinstance(item, dict) and set(item) - set(MUTELIST_ITEM_KEPT):
+                            return True
+            if _free_text_left(v):
+                return True
+    elif isinstance(obj, list):
+        return any(_free_text_left(v) for v in obj)
+    return False
+
+
 # --------------------------------------------------------------------- run level
 
 MASKED_SUFFIXES = (".json", ".csv")
@@ -272,7 +329,11 @@ class MaskResult:
 def mask_run(run_dir: Path, masked_root: Path, map_path: Path) -> MaskResult:
     """Write a pseudonymised copy of ``run_dir`` under ``masked_root/<timestamp>``."""
     files = sorted(p for p in run_dir.rglob("*") if p.suffix in MASKED_SUFFIXES and p.is_file())
-    docs = [json.loads(p.read_text(encoding="utf-8")) for p in files if p.suffix == ".json"]
+    docs = [
+        strip_free_text(json.loads(p.read_text(encoding="utf-8")))
+        for p in files
+        if p.suffix == ".json"
+    ]
     tokens = TokenMap.load(map_path)
     before = len(tokens.forward)
     masker = Masker(tokens, collect(docs))
@@ -283,7 +344,7 @@ def mask_run(run_dir: Path, masked_root: Path, map_path: Path) -> MaskResult:
         out = target / path.relative_to(run_dir)
         out.parent.mkdir(parents=True, exist_ok=True)
         if path.suffix == ".json":
-            data = masker.value(json.loads(path.read_text(encoding="utf-8")))
+            data = masker.value(strip_free_text(json.loads(path.read_text(encoding="utf-8"))))
             out.write_text(json.dumps(data, indent=2, default=str) + "\n", encoding="utf-8")
         else:
             out.write_text(masker.text(path.read_text(encoding="utf-8")), encoding="utf-8")
@@ -299,9 +360,12 @@ def verify(masked_dir: Path, tokens: TokenMap) -> list[str]:
         if not path.is_file():
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
-        if path.suffix == ".json":  # catalog metadata is copied unchanged and not scanned
-            text = json.dumps(_drop_keys(json.loads(text), UNMASKED_KEYS))
         rel = path.relative_to(masked_dir)
+        if path.suffix == ".json":  # catalog metadata is copied unchanged and not scanned
+            data = json.loads(text)
+            if _free_text_left(data):
+                problems.append(f"{rel}: accepted-risk free text (reason, approver) left in")
+            text = json.dumps(_drop_keys(data, UNMASKED_KEYS))
         scrubbed = TOKEN_RE.sub("", text)  # tokens themselves are fine
         checks = [
             ("account ID", ACCOUNT_RE),
