@@ -1047,3 +1047,26 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - One choice that flags less, reviewed and accepted: an instance with `HttpEndpoint=disabled` is not IMDS-reachable, because there is no metadata service.
 - Severities are advisory, not catalog ratings, and are never written to the tracker. Steps are in the JSON only. Masking also collects names from steps, so narratives are fully tokenised.
 - UI: an Attack paths tab (`/e/{slug}/attack-paths`) with a server-rendered SVG chain per path (no JS libraries), a "Partial analysis" notice and a Not evaluated section.
+
+### D-083 HTML executive report (`awsccr report-html`, Downloads button)
+- Renders one self-contained HTML file per scan from the **raw** run, so it carries real identifiers like the Excel export.
+  - Jinja with autoescape and StrictUndefined; inline CSS and SVG; no JavaScript; no external resources (enforced by a test).
+  - PDF comes from the browser's Print → Save as PDF, using A4 print CSS. There is no PDF dependency.
+  - `jinja2` moves to the core dependencies.
+- Sections:
+  - cover
+  - executive summary (generated sentences, KPI tiles, status donut, severity bars)
+  - top risks (attack paths, then reported vulnerable checks)
+  - service × severity heatmap
+  - exposure and IAM summaries
+  - accepted risks
+  - coverage and limitations
+  - appendix with methodology and provenance
+- Conservative choices:
+  - `report: false` checks are left out of the findings and listed in the appendix.
+  - TBD shows as "Severity to be confirmed" with its possible ratings, and is never sorted to the bottom.
+  - Fully muted checks stay in the findings, tagged as accepted risk.
+  - Missing artifacts read "not available for this scan", never clean.
+  - Every coverage gap is listed: errors, unscanned accounts, skipped regions, uncollected sources, unevaluated rules.
+- Light theme by default because it is a client deliverable; a dark variant applies on screen only. Every severity colour is paired with a text label.
+- Output: `<run>/executive_report.html`, or `exports/executive_report_<ts>.html` with `--engagement` or the UI. No overwrite without `--force`; the UI regenerates in place. The inline view is sandboxed with a CSP.

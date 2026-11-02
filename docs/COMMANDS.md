@@ -33,6 +33,8 @@ work on local files only.
 | `awsccr diff --base <run> --head <run> [--out <dir>] [--force]` | Compare any two run directories |
 | `awsccr mask --engagement <folder>` | Pseudonymise the latest scan into `masked/` and verify it. The UI does this automatically; a CLI scan needs it |
 | `awsccr report-excel --run <run-dir> [--force]` | Fill a copy of the review tracker from a scan (the master tracker is never changed) |
+| `awsccr report-html --run <run-dir> [--out <file>] [--title <t>] [--force]` | Self-contained HTML executive report (print to PDF from the browser); real identifiers |
+| `awsccr report-html --engagement <folder>` | Same, from the latest scan into `exports/executive_report_<time>.html` |
 | `awsccr list [--service ec2]` | List catalog checks and whether each is implemented |
 | `awsccr validate --strict` | Check the catalog matches the registered checks |
 

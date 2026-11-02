@@ -131,6 +131,12 @@ If the masking check fails, the page says so. Do not use agents on that scan.
 - **Compare with an earlier scan** (retest): pick two scans to see NEW, FIXED,
   STILL_OPEN, REGRESSED, GONE and NOT_RETESTED findings, and download `retest.md`.
   Only resources re-checked and found compliant count as fixed.
+- **Attack paths** chains weaknesses on the same resource (for example a public instance
+  with IMDSv1 and an admin role) into ranked paths. "Partial analysis" means some inputs
+  were not scanned. Every scan also writes `iam_analysis.json` (privilege escalation,
+  admins, risky permissions).
+- **Downloads → Generate executive report** writes a self-contained HTML report into
+  `exports/` (real identifiers). Use the browser's Print → Save as PDF.
 - The Excel tracker is on **Downloads**: **Generate Excel tracker** fills a copy of the
   review tracker. The master is never modified.
 
