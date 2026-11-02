@@ -246,11 +246,12 @@
 | L | Command log, AWS call log, saved web job logs (D-084) | done |
 | P | Faster IAM collection, live scan progress (D-085) | done |
 | I | Inventory tab, per-service resources + CSV (D-087; roadmap 16 in the UI) | done |
+| A1 | Attack catalog step 1: 148 sourced techniques/chains + coverage report (D-088) | done, awaiting user review |
 | F | Secrets checks (Lambda env, CFN params/outputs, Glue args, CodeBuild) | waiting on the user's tracker rows |
 
 ## Next action
 
-Feature batch: A-E, G, 7, 8, 12 the audit logs and the IAM speed-up are done (D-074 to D-085). Next:
+Feature batch: A-E, G, 7, 8, 12 the audit logs and the IAM speed-up are done (D-074 to D-088). Attack catalog step 1 is ready for review: `data/attack_catalog.yaml` and `docs/ATTACK_COVERAGE.md`; next the user picks the first build batch (rule_only gaps first, then the optional read-only attack pass). Next:
 1. Stop and ask: real read-only trial of the batch on profile `ayush-personal`, `ap-south-1` (diff of two scans, context, mutelist, exposure), and UI check on localhost. Organizations needs a management/delegated-admin profile named by the user.
 2. Package F (secrets checks) once the user adds tracker rows (Lambda env vars, CFN params/outputs, Glue job args, optional CodeBuild); then `build_catalog.py`, `new_check.py`, implement with `core/redact.scan_mapping`.
 3. Resource limits: at most one subagent at a time, `pytest -n 2` max (user, 2026-11-02).

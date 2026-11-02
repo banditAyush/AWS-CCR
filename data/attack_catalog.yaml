@@ -1,0 +1,6015 @@
+# Attack catalog (D-088): real-world AWS attack techniques and chains, consolidated from
+# public sources, with what this framework already covers. Reviewed data, not code.
+#
+# - ids are stable and never reused (ATK-<tactic>-NNN, ATK-CH-NNN for chains).
+# - coverage.state: covered | partial | rule_only (data already collected, rule missing)
+#   | needs_data (needs the optional read-only attack pass) | out_of_scope (runtime only,
+#   no configuration footprint). refs: check IDs, ap:<attack path rule>, iam:<IAM rule>.
+# - data_needed: read-only API calls; status have = a collector already makes the call.
+# - Facts are paraphrased with links; no source text is copied. Hacking the Cloud is
+#   CC BY-NC-SA (facts only), PMapper is AGPL (no code reused).
+# - MITRE ATT&CK(R) technique IDs (v20, IaaS matrix) (c) The MITRE Corporation, used under
+#   the ATT&CK Terms of Use. v20 split Defense Evasion into Stealth (TA0005) and Defense
+#   Impairment (TA0112); log tampering is T1685.002 (was T1562.008).
+version: 1
+researched: '2026-11-02'
+sources:
+- key: mitre
+  title: MITRE ATT&CK Cloud IaaS matrix (v20)
+  url: https://attack.mitre.org/matrices/enterprise/cloud/iaas/
+  type: framework
+  licence: MITRE ATT&CK Terms of Use (royalty-free with attribution and copyright notice)
+  checked: true
+  notes: Verified v20. Defense evasion is now split into Stealth (TA0005) and Defense Impairment (TA0112).
+    T1685.002 covers cloud log tampering. Lifecycle-triggered deletion is T1485.001.
+- key: stratus
+  title: Stratus Red Team (Datadog), AWS techniques
+  url: https://stratus-red-team.cloud/attack-techniques/list/
+  type: tool
+  licence: Apache-2.0
+  checked: true
+  notes: '46 AWS techniques listed at check time (task estimated about 40). Repo: github.com/DataDog/stratus-red-team.
+    Every technique is mapped below, with its slug in the sources field.'
+- key: htc
+  title: Hacking the Cloud, AWS section
+  url: https://hackingthe.cloud/
+  type: research
+  licence: CC BY-NC-SA 4.0
+  checked: true
+  notes: Non-commercial and share-alike licence. Use for facts and ideas only. Do not copy text into a
+    commercial product or deliverable.
+- key: pathfinding
+  title: pathfinding.cloud (Datadog, Seth Art), IAM privilege escalation library
+  url: https://pathfinding.cloud/
+  type: research
+  licence: Apache-2.0 (github.com/DataDog/pathfinding.cloud)
+  checked: true
+  notes: 92 AWS paths at check time (iam-001..021, ec2, lambda, ecs x9, glue x7, bedrock x7, sagemaker
+    x5, cloudformation x5, codebuild x4, ssm x3, batch x3, apprunner, stepfunctions, scheduler, cognitoidentity,
+    datapipeline, emr, emrserverless, gamelift, imagebuilder, kinesisanalytics, omics, braket, codedeploy,
+    ec2instanceconnect, sts). The website list renders in JS; the data is in data/paths/aws/*/*.yaml.
+    Cloudsplaining now uses it for privesc.
+- key: rhino_privesc
+  title: Rhino Security Labs, AWS IAM privilege escalation methods (21 methods)
+  url: https://rhinosecuritylabs.com/aws/aws-privilege-escalation-methods-mitigation/
+  type: research
+  licence: unknown (blog, all rights reserved presumed)
+  checked: true
+  notes: All 21 methods are captured in the privesc entries below.
+- key: pacu
+  title: Pacu (Rhino Security Labs)
+  url: https://github.com/RhinoSecurityLabs/pacu
+  type: tool
+  licence: BSD-3-Clause
+  checked: true
+  notes: The README lists module categories only (enum, privesc, exfil, exploitation, log manipulation).
+    From memory, well-known modules include iam__privesc_scan, iam__backdoor_users_keys, iam__backdoor_users_password,
+    iam__backdoor_assume_role, lambda__backdoor_new_roles/users/sec_groups, ec2__backdoor_ec2_sec_groups,
+    ec2__startup_shell_script, detection__disruption, cloudtrail__download_event_history, ebs__explore_snapshots,
+    cognito__attack, ecs__backdoor_task_def, ebs__enum_snapshots_unauth. Module names were not verified
+    in this session.
+- key: cloudgoat
+  title: CloudGoat (Rhino Security Labs)
+  url: https://github.com/RhinoSecurityLabs/cloudgoat
+  type: tool
+  licence: BSD-3-Clause
+  checked: true
+  notes: About 25 scenarios at check time, including new Bedrock/AgentCore scenarios. Chains below.
+- key: iamvuln
+  title: IAM Vulnerable (Bishop Fox)
+  url: https://github.com/BishopFox/iam-vulnerable
+  type: tool
+  licence: MIT
+  checked: true
+  notes: 31 privesc paths in 5 categories. These overlap with Rhino's methods and add SageMaker, CodeBuild,
+    SSM, Instance Connect, CFN UpdateStack and AssumeRole.
+- key: ramimac
+  title: aws-customer-security-incidents (Rami McCarthy)
+  url: https://github.com/ramimac/aws-customer-security-incidents
+  type: incident-list
+  licence: GPL-3.0
+  checked: true
+  notes: 102 named incidents plus 72 vendor case studies at check time. The dominant initial access is
+    leaked or long-lived access keys (GitHub, JS bundles, APKs, CI) and stale former-employee credentials.
+    Then SSRF to IMDS, public or writable S3, and exposed k8s/Jenkins/Jupyter. Facts were extracted without
+    copying.
+- key: aws_cirt_crypto2025
+  title: AWS Security Blog, Cryptomining campaign targeting Amazon EC2 and Amazon ECS (Dec 2025)
+  url: https://aws.amazon.com/blogs/security/cryptomining-campaign-targeting-amazon-ec2-and-amazon-ecs/
+  type: blog
+  licence: unknown (AWS site terms)
+  checked: true
+  notes: Seen via search snippets only; the page was not fetched. Compromised admin-like IAM user creds
+    were followed by quota enumeration and miners on EC2 and Fargate within about 10 minutes. Detected
+    by GuardDuty Extended Threat Detection.
+- key: sysdig_llmjacking
+  title: Sysdig, LLMjacking (2024) and follow-ups, including the AI-assisted intrusion (2026)
+  url: https://www.sysdig.com/blog/llmjacking-stolen-cloud-credentials-used-in-new-ai-attack
+  type: research
+  licence: unknown
+  checked: true
+  notes: 'Initial access via Laravel CVE-2021-3129, then stolen keys used to invoke and enable Bedrock
+    models. The Converse API was abused soon after release. Related: sysdig.com/blog/growing-dangers-of-llmjacking.'
+- key: sysdig_scarleteel
+  title: Sysdig, SCARLETEEL (2023) and SCARLETEEL 2.0
+  url: https://sysdig.com/blog/cloud-breach-terraform-data-theft/
+  type: research
+  licence: unknown
+  checked: true
+  notes: 'Path: k8s pod RCE, then IMDS creds, then Lambda env-var creds and Terraform state in S3, then
+    a second account. CloudTrail disabling was attempted and cryptomining used as a decoy.'
+- key: halcyon_codefinger
+  title: Halcyon, Codefinger S3 SSE-C ransomware (Jan 2025)
+  url: https://www.bleepingcomputer.com/news/security/ransomware-abuses-amazon-aws-feature-to-encrypt-s3-buckets/
+  type: research
+  licence: unknown
+  checked: true
+  notes: Original Halcyon post was not fetched; facts confirmed via several reports (BleepingComputer,
+    SecurityWeek, Rewind). Leaked keys are used to re-encrypt objects with SSE-C, then a 7-day lifecycle
+    expiry is set.
+- key: datadog_gha_oidc
+  title: Datadog Security Labs, Exploring GitHub-to-AWS keyless authentication flaws
+  url: https://securitylabs.datadoghq.com/articles/exploring-github-to-aws-keyless-authentication-flaws/
+  type: research
+  licence: unknown
+  checked: true
+  notes: Over 500 vulnerable role ARNs in 275+ accounts whose trust policies lacked a sub condition. Also
+    the Cloud Security Atlas entry 'IAM role can be assumed by any GitHub Action'.
+- key: datadog_whoami
+  title: Datadog Security Labs, whoAMI AMI name-confusion attack (2025)
+  url: https://securitylabs.datadoghq.com/articles/whoami-a-cloud-image-name-confusion-attack/
+  type: research
+  licence: unknown
+  checked: true
+  notes: 'Confirmed via news coverage (The Hacker News). The exact Datadog URL slug was not fetched. AWS
+    fix: the Allowed AMIs account setting (Dec 2024).'
+- key: datadog_persist2025
+  title: 'Datadog Security Labs, Tales from the cloud trenches: The attacker doth persist too much (2025)'
+  url: https://securitylabs.datadoghq.com/articles/tales-from-the-cloud-trenches-the-attacker-doth-persist-too-much/
+  type: research
+  licence: unknown
+  checked: false
+  notes: Only secondary summaries were seen. A leaked key led to persistence-as-a-service (API Gateway
+    plus a Lambda that creates IAM users), Identity Center manipulation and org-level service disabling.
+- key: permiso_ses
+  title: 'Permiso, AWS SES-pionage: detecting SES abuse'
+  url: https://permiso.io/blog/s/aws-ses-pionage-detecting-ses-abuse
+  type: research
+  licence: unknown
+  checked: true
+  notes: Leaked long-lived key, then SES recon (GetSendQuota, ListIdentities) and production access requests.
+- key: invictus_dangerdev
+  title: Invictus IR, AWS incident (DangerDev@protonmail.me)
+  url: https://www.invictus-ir.com/news/the-curious-case-of-dangerdev-protonmail-me
+  type: research
+  licence: unknown
+  checked: false
+  notes: Seen via a secondary analysis (Anvilogic) and the ramimac list. Exposed admin access key led
+    to a new admin IAM user, SES phishing, cryptomining attempts and fake domains. URL slug not verified.
+- key: wiz_ses_2025
+  title: Wiz, Amazon SES abuse campaign (2025), and the JavaGhost reporting by Unit 42
+  url: https://www.wiz.io/blog/
+  type: research
+  licence: unknown
+  checked: false
+  notes: Seen only via secondary coverage (eSecurityPlanet, TechRadar). Attackers called PutAccountDetails
+    in all regions to leave the sandbox and opened support cases for quota increases. Unit 42 attributes
+    similar SES phishing to JavaGhost (TGR-UNK-0011).
+- key: unit42_elektra
+  title: Unit 42, EleKtra-Leak (2023), exposed IAM keys used for cryptojacking
+  url: https://unit42.paloaltonetworks.com/malicious-operations-of-exposed-iam-keys-cryptojacking
+  type: research
+  licence: unknown
+  checked: true
+  notes: Keys from public GitHub were used within about 5 minutes. 474 miners Aug to Oct 2023. Keys that
+    the AWS quarantine policy missed were still abused.
+- key: wiz_ctl
+  title: Wiz Cloud Threat Landscape
+  url: https://threats.wiz.io/
+  type: incident-list
+  licence: unknown
+  checked: true
+  notes: Site reachable; the index lists no entries without JS. Use /all-incidents and /all-techniques
+    for per-item detail.
+- key: horizon3_cognito
+  title: Horizon3.ai weakness H3-2022-0076 (Cognito unauthenticated role)
+  url: https://docs.horizon3.ai/knowledge_base/weaknesses/H3-2022-0076/
+  type: research
+  licence: unknown
+  checked: true
+  notes: Anyone with an identity pool ID can obtain unauth-role credentials. Also NotSoSecure 'hacking-aws-cognito-misconfigurations'.
+- key: pmapper
+  title: Principal Mapper (NCC Group)
+  url: https://github.com/nccgroup/PMapper
+  type: tool
+  licence: AGPL-3.0
+  checked: true
+  notes: 'Builds an IAM graph of privesc edges (from memory: IAM, STS assume-role, EC2 PassRole, Lambda,
+    CloudFormation, CodeBuild, SageMaker, SSM, AutoScaling edges) and alt-path queries. AGPL, so do not
+    vendor code. Little recent activity.'
+- key: cloudsplaining
+  title: Cloudsplaining (Salesforce)
+  url: https://github.com/salesforce/cloudsplaining
+  type: tool
+  licence: BSD-3-Clause
+  checked: true
+  notes: 'Categories: Privilege Escalation (based on pathfinding.cloud), Data Exfiltration, Resource Exposure,
+    Infrastructure Modification, Credentials Exposure. Also flags roles assumable by compute services.'
+- key: prowler
+  title: Prowler
+  url: https://github.com/prowler-cloud/prowler
+  type: tool
+  licence: Apache-2.0
+  checked: true
+  notes: 662 AWS checks across 86 services at check time. From memory (not verified this session), relevant
+    checks include ec2_instance_imdsv2_enabled, iam_role_cross_service_confused_deputy_prevention, iam_role_cross_account_readonlyaccess_policy,
+    iam_policy_allows_privilege_escalation, iam_inline_policy_allows_privilege_escalation, s3_bucket_public_access,
+    ec2_ebs_public_snapshot, rds_snapshots_public_access, ec2_ami_public, ecr_repositories_not_publicly_accessible,
+    lambda_function_url_public, lambda_function_no_secrets_in_variables, ec2_instance_secrets_user_data,
+    cloudtrail_multi_region_enabled, guardduty_is_enabled, cognito_identity_pool_guest_access_disabled,
+    iam_no_root_access_key, iam_user_mfa_enabled_console_access, cloudtrail_threat_detection_privilege_escalation,
+    cloudtrail_threat_detection_enumeration and cloudtrail_threat_detection_llm_jacking.
+techniques:
+- id: ATK-IA-001
+  name: Leaked long-term IAM access keys
+  kind: technique
+  tactic: initial-access
+  mitre:
+  - T1078.004
+  - T1552.001
+  summary: Attackers find long-term access keys in public repos, JS bundles, mobile apps, CI logs, Docker
+    images or stealer logs, and use them within minutes. This is the most common root cause in public
+    AWS incidents.
+  preconditions:
+  - IAM users have active access keys (long-term credentials) at all
+  - Access keys are older than 90 days or unused for 90 days or more (stale)
+  - Keys belong to users with admin or broad policies
+  - Root user has access keys
+  - No SCP or permissions boundary limits the blast radius (region deny, service deny)
+  - No IP or VPC condition (aws:SourceIp / aws:SourceVpce) on sensitive principals
+  data_needed:
+  - api: iam:GenerateCredentialReport
+    status: have
+  - api: iam:GetCredentialReport
+    status: have
+  - api: iam:ListUsers
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:ListAccessKeys
+    status: have
+  - api: iam:GetAccessKeyLastUsed
+    status: have
+  - api: iam:ListAttachedUserPolicies
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:ListUserPolicies
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetUserPolicy
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:ListGroupsForUser
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetAccountSummary
+    status: have
+  - api: organizations:ListPolicies
+    status: new
+  - api: organizations:DescribePolicy
+    status: new
+  visibility: CloudTrail management events from unusual IPs or ASNs (GetCallerIdentity first). GuardDuty
+    Recon:IAMUser/MaliciousIPCaller, UnauthorizedAccess:IAMUser/MaliciousIPCaller, *:IAMUser/AnomalousBehavior,
+    AttackSequence:IAM/CompromisedCredentials. AWS Health 'exposed access key' notices and the AWSCompromisedKeyQuarantine
+    policy attached by AWS.
+  prevent:
+  - Replace IAM user keys with roles, Identity Center or OIDC federation
+  - Rotate or disable keys older than 90 days and delete unused keys
+  - Never create root access keys
+  - Secret scanning in repos and CI
+  - SCPs that deny unused regions and expensive services
+  - Monitor AWSCompromisedKeyQuarantineV2/V3 attachments
+  coverage:
+    state: partial
+    refs:
+    - IAM-08
+    - IAM-13
+    - IAM-09
+    - ap:iam_old_key_admin
+    note: Leak itself is not visible from configuration; we flag the long-lived, old or unused keys that
+      make a leak damaging.
+  sources:
+  - ramimac
+  - unit42_elektra
+  - aws_cirt_crypto2025
+  - permiso_ses
+  - invictus_dangerdev
+  - halcyon_codefinger
+  - sysdig_llmjacking
+  - htc
+  incidents:
+  - name: Uber
+    year: 2016
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: EleKtra-Leak
+    year: 2023
+    url: https://unit42.paloaltonetworks.com/malicious-operations-of-exposed-iam-keys-cryptojacking
+  - name: Football Australia (key in website HTML)
+    year: 2024
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: Codefinger
+    year: 2025
+    url: https://www.bleepingcomputer.com/news/security/ransomware-abuses-amazon-aws-feature-to-encrypt-s3-buckets/
+  - name: AWS CIRT EC2/ECS cryptomining campaign
+    year: 2025
+    url: https://aws.amazon.com/blogs/security/cryptomining-campaign-targeting-amazon-ec2-and-amazon-ecs/
+  - name: Porter (stale overprivileged key)
+    year: 2026
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-IA-002
+  name: Stale credentials of departed employees or contractors
+  kind: technique
+  tactic: initial-access
+  mitre:
+  - T1078.004
+  summary: Former staff keep working credentials (IAM users, keys, shared root password, SSH keys) because
+    offboarding missed them.
+  preconditions:
+  - IAM users with no console or key activity for 90 days or more that are still enabled
+  - Shared root credentials, or root without MFA
+  - IAM users outside the IdP lifecycle (local IAM users instead of Identity Center)
+  - Database or SSH credentials never rotated
+  data_needed:
+  - api: iam:GetCredentialReport
+    status: have
+  - api: iam:ListUsers
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:ListAccessKeys
+    status: have
+  - api: iam:GetAccessKeyLastUsed
+    status: have
+  - api: iam:ListSSHPublicKeys
+    status: have
+  - api: iam:ListServiceSpecificCredentials
+    status: new
+  - api: iam:ListSigningCertificates
+    status: new
+  - api: iam:GetAccountSummary
+    status: have
+  - api: iam:ListMFADevices
+    status: have
+  - api: secretsmanager:DescribeSecret  # pragma: allowlist secret
+    status: new
+  - api: secretsmanager:ListSecrets  # pragma: allowlist secret
+    status: have
+  visibility: CloudTrail ConsoleLogin and API calls by dormant principals. GuardDuty InitialAccess:IAMUser/AnomalousBehavior.
+  prevent:
+  - Federate humans via Identity Center or an IdP
+  - Disable users and keys unused for 45-90 days
+  - Rotate RDS master passwords with Secrets Manager
+  - Root MFA plus centralised root access management
+  coverage:
+    state: covered
+    refs:
+    - IAM-09
+    - IAM-13
+  sources:
+  - ramimac
+  incidents:
+  - name: Chegg
+    year: 2018
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: Cisco (former employee)
+    year: 2020
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: FinWise Bank
+    year: 2024
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-IA-003
+  name: Console login without MFA
+  kind: technique
+  tactic: initial-access
+  mitre:
+  - T1078.004
+  - T1110.003
+  summary: A user with a console password and no MFA is compromised by phishing, credential stuffing or
+    password reuse.
+  preconditions:
+  - IAM users with a login profile and no MFA device
+  - Root user without MFA (or without a hardware MFA)
+  - Weak account password policy (short, no reuse prevention, no expiry)
+  - No SCP or IAM condition requiring aws:MultiFactorAuthPresent for sensitive actions
+  data_needed:
+  - api: iam:GetCredentialReport
+    status: have
+  - api: iam:GetLoginProfile
+    status: new
+  - api: iam:ListMFADevices
+    status: have
+  - api: iam:ListVirtualMFADevices
+    status: have
+  - api: iam:GetAccountPasswordPolicy
+    status: have
+  - api: iam:GetAccountSummary
+    status: have
+  visibility: CloudTrail ConsoleLogin (additionalEventData.MFAUsed=No). GuardDuty UnauthorizedAccess:IAMUser/ConsoleLoginSuccess.B,
+    Policy:IAMUser/RootCredentialUsage.
+  prevent:
+  - Enforce MFA (phishing-resistant FIDO2 for admins and root)
+  - Strong password policy
+  - Prefer Identity Center federation
+  coverage:
+    state: covered
+    refs:
+    - IAM-04
+    - ap:iam_console_no_mfa_privileged
+  sources:
+  - stratus
+  - ramimac
+  incidents:
+  - name: Timehop
+    year: 2018
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: Code Spaces
+    year: 2014
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-CA-001
+  name: SSRF to EC2 IMDSv1 credential theft
+  kind: technique
+  tactic: credential-access
+  mitre:
+  - T1552.005
+  - T1190
+  summary: An application with SSRF (or an open reverse proxy or WAF) is made to fetch 169.254.169.254
+    and return the instance role's temporary credentials. IMDSv2 session tokens block most SSRF.
+  preconditions:
+  - EC2 instance MetadataOptions.HttpTokens = optional (IMDSv1 allowed)
+  - Instance metadata endpoint enabled and HttpPutResponseHopLimit > 1 on container hosts
+  - Instance profile role is over-privileged (for example s3:* on *)
+  - Internet-facing instance (public IP, open security group, or behind a public LB)
+  - Account default IMDS settings (ec2:GetInstanceMetadataDefaults) not set to require v2
+  - Launch templates or ASGs set HttpTokens optional
+  data_needed:
+  - api: ec2:DescribeInstances
+    status: have
+  - api: ec2:GetInstanceMetadataDefaults
+    status: have
+  - api: ec2:DescribeLaunchTemplateVersions
+    status: have
+  - api: autoscaling:DescribeLaunchConfigurations
+    status: have
+  - api: autoscaling:DescribeAutoScalingGroups
+    status: new
+  - api: ec2:DescribeIamInstanceProfileAssociations
+    status: new
+  - api: iam:GetInstanceProfile
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:ListAttachedRolePolicies
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetRolePolicy
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: ec2:DescribeSecurityGroups
+    status: have
+  - api: elasticloadbalancing:DescribeLoadBalancers
+    status: have
+  visibility: GuardDuty UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.OutsideAWS / .InsideAWS,
+    UnauthorizedAccess:EC2/MetadataDNSRebind. CloudTrail calls from the role session made from a non-instance
+    IP. The CloudWatch metric MetadataNoToken shows IMDSv1 use.
+  prevent:
+  - Require IMDSv2 (HttpTokens=required, hop limit 1 for non-container hosts)
+  - Set account-level IMDS defaults to require v2
+  - SCP requiring ec2:MetadataHttpTokens=required on RunInstances
+  - Least-privilege instance roles
+  - Conditions aws:EC2InstanceSourceVPC / aws:EC2InstanceSourcePrivateIPv4 on data perimeter policies
+  coverage:
+    state: covered
+    refs:
+    - EC2-04
+    - ap:ec2_imdsv1_privileged_role
+  sources:
+  - htc
+  - cloudgoat
+  - ramimac
+  - prowler
+  incidents:
+  - name: Capital One
+    year: 2019
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: Unit 42 firewall CVE + IMDSv1
+    year: 2023
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: Hugging Face (IMDS credential theft)
+    year: 2026
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-IA-004
+  name: Exploit public-facing workload to reach cloud credentials
+  kind: technique
+  tactic: initial-access
+  mitre:
+  - T1190
+  summary: RCE in an internet-exposed app, Jenkins, Jupyter, Kubernetes dashboard, GitLab, Laravel and
+    similar gives the attacker the workload's role credentials or stored keys.
+  preconditions:
+  - Security groups allow 0.0.0.0/0 or ::/0 to admin or app ports (22, 3389, 8080, 8888, 2375, 6443, 10250)
+  - Instances with public IPs running management tools
+  - EKS cluster endpoint public with 0.0.0.0/0 publicAccessCidrs
+  - ECS task ports exposed publicly
+  - Workload role over-privileged
+  - Static AWS keys stored on the host or in env vars
+  data_needed:
+  - api: ec2:DescribeSecurityGroups
+    status: have
+  - api: ec2:DescribeSecurityGroupRules
+    status: new
+  - api: ec2:DescribeInstances
+    status: have
+  - api: ec2:DescribeNetworkInterfaces
+    status: have
+  - api: eks:DescribeCluster
+    status: have
+  - api: ecs:DescribeServices
+    status: have
+  - api: ecs:DescribeTaskDefinition
+    status: have
+  - api: elasticloadbalancing:DescribeLoadBalancers
+    status: have
+  - api: inspector2:ListFindings
+    status: new
+  visibility: GuardDuty Runtime Monitoring findings, Execution:Runtime/*, and the instance-credential
+    exfiltration findings above. Inspector vulnerability findings.
+  prevent:
+  - Restrict ingress, use SSM instead of SSH
+  - Patch through Inspector
+  - Least-privilege workload roles
+  - WAF on public apps
+  coverage:
+    state: partial
+    refs:
+    - ap:ec2_admin_role
+    - ap:ecs_public_privileged_role
+    - ap:lambda_url_privileged_role
+    note: Application vulnerabilities are out of scope; we flag exposed workloads whose role is privileged.
+  sources:
+  - ramimac
+  - sysdig_scarleteel
+  - sysdig_llmjacking
+  incidents:
+  - name: Tesla (exposed k8s console)
+    year: 2018
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: SCARLETEEL
+    year: 2023
+    url: https://sysdig.com/blog/cloud-breach-terraform-data-theft/
+  - name: Sysdig LLMjacking (Laravel CVE-2021-3129)
+    year: 2024
+    url: https://www.sysdig.com/blog/llmjacking-stolen-cloud-credentials-used-in-new-ai-attack
+  - name: Quadrant Global (Jenkins CVE-2024-23897)
+    year: 2024
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-IA-005
+  name: GitHub Actions OIDC role trust without sub restriction
+  kind: technique
+  tactic: initial-access
+  mitre:
+  - T1078.004
+  - T1199
+  summary: A role trusting token.actions.githubusercontent.com with no 'sub' condition, or a wildcard
+    org/repo, can be assumed from any GitHub repository's workflow.
+  preconditions:
+  - IAM OIDC provider token.actions.githubusercontent.com exists
+  - Role trust policy with Principal Federated = that provider, AssumeRoleWithWebIdentity, and no condition
+    on token.actions.githubusercontent.com:sub
+  - Or a sub condition using StringLike with a wildcard on org or repo (repo:*, repo:org/*:*)
+  - Missing aud condition (sts.amazonaws.com)
+  - Role has write or admin permissions
+  data_needed:
+  - api: iam:ListOpenIDConnectProviders
+    status: new
+  - api: iam:GetOpenIDConnectProvider
+    status: new
+  - api: iam:ListRoles
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:ListAttachedRolePolicies
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:ListRolePolicies
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetRolePolicy
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: CloudTrail AssumeRoleWithWebIdentity (userIdentity WebIdentityUser and the sub claim in
+    requestParameters or additionalEventData).
+  prevent:
+  - Require StringEquals on sub (repo:ORG/REPO:ref:refs/heads/main or environment:prod)
+  - Require aud = sts.amazonaws.com
+  - Separate low and high privilege roles
+  coverage:
+    state: needs_data
+    refs: []
+    note: Needs iam:ListOpenIDConnectProviders plus trust-policy condition analysis (role trust policies
+      are already collected).
+  sources:
+  - datadog_gha_oidc
+  - htc
+  incidents:
+  - name: UK government entity (Datadog research)
+    year: 2023
+    url: https://securitylabs.datadoghq.com/articles/exploring-github-to-aws-keyless-authentication-flaws/
+  confidence: high
+- id: ATK-IA-006
+  name: Other OIDC provider trust misconfiguration (GitLab, Terraform Cloud, Bitbucket, CircleCI, EKS)
+  kind: technique
+  tactic: initial-access
+  mitre:
+  - T1078.004
+  - T1199
+  summary: Roles trusting third-party OIDC issuers without a project, workspace or namespace claim condition
+    can be assumed by any tenant of that SaaS.
+  preconditions:
+  - OIDC provider for gitlab.com, app.terraform.io or another SaaS issuer
+  - Trust policy missing a sub condition, or a wildcard in it (for example project_path:*, organization:*:project:*:workspace:*)
+  - Audience not pinned
+  data_needed:
+  - api: iam:ListOpenIDConnectProviders
+    status: new
+  - api: iam:GetOpenIDConnectProvider
+    status: new
+  - api: iam:ListRoles
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: CloudTrail AssumeRoleWithWebIdentity.
+  prevent:
+  - Pin sub and aud with StringEquals
+  - Inventory OIDC providers and delete unused ones
+  coverage:
+    state: needs_data
+    refs: []
+  sources:
+  - htc
+  incidents: []
+  confidence: high
+- id: ATK-IA-007
+  name: Role trust policy with wildcard or overly broad principal
+  kind: technique
+  tactic: initial-access
+  mitre:
+  - T1078.004
+  - T1199
+  summary: A trust policy with Principal "*" (or AWS "*") and no restricting condition lets any AWS principal
+    anywhere assume the role.
+  preconditions:
+  - Role trust policy Principal is "*" or {"AWS":"*"} without aws:PrincipalOrgID or aws:PrincipalAccount
+    conditions
+  - Trust to an entire external account root (arn:aws:iam::EXTERNAL:root) without sts:ExternalId
+  - Trust to accounts not in the organization or not on a known-vendor list
+  data_needed:
+  - api: iam:ListRoles
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: organizations:ListAccounts
+    status: have
+  - api: accessanalyzer:ListAnalyzers
+    status: have
+  - api: accessanalyzer:ListFindingsV2
+    status: new
+  visibility: CloudTrail AssumeRole events with an external recipientAccountId or userIdentity. IAM Access
+    Analyzer external access findings.
+  prevent:
+  - IAM Access Analyzer external access analyzer at org level
+  - Require ExternalId for third parties
+  - aws:PrincipalOrgID conditions
+  coverage:
+    state: partial
+    refs:
+    - IAM-10
+    - ap:iam_cross_account_privileged
+    note: IAM-10 covers cross-account without ExternalId/MFA; a dedicated wildcard-principal rule is still
+      needed.
+  sources:
+  - htc
+  - stratus
+  - prowler
+  incidents: []
+  confidence: high
+- id: ATK-IA-008
+  name: Confused deputy, third-party role trust without ExternalId
+  kind: technique
+  tactic: initial-access
+  mitre:
+  - T1199
+  summary: A vendor role trusting the vendor account without an sts:ExternalId condition can be assumed
+    by another vendor customer who supplies your role ARN.
+  preconditions:
+  - Role trusts an external AWS account with no sts:ExternalId condition
+  - Service-principal trust (for example sns.amazonaws.com) without aws:SourceAccount or aws:SourceArn
+  data_needed:
+  - api: iam:ListRoles
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: CloudTrail AssumeRole from the vendor account.
+  prevent:
+  - Require ExternalId
+  - aws:SourceAccount / aws:SourceArn on service trusts
+  coverage:
+    state: covered
+    refs:
+    - IAM-10
+  sources:
+  - prowler
+  - htc
+  incidents: []
+  confidence: high
+- id: ATK-IA-009
+  name: Cognito identity pool unauthenticated role abuse
+  kind: technique
+  tactic: initial-access
+  mitre:
+  - T1078.004
+  summary: Anyone holding a public identity pool ID (often in a JS bundle or mobile app) can call GetId
+    and GetCredentialsForIdentity to get credentials for the unauthenticated role. The classic flow can
+    also bypass session policies.
+  preconditions:
+  - Identity pool AllowUnauthenticatedIdentities = true
+  - Unauthenticated role has permissions beyond the minimum (anything other than tightly scoped resources)
+  - AllowClassicFlow = true (enhanced-flow session policy not enforced)
+  - Authenticated role over-privileged combined with open self-signup in a linked user pool
+  data_needed:
+  - api: cognito-identity:ListIdentityPools
+    status: new
+  - api: cognito-identity:DescribeIdentityPool
+    status: new
+  - api: cognito-identity:GetIdentityPoolRoles
+    status: new
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:ListAttachedRolePolicies
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetRolePolicy
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: CloudTrail GetId / GetCredentialsForIdentity / GetOpenIdToken (unauthenticated) and AssumeRoleWithWebIdentity
+    with cognito-identity.amazonaws.com.
+  prevent:
+  - Disable guest access where not needed
+  - Minimal unauthenticated role
+  - Disable classic flow
+  - Trust condition cognito-identity.amazonaws.com:aud = pool ID and amr = unauthenticated or authenticated
+  coverage:
+    state: needs_data
+    refs: []
+  sources:
+  - htc
+  - horizon3_cognito
+  - cloudgoat
+  - pathfinding
+  - prowler
+  incidents: []
+  confidence: high
+- id: ATK-IA-010
+  name: Cognito user pool unintended self-signup and attribute tampering
+  kind: technique
+  tactic: initial-access
+  mitre:
+  - T1136.003
+  summary: The app hides sign-up but the user pool still allows SignUp through the API. Attackers create
+    accounts, then sometimes edit writable custom attributes (for example custom:role) used for authorisation.
+  preconditions:
+  - User pool AdminCreateUserConfig.AllowAdminCreateUserOnly = false
+  - App client write attributes include privilege-bearing custom attributes or email (account takeover
+    via unverified email change)
+  - Identity pool maps authenticated users to a privileged role
+  data_needed:
+  - api: cognito-idp:ListUserPools
+    status: new
+  - api: cognito-idp:DescribeUserPool
+    status: new
+  - api: cognito-idp:ListUserPoolClients
+    status: new
+  - api: cognito-idp:DescribeUserPoolClient
+    status: new
+  visibility: CloudTrail SignUp / ConfirmSignUp (unauthenticated events). Cognito advanced security logs.
+  prevent:
+  - AllowAdminCreateUserOnly where self-signup is not intended
+  - Restrict client write attributes
+  - Require verification before attribute change
+  coverage:
+    state: needs_data
+    refs: []
+  sources:
+  - htc
+  - cloudgoat
+  incidents: []
+  confidence: high
+- id: ATK-IA-011
+  name: Public S3 bucket write access (supply-chain injection)
+  kind: technique
+  tactic: initial-access
+  mitre:
+  - T1190
+  - T1491.002
+  summary: A publicly writable bucket that serves JS, packages or configs lets attackers tamper with content
+    consumed by users or pipelines (skimmers, credential theft).
+  preconditions:
+  - Bucket policy or ACL grants s3:PutObject to "*" or AllUsers/AuthenticatedUsers
+  - S3 Block Public Access disabled at account or bucket level
+  - Bucket is a CloudFront origin or website host serving executable content
+  data_needed:
+  - api: s3control:GetPublicAccessBlock
+    status: have
+  - api: s3:GetBucketPublicAccessBlock
+    status: have
+    via: s3:GetPublicAccessBlock
+  - api: s3:GetBucketPolicy
+    status: have
+  - api: s3:GetBucketPolicyStatus
+    status: have
+  - api: s3:GetBucketAcl
+    status: have
+  - api: s3:GetBucketOwnershipControls
+    status: have
+  - api: s3:GetBucketWebsite
+    status: new
+  - api: cloudfront:ListDistributions
+    status: have
+  visibility: S3 data events PutObject (anonymous). GuardDuty Policy:S3/BucketAnonymousAccessGranted,
+    Policy:S3/BucketPublicAccessGranted, Policy:S3/BucketBlockPublicAccessDisabled.
+  prevent:
+  - Account-level Block Public Access
+  - Object Ownership BucketOwnerEnforced (ACLs disabled)
+  - CloudFront OAC instead of public buckets
+  coverage:
+    state: partial
+    refs:
+    - S3-01
+    - S3-05
+    - S3-02
+    note: Public access is flagged; write vs read is not separated yet.
+  sources:
+  - ramimac
+  - cloudgoat
+  incidents:
+  - name: LA Times (cryptojacking script)
+    year: 2018
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: Twilio (SDK tampered)
+    year: 2020
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: PREMINT
+    year: 2022
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-IA-012
+  name: Dangling S3 bucket takeover (CloudFront or DNS or package reference)
+  kind: technique
+  tactic: initial-access
+  mitre: []
+  summary: A deleted bucket still referenced by a CloudFront origin, a Route 53 CNAME or code (npm package
+    download URL) can be re-registered by an attacker to serve malicious content.
+  preconditions:
+  - CloudFront distribution origin points to an S3 bucket name that does not exist or is not owned by
+    the account
+  - Route 53 records (CNAME or alias) pointing to S3 website endpoints for non-existent buckets
+  - Route 53 records pointing to released Elastic IPs or deleted ELBs or Beanstalk names
+  data_needed:
+  - api: cloudfront:ListDistributions
+    status: have
+  - api: cloudfront:GetDistributionConfig
+    status: have
+  - api: route53:ListHostedZones
+    status: have
+  - api: route53:ListResourceRecordSets
+    status: have
+  - api: s3:ListBuckets
+    status: have
+  - api: ec2:DescribeAddresses
+    status: have
+  - api: elasticbeanstalk:DescribeEnvironments
+    status: have
+  visibility: None in the victim account (takeover happens in the attacker account). Detect configuration
+    drift only.
+  prevent:
+  - Remove DNS or CloudFront references before deleting buckets
+  - Use account-regional bucket namespaces or random bucket names
+  - Periodic dangling-record scans
+  coverage:
+    state: partial
+    refs:
+    - R53-03
+    note: R53-03 covers dangling DNS; CloudFront origins pointing to missing buckets need a rule.
+  sources:
+  - htc
+  - ramimac
+  incidents:
+  - name: Checkmarx npm package S3 hijack
+    year: 2023
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: medium
+- id: ATK-IA-013
+  name: whoAMI AMI name-confusion
+  kind: technique
+  tactic: initial-access
+  mitre:
+  - T1204.003
+  summary: Automation that picks the newest AMI matching a name filter, without an owner filter, can launch
+    an attacker-published public AMI with the same name pattern.
+  preconditions:
+  - Allowed AMIs (ec2:GetAllowedImagesSettings) not enabled or in audit mode
+  - Instances running AMIs owned by unknown third-party accounts (not Amazon, Marketplace or the org)
+  - IaC uses most_recent with a name filter and no owners (code check, not configuration)
+  data_needed:
+  - api: ec2:GetAllowedImagesSettings
+    status: new
+  - api: ec2:DescribeInstances
+    status: have
+  - api: ec2:DescribeImages
+    status: have
+  - api: autoscaling:DescribeAutoScalingGroups
+    status: new
+  - api: ec2:DescribeLaunchTemplateVersions
+    status: have
+  visibility: CloudTrail RunInstances with an imageId owned by an unknown account.
+  prevent:
+  - Enable Allowed AMIs in enforce mode
+  - Always pass owners in DescribeImages and IaC
+  - SCP on ec2:Owner condition for RunInstances
+  coverage:
+    state: partial
+    refs:
+    - EC2-11
+    note: EC2-11 flags unverified AMIs in use; owner filters in launch templates/IaC are not visible.
+  sources:
+  - datadog_whoami
+  incidents:
+  - name: whoAMI research
+    year: 2025
+    url: https://thehackernews.com/2025/02/new-whoami-attack-exploits-aws-ami-name.html
+  confidence: high
+- id: ATK-EX-001
+  name: Malicious public AMI or container image (implant)
+  kind: technique
+  tactic: execution
+  mitre:
+  - T1204.003
+  - T1525
+  summary: Community AMIs or public container images carry miners or backdoors. Attackers with write access
+    to ECR can also implant images that are pulled by workloads.
+  preconditions:
+  - Instances launched from community (non-verified) AMIs
+  - Task definitions or pods using images from public registries without digest pinning
+  - ECR repos with mutable tags, and no scan-on-push or signing
+  - ECR repository policy allowing ecr:PutImage to external or wildcard principals
+  data_needed:
+  - api: ec2:DescribeImages
+    status: have
+  - api: ec2:DescribeInstances
+    status: have
+  - api: ecs:DescribeTaskDefinition
+    status: have
+  - api: ecr:DescribeRepositories
+    status: have
+  - api: ecr:GetRepositoryPolicy
+    status: have
+  - api: ecr:GetRegistryScanningConfiguration
+    status: have
+  - api: ecr:DescribeImageScanFindings
+    status: new
+  visibility: CloudTrail ecr PutImage, InitiateLayerUpload. GuardDuty CryptoCurrency:EC2/BitcoinTool.B!DNS,
+    CryptoCurrency:Runtime/BitcoinTool.B.
+  prevent:
+  - Allowed AMIs
+  - Immutable tags and digest pinning
+  - Image signing and scanning
+  - Private registries with pull-through cache
+  coverage:
+    state: partial
+    refs:
+    - EC2-11
+  sources:
+  - ramimac
+  - htc
+  - aws_cirt_crypto2025
+  incidents:
+  - name: Cryptomining Windows 2008 community AMI
+    year: 2020
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: Dataspline (miner in base image)
+    year: 2017
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-IA-014
+  name: CI/CD pipeline compromise to cloud credentials
+  kind: technique
+  tactic: initial-access
+  mitre:
+  - T1199
+  - T1528
+  summary: Poisoned dependencies, malicious workflows or compromised runners steal AWS credentials held
+    by CI systems (static keys or broad OIDC roles).
+  preconditions:
+  - CI uses IAM user static keys instead of OIDC
+  - CI deployment roles have AdministratorAccess
+  - CodeBuild projects with privileged mode, plaintext env vars holding secrets, or webhooks building
+    PRs from forks
+  data_needed:
+  - api: codebuild:ListProjects
+    status: new
+  - api: codebuild:BatchGetProjects
+    status: new
+  - api: codebuild:ListSourceCredentials
+    status: new
+  - api: iam:ListRoles
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:ListAttachedRolePolicies
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: CloudTrail activity by CI principals from non-CI IPs. Calls outside normal deploy windows.
+  prevent:
+  - OIDC with tight sub conditions
+  - Scoped deploy roles
+  - CodeBuild webhook filters (actor account ID), no privileged mode unless needed, secrets via Secrets
+    Manager or Parameter Store references
+  coverage:
+    state: partial
+    refs:
+    - iam:passrole_codebuild
+    note: Pipeline security is mostly outside AWS; CodeBuild/OIDC trust parts are covered by other entries.
+  sources:
+  - ramimac
+  - htc
+  incidents:
+  - name: BuddyBoss (malicious GitHub Actions workflow)
+    year: 2026
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: Trivy supply chain (European Commission
+    Cisco): null
+    year: 2026
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: Google UNC6426 nx npm compromise
+    year: 2025
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-IA-015
+  name: Federated identity provider compromise (SAML or Identity Center)
+  kind: technique
+  tactic: initial-access
+  mitre:
+  - T1606.002
+  - T1556.007
+  - T1078.004
+  summary: Compromise of Okta, ADFS or Entra, or of the IdP signing key, grants AWS access through SAML
+    providers or Identity Center permission sets. Attackers may also add a rogue SAML provider.
+  preconditions:
+  - IAM SAML providers present (review count and metadata)
+  - SAML role trust lacks a SAML:aud condition
+  - Identity Center permission sets with AdministratorAccess broadly assigned
+  - Long session durations on permission sets
+  data_needed:
+  - api: iam:ListSAMLProviders
+    status: new
+  - api: iam:GetSAMLProvider
+    status: new
+  - api: iam:ListRoles
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: sso-admin:ListInstances
+    status: new
+  - api: sso-admin:ListPermissionSets
+    status: new
+  - api: sso-admin:DescribePermissionSet
+    status: new
+  - api: sso-admin:ListAccountAssignments
+    status: new
+  - api: identitystore:ListUsers
+    status: new
+  visibility: CloudTrail AssumeRoleWithSAML, Federate (Identity Center), CreateSAMLProvider, UpdateSAMLProvider.
+  prevent:
+  - Phishing-resistant MFA at the IdP
+  - Limit admin permission sets
+  - Short session durations
+  - Alert on SAML provider changes
+  coverage:
+    state: needs_data
+    refs: []
+    note: Needs SAML provider and Identity Center configuration.
+  sources:
+  - ramimac
+  - datadog_persist2025
+  incidents:
+  - name: Clearvector ADFS pivot into IAM Identity Center
+    year: 2022
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: Cloudflare (Okta pivot)
+    year: 2023
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: AWS CIRT third-party IdP compromise
+    year: 2024
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-IA-016
+  name: Publicly exposed Lambda function URL or API without auth
+  kind: technique
+  tactic: initial-access
+  mitre:
+  - T1190
+  summary: Lambda function URLs with AuthType NONE, or API Gateway methods with no authorizer, expose
+    code paths (often privileged) to the internet.
+  preconditions:
+  - Lambda function URL AuthType = NONE
+  - Lambda resource policy allowing lambda:InvokeFunction / InvokeFunctionUrl to "*"
+  - API Gateway methods with authorizationType NONE and no API key or resource policy
+  data_needed:
+  - api: lambda:ListFunctions
+    status: have
+  - api: lambda:ListFunctionUrlConfigs
+    status: have
+  - api: lambda:GetFunctionUrlConfig
+    status: new
+  - api: lambda:GetPolicy
+    status: have
+  - api: apigateway:GET
+    status: have
+    via: apigateway:GetRestApis
+  - api: apigatewayv2:GetRoutes
+    status: new
+  visibility: Lambda and API Gateway access logs. CloudTrail CreateFunctionUrlConfig, AddPermission.
+  prevent:
+  - AWS_IAM auth on function URLs
+  - Authorizers on APIs
+  - Resource policies restricted to the org
+  coverage:
+    state: covered
+    refs:
+    - LAMBDA-01
+    - LAMBDA-06
+    - APIGW-04
+    - ap:lambda_url_privileged_role
+    - ap:lambda_url_data_role
+  sources:
+  - prowler
+  - stratus
+  - datadog_persist2025
+  incidents: []
+  confidence: high
+- id: ATK-EX-002
+  name: Run commands on EC2 via SSM SendCommand or StartSession
+  kind: technique
+  tactic: execution
+  mitre:
+  - T1651
+  summary: Principals with ssm:SendCommand or ssm:StartSession get a shell on managed instances and their
+    instance-role credentials, without network access or SSH keys.
+  preconditions:
+  - Non-admin principals allowed ssm:SendCommand / ssm:StartSession on Resource "*" (no ssm:resourceTag
+    condition)
+  - Managed instances carry privileged instance profiles
+  - Session Manager logging (S3 or CloudWatch) and KMS encryption not configured
+  data_needed:
+  - api: ssm:DescribeInstanceInformation
+    status: new
+  - api: ssm:GetDocument
+    status: new
+  - api: ssm:DescribeDocument
+    status: new
+  - api: ssm:GetServiceSetting
+    status: new
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: ec2:DescribeIamInstanceProfileAssociations
+    status: new
+  visibility: CloudTrail SendCommand, StartSession (management). Session Manager logs. GuardDuty Execution:*/AnomalousBehavior.
+  prevent:
+  - Tag-scoped SSM permissions
+  - Session logging with KMS
+  - Restrict documents (AWS-RunShellScript)
+  coverage:
+    state: partial
+    refs:
+    - iam:ssm_send_command
+    - iam:ssm_start_session
+    note: Who can run commands is analysed; which instances are SSM-managed (and their roles) needs ssm:DescribeInstanceInformation.
+  sources:
+  - stratus
+  - htc
+  - iamvuln
+  - pathfinding
+  incidents: []
+  confidence: high
+- id: ATK-EX-003
+  name: EC2 user-data command execution (stop, modify, start)
+  kind: technique
+  tactic: execution
+  mitre:
+  - T1578.005
+  summary: With ec2:ModifyInstanceAttribute and stop/start, an attacker replaces user data (cloud-init
+    runs it on boot) to run code as root and steal the instance-role credentials.
+  preconditions:
+  - Principals with ec2:ModifyInstanceAttribute + ec2:StopInstances + ec2:StartInstances on Resource "*"
+  - Target instances have privileged instance profiles
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: ec2:DescribeInstances
+    status: have
+  - api: ec2:DescribeIamInstanceProfileAssociations
+    status: new
+  visibility: CloudTrail ModifyInstanceAttribute (userData), StopInstances, StartInstances.
+  prevent:
+  - Restrict ModifyInstanceAttribute
+  - Tag-based conditions
+  coverage:
+    state: needs_data
+    refs: []
+    note: Needs an IAM rule for ec2:ModifyInstanceAttribute + StopInstances/StartInstances.
+  sources:
+  - stratus
+  - htc
+  - pathfinding
+  incidents: []
+  confidence: high
+- id: ATK-IM-001
+  name: Launch unusual or many EC2 instances (cryptomining)
+  kind: technique
+  tactic: impact
+  mitre:
+  - T1496.001
+  - T1578.002
+  - T1535
+  summary: Stolen credentials are used to check quotas and then launch large GPU or compute instances,
+    Fargate tasks or Batch jobs for mining, often in unused regions.
+  preconditions:
+  - No SCP denying unused regions
+  - No SCP or IAM limits on instance types (ec2:InstanceType condition)
+  - High EC2 or GPU service quotas
+  - GuardDuty not enabled in all regions
+  - No budget alarms or anomaly detection
+  data_needed:
+  - api: organizations:ListPolicies
+    status: new
+  - api: organizations:DescribePolicy
+    status: new
+  - api: ec2:DescribeRegions
+    status: have
+  - api: guardduty:ListDetectors
+    status: have
+  - api: servicequotas:ListServiceQuotas
+    status: new
+  - api: budgets:DescribeBudgets
+    status: new
+  - api: ce:GetAnomalyMonitors
+    status: new
+  visibility: CloudTrail RunInstances, CreateCluster, RegisterTaskDefinition, GetServiceQuota, RequestServiceQuotaIncrease.
+    GuardDuty CryptoCurrency:EC2/BitcoinTool.B!DNS, Impact:EC2/BitcoinDomainRequest.Reputation, AttackSequence
+    findings.
+  prevent:
+  - Region-deny SCP
+  - Instance-type limits
+  - GuardDuty in all regions
+  - Cost anomaly detection
+  coverage:
+    state: partial
+    refs:
+    - GUARDDUTY-01
+    - iam:passrole_ec2
+    note: Needs budget/anomaly alerts and service quotas (new data).
+  sources:
+  - stratus
+  - aws_cirt_crypto2025
+  - unit42_elektra
+  - htc
+  incidents:
+  - name: EleKtra-Leak
+    year: 2023
+    url: https://unit42.paloaltonetworks.com/malicious-operations-of-exposed-iam-keys-cryptojacking
+  - name: AWS CIRT EC2/ECS campaign
+    year: 2025
+    url: https://aws.amazon.com/blogs/security/cryptomining-campaign-targeting-amazon-ec2-and-amazon-ecs/
+  confidence: high
+- id: ATK-EX-004
+  name: SageMaker notebook lifecycle configuration code execution
+  kind: technique
+  tactic: execution
+  mitre:
+  - T1648
+  summary: Updating a notebook instance's lifecycle config (or creating a presigned notebook URL) runs
+    code with the notebook's execution role.
+  preconditions:
+  - Principals with sagemaker:CreateNotebookInstanceLifecycleConfig / UpdateNotebookInstance / CreatePresignedNotebookInstanceUrl
+  - Notebook execution roles over-privileged
+  - Notebooks with direct internet access and root access enabled
+  data_needed:
+  - api: sagemaker:ListNotebookInstances
+    status: have
+  - api: sagemaker:DescribeNotebookInstance
+    status: have
+  - api: sagemaker:ListNotebookInstanceLifecycleConfigs
+    status: new
+  - api: sagemaker:DescribeNotebookInstanceLifecycleConfig
+    status: new
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: CloudTrail UpdateNotebookInstance, CreateNotebookInstanceLifecycleConfig, CreatePresignedNotebookInstanceUrl.
+  prevent:
+  - Least privilege notebook roles
+  - Disable root and direct internet access
+  - Restrict SageMaker admin actions
+  coverage:
+    state: needs_data
+    refs: []
+  sources:
+  - stratus
+  - iamvuln
+  - pathfinding
+  incidents: []
+  confidence: high
+- id: ATK-PE-001
+  name: Serverless code execution via existing Lambda (UpdateFunctionCode)
+  kind: technique
+  tactic: privilege-escalation
+  mitre:
+  - T1648
+  summary: A principal that can update an existing function's code (or configuration, layers or env) runs
+    code as the function's role. This is Rhino method 17.
+  preconditions:
+  - Principals with lambda:UpdateFunctionCode or lambda:UpdateFunctionConfiguration on functions whose
+    role is more privileged
+  - Lambda code signing not enforced
+  data_needed:
+  - api: lambda:ListFunctions
+    status: have
+  - api: lambda:GetFunctionConfiguration
+    status: have
+    via: lambda:ListFunctions
+  - api: lambda:GetFunctionCodeSigningConfig
+    status: have
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  visibility: CloudTrail UpdateFunctionCode20150331v2, UpdateFunctionConfiguration20150331v2.
+  prevent:
+  - Code signing
+  - Restrict update permissions
+  - Least privilege function roles
+  coverage:
+    state: covered
+    refs:
+    - iam:lambda_update_function_code
+  sources:
+  - rhino_privesc
+  - iamvuln
+  - stratus
+  - pathfinding
+  incidents: []
+  confidence: high
+- id: ATK-EX-005
+  name: Glue, Data Pipeline, EMR and Batch jobs as code-execution vehicles
+  kind: technique
+  tactic: execution
+  mitre:
+  - T1648
+  summary: Data services that run user code with a passed or attached role (Glue dev endpoints and jobs,
+    Data Pipeline, EMR, Batch, Step Functions, Scheduler) give code execution as that role.
+  preconditions:
+  - Principals with iam:PassRole on privileged roles plus glue:CreateJob / CreateDevEndpoint / UpdateDevEndpoint,
+    datapipeline:CreatePipeline, batch:SubmitJob, emr:RunJobFlow, states:CreateStateMachine, scheduler:CreateSchedule
+  - Existing Glue dev endpoints with privileged roles
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: glue:GetDevEndpoints
+    status: new
+  - api: glue:GetJobs
+    status: have
+  - api: batch:DescribeJobDefinitions
+    status: new
+  - api: states:ListStateMachines
+    status: new
+  - api: scheduler:ListSchedules
+    status: new
+  visibility: CloudTrail Create* and Update* calls for these services.
+  prevent:
+  - Scope PassRole by iam:PassedToService and role ARN
+  - Remove legacy Glue dev endpoints
+  coverage:
+    state: partial
+    refs:
+    - iam:passrole_glue_dev_endpoint
+    - iam:glue_update_dev_endpoint
+    - iam:passrole_datapipeline
+    note: EMR and Batch paths are not modelled.
+  sources:
+  - rhino_privesc
+  - iamvuln
+  - pathfinding
+  - cloudgoat
+  incidents: []
+  confidence: high
+- id: ATK-PE-002
+  name: 'Privesc: iam:CreatePolicyVersion'
+  kind: technique
+  tactic: privilege-escalation
+  mitre:
+  - T1098.003
+  summary: Creating a new default version of a customer-managed policy attached to oneself grants arbitrary
+    permissions.
+  preconditions:
+  - A principal (not admin) allowed iam:CreatePolicyVersion on a policy attached to it or on "*"
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: iam:ListPolicies
+    status: have
+  - api: iam:GetPolicyVersion
+    status: have
+  visibility: CloudTrail CreatePolicyVersion (setAsDefault=true).
+  prevent:
+  - Deny IAM write actions outside admin roles (SCP or permission boundary)
+  coverage:
+    state: covered
+    refs:
+    - iam:create_policy_version
+  sources:
+  - rhino_privesc
+  - iamvuln
+  - pathfinding
+  - pmapper
+  - cloudsplaining
+  incidents: []
+  confidence: high
+- id: ATK-PE-003
+  name: 'Privesc: iam:SetDefaultPolicyVersion (rollback to permissive version)'
+  kind: technique
+  tactic: privilege-escalation
+  mitre:
+  - T1098.003
+  summary: Switching a managed policy back to an older, more permissive version escalates privileges (CloudGoat
+    iam_privesc_by_rollback).
+  preconditions:
+  - Principal allowed iam:SetDefaultPolicyVersion
+  - Customer-managed policies keep non-default versions that are more permissive than the default
+  data_needed:
+  - api: iam:ListPolicies
+    status: have
+  - api: iam:ListPolicyVersions
+    status: new
+  - api: iam:GetPolicyVersion
+    status: have
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  visibility: CloudTrail SetDefaultPolicyVersion.
+  prevent:
+  - Delete old policy versions
+  - Restrict the action
+  coverage:
+    state: covered
+    refs:
+    - iam:set_default_policy_version
+  sources:
+  - rhino_privesc
+  - iamvuln
+  - cloudgoat
+  - pathfinding
+  incidents: []
+  confidence: high
+- id: ATK-PE-004
+  name: 'Privesc: attach or put policies on users, groups or roles'
+  kind: technique
+  tactic: privilege-escalation
+  mitre:
+  - T1098.003
+  summary: iam:AttachUserPolicy, AttachGroupPolicy, AttachRolePolicy, PutUserPolicy, PutGroupPolicy or
+    PutRolePolicy on oneself (or an assumable role) grants admin. These are Rhino methods 7-12.
+  preconditions:
+  - Non-admin principals allowed any of those IAM actions on their own identity, their group or an assumable
+    role, or on "*"
+  - No permissions boundary or SCP restricting IAM writes
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: iam:SimulatePrincipalPolicy
+    status: new
+  - api: organizations:ListPoliciesForTarget
+    status: new
+  visibility: CloudTrail AttachUserPolicy, AttachGroupPolicy, AttachRolePolicy, PutUserPolicy, PutGroupPolicy,
+    PutRolePolicy. GuardDuty PrivilegeEscalation:IAMUser/AnomalousBehavior.
+  prevent:
+  - Permission boundaries for delegated IAM admins
+  - SCP to protect admin roles
+  coverage:
+    state: covered
+    refs:
+    - iam:attach_user_policy
+    - iam:attach_group_policy
+    - iam:attach_role_policy
+    - iam:put_user_policy
+    - iam:put_group_policy
+    - iam:put_role_policy
+  sources:
+  - rhino_privesc
+  - iamvuln
+  - pathfinding
+  - pmapper
+  - cloudsplaining
+  - stratus
+  incidents: []
+  confidence: high
+- id: ATK-PE-005
+  name: 'Privesc: iam:AddUserToGroup'
+  kind: technique
+  tactic: privilege-escalation
+  mitre:
+  - T1098.003
+  summary: Adding oneself to a privileged group escalates privileges.
+  preconditions:
+  - Principal allowed iam:AddUserToGroup on a privileged group or "*"
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: iam:ListGroups
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: CloudTrail AddUserToGroup.
+  prevent:
+  - Restrict group membership changes
+  coverage:
+    state: covered
+    refs:
+    - iam:add_user_to_group
+  sources:
+  - rhino_privesc
+  - iamvuln
+  - pathfinding
+  incidents: []
+  confidence: high
+- id: ATK-PE-006
+  name: 'Privesc: create or update credentials of other users (CreateAccessKey, CreateLoginProfile, UpdateLoginProfile)'
+  kind: technique
+  tactic: privilege-escalation
+  mitre:
+  - T1098.001
+  summary: Creating keys or setting a console password for a more privileged user lets the attacker act
+    as that user. These are Rhino methods 4-6 and CloudGoat key_rotation.
+  preconditions:
+  - Principals allowed iam:CreateAccessKey / CreateLoginProfile / UpdateLoginProfile on users other than
+    themselves (Resource "*" or not ${aws:username})
+  - Privileged IAM users with fewer than 2 access keys (room for a new one)
+  - Privileged users without console passwords (CreateLoginProfile target)
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: iam:ListAccessKeys
+    status: have
+  - api: iam:GetLoginProfile
+    status: new
+  visibility: CloudTrail CreateAccessKey, CreateLoginProfile, UpdateLoginProfile with a target userName
+    different from the caller. GuardDuty Persistence:IAMUser/AnomalousBehavior.
+  prevent:
+  - Restrict to self via ${aws:username}
+  - Remove IAM users where possible
+  coverage:
+    state: covered
+    refs:
+    - iam:create_access_key
+    - iam:create_login_profile
+    - iam:update_login_profile
+  sources:
+  - rhino_privesc
+  - iamvuln
+  - stratus
+  - pathfinding
+  - cloudgoat
+  incidents: []
+  confidence: high
+- id: ATK-PE-007
+  name: 'Privesc: iam:UpdateAssumeRolePolicy'
+  kind: technique
+  tactic: privilege-escalation
+  mitre:
+  - T1098.003
+  summary: Rewriting a privileged role's trust policy to trust oneself (or an external account) and then
+    assuming it.
+  preconditions:
+  - Principal allowed iam:UpdateAssumeRolePolicy on privileged roles plus sts:AssumeRole
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  visibility: CloudTrail UpdateAssumeRolePolicy.
+  prevent:
+  - Restrict this action
+  - SCP protection of admin roles
+  coverage:
+    state: covered
+    refs:
+    - iam:update_assume_role_policy
+  sources:
+  - rhino_privesc
+  - iamvuln
+  - stratus
+  - pathfinding
+  incidents: []
+  confidence: high
+- id: ATK-PE-008
+  name: 'Privesc: sts:AssumeRole into a more privileged role'
+  kind: technique
+  tactic: privilege-escalation
+  mitre:
+  - T1078.004
+  - T1548.005
+  summary: The role trust policy trusts the whole account root (any principal with sts:AssumeRole on "*"
+    can assume it) or trusts a low-privilege principal.
+  preconditions:
+  - Admin or privileged role trust policy principal is the account root or a broad set, combined with
+    principals having sts:AssumeRole on "*"
+  - Low-privilege principals named in trust of high-privilege roles
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: iam:ListRoles
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: CloudTrail AssumeRole.
+  prevent:
+  - Trust specific role ARNs
+  - Avoid sts:AssumeRole on "*" for non-admins
+  coverage:
+    state: partial
+    refs:
+    - IAM-10
+    note: Multi-hop role chains (A assumes B assumes admin) are not built yet; data is collected.
+  sources:
+  - iamvuln
+  - pmapper
+  - pathfinding
+  - cloudgoat
+  incidents: []
+  confidence: high
+- id: ATK-PE-009
+  name: 'Privesc: iam:PassRole + ec2:RunInstances (instance profile)'
+  kind: technique
+  tactic: privilege-escalation
+  mitre:
+  - T1098.003
+  - T1578.002
+  summary: Launching an instance with a privileged instance profile and then reading its credentials via
+    user data or SSH. Variant is ec2:AssociateIamInstanceProfile or ReplaceIamInstanceProfileAssociation
+    on an existing instance (CloudGoat iam_privesc_by_attachment).
+  preconditions:
+  - Principal has iam:PassRole on privileged roles (Resource "*" or admin role) plus ec2:RunInstances,
+    or plus ec2:AssociateIamInstanceProfile
+  - PassRole not restricted with iam:PassedToService
+  - Instance profiles exist whose roles have admin-like permissions
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: iam:ListInstanceProfiles
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: CloudTrail RunInstances with iamInstanceProfile, AssociateIamInstanceProfile, ReplaceIamInstanceProfileAssociation.
+  prevent:
+  - Scope PassRole to specific roles and iam:PassedToService
+  - Least privilege instance roles
+  coverage:
+    state: covered
+    refs:
+    - iam:passrole_ec2
+  sources:
+  - rhino_privesc
+  - iamvuln
+  - pathfinding
+  - cloudgoat
+  incidents: []
+  confidence: high
+- id: ATK-PE-010
+  name: 'Privesc: iam:PassRole + Lambda create and invoke or event-source trigger'
+  kind: technique
+  tactic: privilege-escalation
+  mitre:
+  - T1648
+  summary: Creating a Lambda with a privileged role and invoking it directly or via an event source mapping
+    (DynamoDB stream) runs code as that role. These are Rhino methods 15-16 and CloudGoat lambda_privesc.
+  preconditions:
+  - iam:PassRole on privileged roles that trust lambda.amazonaws.com
+  - lambda:CreateFunction plus InvokeFunction, CreateEventSourceMapping or AddPermission
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: iam:ListRoles
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: CloudTrail CreateFunction20150331, CreateEventSourceMapping20150331, Invoke (data event).
+  prevent:
+  - Scope PassRole
+  - Permission boundaries on created roles
+  coverage:
+    state: covered
+    refs:
+    - iam:passrole_lambda
+  sources:
+  - rhino_privesc
+  - iamvuln
+  - pathfinding
+  - cloudgoat
+  incidents: []
+  confidence: high
+- id: ATK-PE-011
+  name: 'Privesc: iam:PassRole + CloudFormation CreateStack or UpdateStack'
+  kind: technique
+  tactic: privilege-escalation
+  mitre:
+  - T1098.003
+  summary: A stack launched with a privileged service role can create admin resources. Existing stacks
+    with privileged roles can be updated (cloudformation:UpdateStack, CreateChangeSet/ExecuteChangeSet,
+    StackSets).
+  preconditions:
+  - iam:PassRole on roles trusting cloudformation.amazonaws.com plus cloudformation:CreateStack
+  - cloudformation:UpdateStack, CreateChangeSet or ExecuteChangeSet on stacks with privileged RoleARN
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: cloudformation:DescribeStacks
+    status: have
+  - api: cloudformation:ListStackSets
+    status: new
+  visibility: CloudTrail CreateStack, UpdateStack, ExecuteChangeSet.
+  prevent:
+  - Scope PassRole
+  - Stack policies
+  - Restrict updates to pipelines
+  coverage:
+    state: covered
+    refs:
+    - iam:passrole_cloudformation
+    - CFN-01
+  sources:
+  - rhino_privesc
+  - iamvuln
+  - pathfinding
+  incidents: []
+  confidence: high
+- id: ATK-PE-012
+  name: 'Privesc: iam:PassRole + CodeBuild project'
+  kind: technique
+  tactic: privilege-escalation
+  mitre:
+  - T1648
+  summary: Creating or updating a CodeBuild project (buildspec override via StartBuild) runs commands
+    as the project service role.
+  preconditions:
+  - iam:PassRole on roles trusting codebuild.amazonaws.com plus codebuild:CreateProject / StartBuild
+  - codebuild:StartBuild with buildspecOverride allowed on projects with privileged roles
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: codebuild:ListProjects
+    status: new
+  - api: codebuild:BatchGetProjects
+    status: new
+  visibility: CloudTrail CreateProject, StartBuild, UpdateProject.
+  prevent:
+  - Restrict StartBuild overrides
+  - Least privilege project roles
+  coverage:
+    state: covered
+    refs:
+    - iam:passrole_codebuild
+  sources:
+  - iamvuln
+  - pathfinding
+  - cloudgoat
+  incidents: []
+  confidence: high
+- id: ATK-PE-013
+  name: 'Privesc: iam:PassRole + SageMaker notebook, training or processing job'
+  kind: technique
+  tactic: privilege-escalation
+  mitre:
+  - T1648
+  summary: SageMaker resources run code with the passed execution role.
+  preconditions:
+  - iam:PassRole on roles trusting sagemaker.amazonaws.com plus sagemaker:CreateNotebookInstance / CreateTrainingJob
+    / CreateProcessingJob
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  visibility: CloudTrail CreateNotebookInstance, CreateTrainingJob, CreateProcessingJob.
+  prevent:
+  - Scope PassRole
+  coverage:
+    state: partial
+    refs:
+    - iam:passrole_sagemaker_notebook
+    note: Training and processing job variants are not modelled.
+  sources:
+  - iamvuln
+  - pathfinding
+  incidents: []
+  confidence: high
+- id: ATK-PE-014
+  name: 'Privesc: iam:PassRole + ECS task or service (also Fargate)'
+  kind: technique
+  tactic: privilege-escalation
+  mitre:
+  - T1648
+  summary: Registering a task definition with a privileged task role and running it (RunTask, CreateService,
+    StartTask) runs code as that role. Pathfinding lists 9 ECS variants, including ecs:ExecuteCommand
+    into running tasks.
+  preconditions:
+  - iam:PassRole on roles trusting ecs-tasks.amazonaws.com plus ecs:RegisterTaskDefinition + RunTask/CreateService/StartTask
+  - ecs:ExecuteCommand allowed on tasks with privileged roles
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: ecs:ListClusters
+    status: have
+  - api: ecs:ListTaskDefinitions
+    status: have
+  - api: ecs:DescribeTaskDefinition
+    status: have
+  - api: ecs:DescribeServices
+    status: have
+  visibility: CloudTrail RegisterTaskDefinition, RunTask, CreateService, ExecuteCommand.
+  prevent:
+  - Scope PassRole
+  - Restrict ExecuteCommand
+  coverage:
+    state: covered
+    refs:
+    - iam:passrole_ecs
+  sources:
+  - pathfinding
+  - cloudgoat
+  incidents: []
+  confidence: high
+- id: ATK-PE-015
+  name: 'Privesc: iam:PassRole + Bedrock AgentCore code interpreter or agent action groups'
+  kind: technique
+  tactic: privilege-escalation
+  mitre:
+  - T1648
+  summary: Creating a Bedrock AgentCore code interpreter with a privileged execution role and running
+    code in it exposes that role's credentials. Updating an agent's Lambda action groups hijacks agent
+    flows.
+  preconditions:
+  - iam:PassRole plus bedrock-agentcore:CreateCodeInterpreter, StartCodeInterpreterSession, InvokeCodeInterpreter
+  - Agent action-group Lambda functions updatable by low-privilege principals
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: bedrock-agent:ListAgents
+    status: new
+  - api: bedrock-agent:ListAgentActionGroups
+    status: new
+  - api: bedrock-agentcore-control:ListCodeInterpreters
+    status: new
+  visibility: CloudTrail bedrock-agentcore control-plane events.
+  prevent:
+  - Scope PassRole
+  - Least privilege agent roles
+  coverage:
+    state: needs_data
+    refs: []
+    note: IAM rule over collected policies; no new data needed.
+  sources:
+  - pathfinding
+  - cloudgoat
+  incidents: []
+  confidence: medium
+- id: ATK-PE-016
+  name: 'Privesc: cognito-identity:SetIdentityPoolRoles'
+  kind: technique
+  tactic: privilege-escalation
+  mitre:
+  - T1098.003
+  summary: Binding a privileged role to an identity pool's unauthenticated slot turns the pool into a
+    public credential vending endpoint.
+  preconditions:
+  - Principal has iam:PassRole plus cognito-identity:SetIdentityPoolRoles
+  - Privileged roles trust cognito-identity.amazonaws.com without an aud condition
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: cognito-identity:GetIdentityPoolRoles
+    status: new
+  visibility: CloudTrail SetIdentityPoolRoles.
+  prevent:
+  - Trust conditions on aud and amr
+  - Restrict the action
+  coverage:
+    state: needs_data
+    refs: []
+    note: IAM rule over collected policies.
+  sources:
+  - pathfinding
+  incidents: []
+  confidence: high
+- id: ATK-LM-001
+  name: 'Privesc: EC2 Instance Connect or serial console SSH key push'
+  kind: technique
+  tactic: lateral-movement
+  mitre:
+  - T1021.008
+  - T1098.004
+  summary: ec2-instance-connect:SendSSHPublicKey or SendSerialConsoleSSHPublicKey pushes a temporary key
+    to log in to an instance and steal its role credentials.
+  preconditions:
+  - Principals allowed ec2-instance-connect:SendSSHPublicKey / SendSerialConsoleSSHPublicKey on Resource
+    "*"
+  - EC2 serial console access enabled at account level
+  - Instances with privileged roles and reachable SSH (or an EIC endpoint)
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: ec2:GetSerialConsoleAccessStatus
+    status: new
+  - api: ec2:DescribeInstanceConnectEndpoints
+    status: new
+  - api: ec2:DescribeSecurityGroups
+    status: have
+  visibility: CloudTrail SendSSHPublicKey, SendSerialConsoleSSHPublicKey.
+  prevent:
+  - Disable serial console access
+  - Tag-scope Instance Connect
+  coverage:
+    state: needs_data
+    refs: []
+    note: IAM rule (ec2-instance-connect:SendSSHPublicKey, SendSerialConsoleSSHPublicKey).
+  sources:
+  - stratus
+  - iamvuln
+  - pathfinding
+  incidents: []
+  confidence: high
+- id: ATK-PE-017
+  name: 'Privesc: Lambda-based policy-applying function abuse'
+  kind: technique
+  tactic: privilege-escalation
+  mitre:
+  - T1648
+  summary: A privileged Lambda that acts on user-supplied input (for example applying policies named in
+    a DB) can be injected to grant the attacker rights (CloudGoat vulnerable_lambda).
+  preconditions:
+  - Lambda execution roles holding IAM write permissions (iam:Attach*/Put*)
+  - Function invocable by low-privilege principals
+  data_needed:
+  - api: lambda:ListFunctions
+    status: have
+  - api: lambda:GetPolicy
+    status: have
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:ListAttachedRolePolicies
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetRolePolicy
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: CloudTrail IAM writes by the Lambda role session.
+  prevent:
+  - Avoid IAM-write Lambda roles
+  - Input validation
+  coverage:
+    state: partial
+    refs:
+    - LAMBDA-02
+    - iam:lambda_update_function_code
+  sources:
+  - cloudgoat
+  incidents: []
+  confidence: medium
+- id: ATK-PE-018
+  name: Obfuscated or hidden admin policy
+  kind: technique
+  tactic: privilege-escalation
+  mitre:
+  - T1098.003
+  summary: Admin-equivalent permissions hidden via NotAction, wildcards like "iam:*Policy*", or many service
+    wildcards evade simple "Action *" checks.
+  preconditions:
+  - Policies with Allow + NotAction, or Allow + NotResource
+  - Action wildcards covering IAM write actions (iam:*, iam:Put*, iam:Attach*, iam:Create*)
+  - sts:AssumeRole on * combined with admin roles
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: iam:ListPolicies
+    status: have
+  - api: iam:GetPolicyVersion
+    status: have
+  visibility: CloudTrail CreatePolicy, CreatePolicyVersion.
+  prevent:
+  - Policy linting (Access Analyzer ValidatePolicy)
+  - Effective-permission analysis (PMapper or Cloudsplaining logic)
+  coverage:
+    state: partial
+    refs:
+    - IAM-05
+    - IAM-06
+    note: Admin detection uses effective actions; NotAction/NotResource tricks need dedicated tests.
+  sources:
+  - htc
+  - cloudsplaining
+  incidents: []
+  confidence: high
+- id: ATK-LM-002
+  name: Assume role in other org accounts via OrganizationAccountAccessRole
+  kind: technique
+  tactic: lateral-movement
+  mitre:
+  - T1078.004
+  - T1021.007
+  summary: Accounts created by Organizations carry OrganizationAccountAccessRole (admin) trusting the
+    management account. Compromise of the management account means compromise of every member account.
+  preconditions:
+  - Management account runs workloads or has IAM users and keys
+  - OrganizationAccountAccessRole exists in member accounts with AdministratorAccess
+  - Delegated administrators assigned to accounts with weak controls
+  data_needed:
+  - api: organizations:DescribeOrganization
+    status: have
+  - api: organizations:ListAccounts
+    status: have
+  - api: organizations:ListDelegatedAdministrators
+    status: new
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:ListUsers
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: CloudTrail AssumeRole into member accounts from the management account.
+  prevent:
+  - Keep the management account empty
+  - Restrict or remove OrganizationAccountAccessRole
+  - Delegate security services to a dedicated security account
+  coverage:
+    state: needs_data
+    refs: []
+    note: Needs Organizations data and member role inventory.
+  sources:
+  - htc
+  incidents: []
+  confidence: high
+- id: ATK-PS-001
+  name: Create access key on IAM user (backdoor)
+  kind: technique
+  tactic: persistence
+  mitre:
+  - T1098.001
+  summary: Attackers add a second access key to existing users so they survive revocation of the original
+    credential.
+  preconditions:
+  - IAM users exist with at most one active key (room for a backdoor)
+  - Principals with iam:CreateAccessKey on "*"
+  - No alerting on CreateAccessKey
+  data_needed:
+  - api: iam:ListUsers
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:ListAccessKeys
+    status: have
+  - api: iam:GetAccessKeyLastUsed
+    status: have
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: cloudwatch:DescribeAlarms
+    status: have
+  - api: events:ListRules
+    status: have
+  visibility: CloudTrail CreateAccessKey. GuardDuty Persistence:IAMUser/AnomalousBehavior.
+  prevent:
+  - SCP deny iam:CreateAccessKey except for a break-glass role
+  - Remove IAM users
+  coverage:
+    state: covered
+    refs:
+    - iam:create_access_key
+    note: Who can do it is analysed; the act itself is a runtime event.
+  sources:
+  - stratus
+  - htc
+  - pacu
+  - iamvuln
+  incidents:
+  - name: Code Spaces
+    year: 2014
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-PS-002
+  name: Create new admin IAM user or login profile
+  kind: technique
+  tactic: persistence
+  mitre:
+  - T1136.003
+  - T1098.003
+  summary: Attackers create a new IAM user, often with a lookalike name, and attach AdministratorAccess
+    and a console password.
+  preconditions:
+  - IAM users with AdministratorAccess exist or creation is not restricted by SCP
+  - No baseline or approval process for IAM users
+  data_needed:
+  - api: iam:ListUsers
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetUser
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:ListAttachedUserPolicies
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetLoginProfile
+    status: new
+  - api: organizations:DescribePolicy
+    status: new
+  visibility: CloudTrail CreateUser, AttachUserPolicy, CreateLoginProfile.
+  prevent:
+  - SCP deny iam:CreateUser outside the IAM pipeline
+  - Alert on new users
+  coverage:
+    state: covered
+    refs:
+    - iam:create_login_profile
+    - IAM-06
+  sources:
+  - stratus
+  - htc
+  - invictus_dangerdev
+  - ramimac
+  incidents:
+  - name: DangerDev (Invictus IR)
+    year: 2024
+    url: https://www.invictus-ir.com/news/the-curious-case-of-dangerdev-protonmail-me
+  - name: Sendtech
+    year: 2021
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-PS-003
+  name: Backdoor IAM role trust policy or create backdoor role
+  kind: technique
+  tactic: persistence
+  mitre:
+  - T1098.003
+  summary: Attackers add an external account to an existing role's trust policy or create a new role trusting
+    an attacker account.
+  preconditions:
+  - Roles trusting accounts outside the org (any unexpected external principal)
+  - Principals with iam:UpdateAssumeRolePolicy / iam:CreateRole
+  data_needed:
+  - api: iam:ListRoles
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: organizations:ListAccounts
+    status: have
+  - api: accessanalyzer:ListFindingsV2
+    status: new
+  visibility: CloudTrail UpdateAssumeRolePolicy, CreateRole. Access Analyzer finding.
+  prevent:
+  - Access Analyzer
+  - SCP requiring aws:PrincipalOrgID in trust (via RCP)
+  coverage:
+    state: covered
+    refs:
+    - iam:update_assume_role_policy
+    - IAM-10
+  sources:
+  - stratus
+  - htc
+  - pacu
+  incidents: []
+  confidence: high
+- id: ATK-PS-004
+  name: Rogue OIDC or SAML identity provider
+  kind: technique
+  tactic: persistence
+  mitre:
+  - T1556.007
+  - T1098.003
+  summary: Attackers register their own OIDC or SAML provider and a role trusting it, giving token-based
+    access without IAM keys.
+  preconditions:
+  - Unexpected IAM OIDC or SAML providers
+  - Roles trusting providers that are not on an approved list
+  data_needed:
+  - api: iam:ListOpenIDConnectProviders
+    status: new
+  - api: iam:GetOpenIDConnectProvider
+    status: new
+  - api: iam:ListSAMLProviders
+    status: new
+  - api: iam:ListRoles
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: CloudTrail CreateOpenIDConnectProvider, CreateSAMLProvider, AssumeRoleWithWebIdentity, AssumeRoleWithSAML.
+  prevent:
+  - SCP deny creation of IdPs except by the admin pipeline
+  coverage:
+    state: needs_data
+    refs: []
+  sources:
+  - htc
+  incidents: []
+  confidence: high
+- id: ATK-PS-005
+  name: IAM Roles Anywhere trust anchor persistence
+  kind: technique
+  tactic: persistence
+  mitre:
+  - T1098.001
+  summary: Attackers create a trust anchor with their own CA and a profile mapped to a role, then mint
+    credentials with X.509 certificates from anywhere.
+  preconditions:
+  - Roles Anywhere trust anchors with external or self-signed CAs
+  - Roles trusting rolesanywhere.amazonaws.com without certificate attribute conditions
+  - Principals with rolesanywhere:CreateTrustAnchor / CreateProfile
+  data_needed:
+  - api: rolesanywhere:ListTrustAnchors
+    status: new
+  - api: rolesanywhere:ListProfiles
+    status: new
+  - api: rolesanywhere:ListCrls
+    status: new
+  - api: iam:ListRoles
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: CloudTrail CreateTrustAnchor, CreateProfile, CreateSession (rolesanywhere).
+  prevent:
+  - SCP restricting Roles Anywhere
+  - Conditions on aws:PrincipalTag/x509Subject
+  coverage:
+    state: needs_data
+    refs: []
+  sources:
+  - stratus
+  - htc
+  incidents: []
+  confidence: high
+- id: ATK-PS-006
+  name: STS GetFederationToken to survive key deletion
+  kind: technique
+  tactic: persistence
+  mitre:
+  - T1550.001
+  summary: Federation tokens minted from an IAM user key stay valid (up to 36 hours) after the key is
+    deleted. A console session can also be minted from them.
+  preconditions:
+  - IAM users with long-term keys and sts:GetFederationToken allowed (allowed by default for IAM users)
+  - No SCP denying sts:GetFederationToken
+  data_needed:
+  - api: iam:ListUsers
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:ListAccessKeys
+    status: have
+  - api: organizations:DescribePolicy
+    status: new
+  visibility: CloudTrail GetFederationToken, then calls by userIdentity.type FederatedUser.
+  prevent:
+  - SCP deny sts:GetFederationToken
+  - Revocation via aws:TokenIssueTime deny policy attached to the user
+  coverage:
+    state: out_of_scope
+    refs: []
+    note: Runtime only; no configuration footprint beyond the permission.
+  sources:
+  - stratus
+  - htc
+  incidents: []
+  confidence: high
+- id: ATK-PS-007
+  name: Role chain juggling
+  kind: technique
+  tactic: persistence
+  mitre:
+  - T1550.001
+  summary: Attackers repeatedly re-assume roles (role A to B to A) to refresh short-lived sessions indefinitely
+    after the original credentials are revoked.
+  preconditions:
+  - Pairs of roles that can assume each other (mutual trust)
+  - Role trust policies allowing self-assumption
+  data_needed:
+  - api: iam:ListRoles
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: Repeated CloudTrail AssumeRole with role-chained sessions.
+  prevent:
+  - Avoid circular trusts
+  - Revoke sessions with an aws:TokenIssueTime deny
+  coverage:
+    state: out_of_scope
+    refs: []
+    note: Runtime only.
+  sources:
+  - htc
+  incidents: []
+  confidence: high
+- id: ATK-PS-008
+  name: Lambda backdoor via resource policy, code, layer or extension
+  kind: technique
+  tactic: persistence
+  mitre:
+  - T1546
+  - T1648
+  summary: Attackers grant an external account invoke rights, overwrite code, add a malicious layer or
+    extension, or create a Lambda fed by EventBridge (for example on CreateRole) to re-establish access.
+  preconditions:
+  - Lambda resource policies allowing external accounts or "*"
+  - Layers from external accounts attached to functions
+  - Functions with privileged roles and no code signing
+  - EventBridge rules targeting unknown Lambdas
+  data_needed:
+  - api: lambda:ListFunctions
+    status: have
+  - api: lambda:GetPolicy
+    status: have
+  - api: lambda:GetFunctionConfiguration
+    status: have
+    via: lambda:ListFunctions
+  - api: lambda:ListLayers
+    status: new
+  - api: lambda:GetLayerVersionPolicy
+    status: new
+  - api: lambda:GetFunctionCodeSigningConfig
+    status: have
+  - api: events:ListRules
+    status: have
+  - api: events:ListTargetsByRule
+    status: have
+  visibility: CloudTrail AddPermission20150331v2, UpdateFunctionCode20150331v2, PublishLayerVersion, UpdateFunctionConfiguration,
+    PutRule, PutTargets.
+  prevent:
+  - Code signing
+  - Access Analyzer for Lambda policies
+  - Restrict Lambda admin
+  coverage:
+    state: partial
+    refs:
+    - LAMBDA-07
+    - LAMBDA-06
+    - iam:lambda_update_function_code
+  sources:
+  - stratus
+  - htc
+  - pacu
+  - datadog_persist2025
+  incidents:
+  - name: Persistence-as-a-service via API Gateway + Lambda (Datadog)
+    year: 2025
+    url: https://securitylabs.datadoghq.com/articles/tales-from-the-cloud-trenches-the-attacker-doth-persist-too-much/
+  confidence: high
+- id: ATK-PS-009
+  name: User-data script persistence
+  kind: technique
+  tactic: persistence
+  mitre:
+  - T1578.005
+  summary: Attackers modify instance or launch-template user data so a backdoor runs on every boot or
+    new ASG instance.
+  preconditions:
+  - Launch templates or launch configurations editable by broad principals
+  - User data includes boot scripts pulling from mutable locations (public S3 or URLs)
+  data_needed:
+  - api: ec2:DescribeLaunchTemplates
+    status: have
+  - api: ec2:DescribeLaunchTemplateVersions
+    status: have
+  - api: autoscaling:DescribeLaunchConfigurations
+    status: have
+  - api: ec2:DescribeInstanceAttribute
+    status: have
+  visibility: CloudTrail ModifyInstanceAttribute, CreateLaunchTemplateVersion, ModifyLaunchTemplate.
+  prevent:
+  - Restrict launch-template edits
+  - Immutable images
+  coverage:
+    state: partial
+    refs:
+    - EC2-05
+    - ASG-01
+  sources:
+  - htc
+  - pacu
+  incidents: []
+  confidence: high
+- id: ATK-PS-010
+  name: EC2 key pair or SSH authorized_keys persistence
+  kind: technique
+  tactic: persistence
+  mitre:
+  - T1098.004
+  summary: Attackers create or import key pairs and launch instances with them, or add keys via user data
+    or SSM.
+  preconditions:
+  - Unused or unexpected EC2 key pairs
+  - SSH open to the internet
+  data_needed:
+  - api: ec2:DescribeKeyPairs
+    status: have
+  - api: ec2:DescribeInstances
+    status: have
+  - api: ec2:DescribeSecurityGroups
+    status: have
+  visibility: CloudTrail CreateKeyPair, ImportKeyPair.
+  prevent:
+  - Use SSM instead of SSH
+  - SCP deny key pair creation
+  coverage:
+    state: partial
+    refs:
+    - EC2-06
+    - IAM-12
+    note: Keys inside the OS are not visible.
+  sources:
+  - stratus
+  incidents: []
+  confidence: high
+- id: ATK-PS-011
+  name: Security group backdoor (open ingress)
+  kind: technique
+  tactic: persistence
+  mitre:
+  - T1578.005
+  summary: Attackers add 0.0.0.0/0 or their IP to security groups (22, 3389 or all ports) for re-entry
+    or exfiltration.
+  preconditions:
+  - Security groups with 0.0.0.0/0 ingress on admin ports
+  - Principals with ec2:AuthorizeSecurityGroupIngress on "*"
+  - No Firewall Manager or Config remediation
+  data_needed:
+  - api: ec2:DescribeSecurityGroups
+    status: have
+  - api: ec2:DescribeSecurityGroupRules
+    status: new
+  - api: config:DescribeConfigRules
+    status: new
+  visibility: CloudTrail AuthorizeSecurityGroupIngress.
+  prevent:
+  - Config rules with auto-remediation
+  - Firewall Manager
+  coverage:
+    state: covered
+    refs:
+    - EC2-08
+    - EC2-09
+    - RDS-02
+    - REDSHIFT-03
+    - EKS-02
+    - ELB-02
+  sources:
+  - stratus
+  - pacu
+  incidents: []
+  confidence: high
+- id: ATK-PS-012
+  name: S3 ACL or bucket policy persistence and backdoor
+  kind: technique
+  tactic: persistence
+  mitre:
+  - T1098
+  summary: Attackers grant an external account access via bucket policy or object ACLs, which survives
+    IAM cleanup and enables later exfiltration.
+  preconditions:
+  - Bucket policies with principals outside the org
+  - ACLs enabled (Object Ownership not BucketOwnerEnforced) with grants to other canonical IDs
+  - Principals with s3:PutBucketPolicy / PutBucketAcl / PutObjectAcl on "*"
+  data_needed:
+  - api: s3:ListAllMyBuckets
+    status: new
+  - api: s3:GetBucketPolicy
+    status: have
+  - api: s3:GetBucketAcl
+    status: have
+  - api: s3:GetBucketOwnershipControls
+    status: have
+  - api: accessanalyzer:ListFindingsV2
+    status: new
+  visibility: CloudTrail PutBucketPolicy, PutBucketAcl (management), PutObjectAcl (data event). Access
+    Analyzer.
+  prevent:
+  - BucketOwnerEnforced
+  - RCPs restricting to the org
+  - Access Analyzer
+  coverage:
+    state: covered
+    refs:
+    - S3-01
+    - S3-02
+    - S3-05
+  sources:
+  - stratus
+  - htc
+  incidents: []
+  confidence: high
+- id: ATK-PS-013
+  name: CodeBuild GitHub runner persistence
+  kind: technique
+  tactic: persistence
+  mitre:
+  - T1546
+  summary: Attackers register a CodeBuild project as a self-hosted GitHub Actions runner or webhook so
+    their repo can trigger builds with the project's role.
+  preconditions:
+  - CodeBuild projects with webhooks lacking ACTOR_ACCOUNT_ID or repository filters
+  - Project source credentials (GitHub tokens) imported in the account
+  data_needed:
+  - api: codebuild:ListProjects
+    status: new
+  - api: codebuild:BatchGetProjects
+    status: new
+  - api: codebuild:ListSourceCredentials
+    status: new
+  visibility: CloudTrail CreateWebhook, UpdateWebhook, ImportSourceCredentials.
+  prevent:
+  - Webhook filter groups
+  - Restrict CodeBuild admin
+  coverage:
+    state: needs_data
+    refs: []
+    note: Needs CodeBuild project and webhook data.
+  sources:
+  - htc
+  incidents: []
+  confidence: medium
+- id: ATK-PS-014
+  name: IAM Identity Center persistence (new user or permission set assignment)
+  kind: technique
+  tactic: persistence
+  mitre:
+  - T1098.003
+  - T1136.003
+  summary: Attackers with management account or delegated admin access create Identity Center users or
+    assignments and change the identity source to regain access.
+  preconditions:
+  - Many principals with sso:* or identitystore:* rights
+  - Identity Center delegated admin in a weakly protected account
+  data_needed:
+  - api: sso-admin:ListInstances
+    status: new
+  - api: sso-admin:ListPermissionSets
+    status: new
+  - api: sso-admin:ListAccountAssignments
+    status: new
+  - api: organizations:ListDelegatedAdministrators
+    status: new
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  visibility: CloudTrail CreateUser (identitystore), CreateAccountAssignment, AttachManagedPolicyToPermissionSet.
+  prevent:
+  - Restrict Identity Center admin
+  - Alert on assignments
+  coverage:
+    state: needs_data
+    refs: []
+  sources:
+  - datadog_persist2025
+  incidents:
+  - name: Datadog persistence case
+    year: 2025
+    url: https://securitylabs.datadoghq.com/articles/tales-from-the-cloud-trenches-the-attacker-doth-persist-too-much/
+  confidence: medium
+- id: ATK-PS-015
+  name: IAM eventual consistency persistence
+  kind: technique
+  tactic: persistence
+  mitre:
+  - T1098
+  summary: In the seconds after a key or policy is deleted, the deleted credential still works. It can
+    be used to create new credentials before revocation propagates.
+  preconditions:
+  - none detectable from configuration (runtime race)
+  data_needed: []
+  visibility: CloudTrail calls after DeleteAccessKey by the same key.
+  prevent:
+  - Use deny policies (aws:TokenIssueTime) or SCP before deleting credentials during IR
+  coverage:
+    state: out_of_scope
+    refs: []
+    note: Runtime only.
+  sources:
+  - htc
+  incidents: []
+  confidence: medium
+- id: ATK-DE-001
+  name: Stop, delete or degrade CloudTrail
+  kind: technique
+  tactic: defense-evasion
+  mitre:
+  - T1685.002
+  summary: Attackers stop logging, delete trails, change event selectors to exclude events, or add short
+    S3 lifecycle rules on the trail bucket.
+  preconditions:
+  - No organization trail (org trails cannot be changed from member accounts)
+  - Trail not multi-region, or management events excluded
+  - Principals with cloudtrail:StopLogging / DeleteTrail / PutEventSelectors / UpdateTrail
+  - Trail bucket in the same account without Object Lock, with lifecycle expiry under 365 days or writable
+    by broad principals
+  - No log file validation
+  - No SCP denying CloudTrail changes
+  data_needed:
+  - api: cloudtrail:DescribeTrails
+    status: have
+  - api: cloudtrail:GetTrailStatus
+    status: have
+  - api: cloudtrail:GetEventSelectors
+    status: have
+  - api: cloudtrail:ListEventDataStores
+    status: new
+  - api: s3:GetBucketLifecycleConfiguration
+    status: new
+  - api: s3:GetObjectLockConfiguration
+    status: have
+  - api: s3:GetBucketPolicy
+    status: have
+  - api: organizations:DescribePolicy
+    status: new
+  visibility: CloudTrail StopLogging, DeleteTrail, PutEventSelectors, UpdateTrail, PutBucketLifecycle.
+    GuardDuty Stealth:IAMUser/CloudTrailLoggingDisabled.
+  prevent:
+  - Org trail to a log-archive account with Object Lock
+  - SCP deny trail changes
+  - Log file validation
+  coverage:
+    state: partial
+    refs:
+    - IAM-17
+    - CT-04
+    - CT-10
+    - CT-08
+    - CW-02
+    note: Logging state is checked; who can stop or delete it is not yet a rule.
+  sources:
+  - stratus
+  - sysdig_scarleteel
+  - mitre
+  incidents:
+  - name: SCARLETEEL
+    year: 2023
+    url: https://sysdig.com/blog/cloud-breach-terraform-data-theft/
+  confidence: high
+- id: ATK-DE-002
+  name: Disable or tamper with GuardDuty, Security Hub, Config, Detective
+  kind: technique
+  tactic: defense-evasion
+  mitre:
+  - T1685
+  summary: Attackers delete detectors, suspend findings export, add trusted IP lists or suppression filters,
+    or stop Config recorders.
+  preconditions:
+  - GuardDuty not enabled in every region, or not managed by a delegated admin
+  - Members able to disassociate or change detectors (no org-level management)
+  - Trusted IP sets or suppression rules (filters with action ARCHIVE) present
+  - Config recorder not recording all resources or not in all regions
+  - No SCP denying guardduty:Delete*/Update*, config:Stop*, securityhub:Disable*
+  data_needed:
+  - api: guardduty:ListDetectors
+    status: have
+  - api: guardduty:GetDetector
+    status: have
+  - api: guardduty:ListIPSets
+    status: new
+  - api: guardduty:GetIPSet
+    status: new
+  - api: guardduty:ListFilters
+    status: new
+  - api: guardduty:GetFilter
+    status: new
+  - api: guardduty:ListPublishingDestinations
+    status: new
+  - api: guardduty:GetAdministratorAccount
+    status: new
+  - api: config:DescribeConfigurationRecorders
+    status: have
+  - api: config:DescribeConfigurationRecorderStatus
+    status: have
+  - api: securityhub:DescribeHub
+    status: have
+  - api: organizations:DescribePolicy
+    status: new
+  visibility: CloudTrail DeleteDetector, UpdateDetector, CreateIPSet, CreateFilter, StopConfigurationRecorder,
+    DisableSecurityHub. GuardDuty Stealth:IAMUser/* (some).
+  prevent:
+  - Delegated admin with org auto-enable
+  - SCP protections
+  coverage:
+    state: partial
+    refs:
+    - GUARDDUTY-01
+    - SECHUB-01
+    - CONFIG-01
+    note: Enablement is checked; who can disable them and GuardDuty protection features are not.
+  sources:
+  - htc
+  - datadog_persist2025
+  - ramimac
+  incidents:
+  - name: FTX (GuardDuty not enabled)
+    year: 2022
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-DE-003
+  name: Delete VPC flow logs or DNS query logs
+  kind: technique
+  tactic: defense-evasion
+  mitre:
+  - T1685.002
+  summary: Attackers remove VPC flow logs or Route 53 resolver query logging to hide network activity.
+  preconditions:
+  - VPCs without flow logs
+  - Route 53 Resolver query logging not configured
+  - Principals with ec2:DeleteFlowLogs / route53resolver:DeleteResolverQueryLogConfig on "*"
+  data_needed:
+  - api: ec2:DescribeVpcs
+    status: have
+  - api: ec2:DescribeFlowLogs
+    status: have
+  - api: route53resolver:ListResolverQueryLogConfigs
+    status: new
+  - api: route53resolver:ListResolverQueryLogConfigAssociations
+    status: have
+  visibility: CloudTrail DeleteFlowLogs, DeleteResolverQueryLogConfig, DisassociateResolverQueryLogConfig.
+  prevent:
+  - SCP deny
+  - Central flow logs
+  coverage:
+    state: partial
+    refs:
+    - VPC-02
+    - R53-01
+  sources:
+  - stratus
+  incidents: []
+  confidence: high
+- id: ATK-DE-004
+  name: Leave AWS Organization
+  kind: technique
+  tactic: defense-evasion
+  mitre:
+  - T1666
+  summary: A compromised member account calls LeaveOrganization to escape SCPs and central logging.
+  preconditions:
+  - No SCP denying organizations:LeaveOrganization
+  data_needed:
+  - api: organizations:ListPolicies
+    status: new
+  - api: organizations:DescribePolicy
+    status: new
+  - api: organizations:ListPoliciesForTarget
+    status: new
+  visibility: CloudTrail LeaveOrganization.
+  prevent:
+  - SCP deny LeaveOrganization
+  coverage:
+    state: needs_data
+    refs: []
+    note: Needs Organizations/SCP data.
+  sources:
+  - stratus
+  - htc
+  incidents: []
+  confidence: high
+- id: ATK-DE-005
+  name: Use unused or unmonitored regions
+  kind: technique
+  tactic: defense-evasion
+  mitre:
+  - T1535
+  summary: Attackers operate in regions the victim does not use or monitor (GuardDuty, Config and alarms
+    missing there).
+  preconditions:
+  - Opt-in or unused regions enabled
+  - GuardDuty, Config or Security Hub not enabled in all enabled regions
+  - No region-deny SCP
+  data_needed:
+  - api: account:ListRegions
+    status: new
+  - api: ec2:DescribeRegions
+    status: have
+  - api: guardduty:ListDetectors
+    status: have
+  - api: config:DescribeConfigurationRecorders
+    status: have
+  - api: organizations:DescribePolicy
+    status: new
+  visibility: CloudTrail multi-region trail shows activity in odd regions.
+  prevent:
+  - Region-deny SCP
+  - Enable detectors everywhere
+  coverage:
+    state: partial
+    refs:
+    - CT-02
+    - IAM-17
+    note: Multi-region trail is checked; region opt-in and GuardDuty per region need a rule.
+  sources:
+  - mitre
+  - aws_cirt_crypto2025
+  - wiz_ses_2025
+  incidents: []
+  confidence: high
+- id: ATK-DE-006
+  name: S3 server access logging or data events disabled
+  kind: technique
+  tactic: defense-evasion
+  mitre:
+  - T1685.002
+  summary: Without S3 data events or server access logs, object reads, deletes and SSE-C re-encryption
+    are invisible.
+  preconditions:
+  - No CloudTrail data events for S3 (event selectors or advanced selectors)
+  - Server access logging disabled on sensitive buckets
+  data_needed:
+  - api: cloudtrail:GetEventSelectors
+    status: have
+  - api: s3:GetBucketLogging
+    status: have
+  visibility: CloudTrail PutBucketLogging. GuardDuty Stealth:S3/ServerAccessLoggingDisabled.
+  prevent:
+  - Data events on sensitive buckets
+  - GuardDuty S3 protection
+  coverage:
+    state: covered
+    refs:
+    - S3-03
+    - CT-08
+  sources:
+  - htc
+  - halcyon_codefinger
+  incidents: []
+  confidence: high
+- id: ATK-DE-007
+  name: Credential use from attacker infrastructure to bypass exfil detection
+  kind: technique
+  tactic: defense-evasion
+  mitre:
+  - T1078.004
+  summary: Attackers use stolen instance credentials from an EC2 instance in their own account, or a VPC
+    endpoint, to avoid GuardDuty's OutsideAWS finding. They also change the user agent to dodge pentest-OS
+    findings.
+  preconditions:
+  - Role and data policies lack aws:SourceVpc, aws:SourceVpce or aws:EC2InstanceSourceVPC conditions (no
+    data perimeter)
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: s3:GetBucketPolicy
+    status: have
+  - api: organizations:DescribePolicy
+    status: new
+  visibility: GuardDuty InstanceCredentialExfiltration.InsideAWS (partial). PenTest:IAMUser/KaliLinux
+    is evaded by changing the user agent.
+  prevent:
+  - Data perimeter using network and identity conditions (RCP and SCP)
+  coverage:
+    state: out_of_scope
+    refs: []
+    note: Runtime only; SCP/RCP network conditions are covered by the guardrails entry.
+  sources:
+  - htc
+  incidents: []
+  confidence: medium
+- id: ATK-CA-002
+  name: Secrets in EC2 user data
+  kind: technique
+  tactic: credential-access
+  mitre:
+  - T1552.001
+  summary: User data is readable by anyone with ec2:DescribeInstanceAttribute and from IMDS. Secrets placed
+    there leak.
+  preconditions:
+  - User data of instances or launch templates contains keys, passwords or tokens
+  - Broad principals hold ec2:DescribeInstanceAttribute
+  data_needed:
+  - api: ec2:DescribeInstances
+    status: have
+  - api: ec2:DescribeInstanceAttribute
+    status: have
+  - api: ec2:DescribeLaunchTemplateVersions
+    status: have
+  - api: autoscaling:DescribeLaunchConfigurations
+    status: have
+  visibility: CloudTrail DescribeInstanceAttribute (attribute userData).
+  prevent:
+  - Secrets Manager or Parameter Store references
+  - Scan user data
+  coverage:
+    state: covered
+    refs:
+    - EC2-05
+    - ASG-01
+    - ap:ec2_user_data_secrets
+  sources:
+  - stratus
+  - cloudgoat
+  - htc
+  - prowler
+  incidents: []
+  confidence: high
+- id: ATK-CA-003
+  name: Secrets in Lambda environment variables
+  kind: technique
+  tactic: credential-access
+  mitre:
+  - T1552.001
+  summary: Env vars are returned by GetFunctionConfiguration and by the runtime. Leaked IAM keys there
+    were pivots in SCARLETEEL and CloudGoat.
+  preconditions:
+  - Lambda env vars contain credential patterns (AKIA..., passwords, tokens)
+  - Env vars not encrypted with a CMK
+  - Broad principals with lambda:GetFunctionConfiguration or GetFunction
+  data_needed:
+  - api: lambda:ListFunctions
+    status: have
+  - api: lambda:GetFunctionConfiguration
+    status: have
+    via: lambda:ListFunctions
+  visibility: CloudTrail GetFunction20150331v2 or GetFunctionConfiguration20150331v2 (management).
+  prevent:
+  - Use Secrets Manager
+  - Restrict read
+  coverage:
+    state: partial
+    refs:
+    - LAMBDA-05
+    note: Secret-scanning check waits on the user's tracker rows (Package F).
+  sources:
+  - sysdig_scarleteel
+  - cloudgoat
+  - prowler
+  incidents:
+  - name: SCARLETEEL
+    year: 2023
+    url: https://sysdig.com/blog/cloud-breach-terraform-data-theft/
+  confidence: high
+- id: ATK-CA-004
+  name: Secrets in ECS task definitions, Beanstalk env, CodeBuild env, CloudFormation params
+  kind: technique
+  tactic: credential-access
+  mitre:
+  - T1552.001
+  summary: Plaintext env vars in ECS task definitions, Elastic Beanstalk environments, CodeBuild projects,
+    CloudFormation parameters, outputs or templates and SageMaker configs leak credentials to anyone with
+    Describe rights.
+  preconditions:
+  - Plaintext environment values matching secret patterns (not secrets/valueFrom)
+  - CloudFormation parameters with secrets and NoEcho false
+  data_needed:
+  - api: ecs:ListTaskDefinitions
+    status: have
+  - api: ecs:DescribeTaskDefinition
+    status: have
+  - api: elasticbeanstalk:DescribeConfigurationSettings
+    status: new
+  - api: codebuild:BatchGetProjects
+    status: new
+  - api: cloudformation:DescribeStacks
+    status: have
+  - api: cloudformation:GetTemplate
+    status: new
+  visibility: CloudTrail Describe events (rarely alerted).
+  prevent:
+  - secrets/valueFrom references
+  - NoEcho
+  - Dynamic references
+  coverage:
+    state: partial
+    refs:
+    - ECS-10
+    note: ECS covered; Beanstalk, CodeBuild and CloudFormation wait on Package F.
+  sources:
+  - cloudgoat
+  - prowler
+  incidents: []
+  confidence: high
+- id: ATK-CA-005
+  name: Bulk retrieval of Secrets Manager or SSM SecureString
+  kind: technique
+  tactic: credential-access
+  mitre:
+  - T1555.006
+  summary: Attackers use broad secretsmanager:GetSecretValue / BatchGetSecretValue or ssm:GetParameters(WithDecryption)
+    to harvest all secrets at once.
+  preconditions:
+  - Principals with secretsmanager:GetSecretValue or BatchGetSecretValue on "*"
+  - Principals with ssm:GetParameter* on "*" and kms:Decrypt on the keys used
+  - Secret resource policies allowing external or wildcard principals
+  - Secrets encrypted with aws/secretsmanager (no CMK key-policy gate)
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: secretsmanager:ListSecrets  # pragma: allowlist secret
+    status: have
+  - api: secretsmanager:DescribeSecret  # pragma: allowlist secret
+    status: new
+  - api: secretsmanager:GetResourcePolicy  # pragma: allowlist secret
+    status: new
+  - api: ssm:DescribeParameters
+    status: have
+  - api: kms:GetKeyPolicy
+    status: have
+  visibility: CloudTrail GetSecretValue, BatchGetSecretValue, GetParameter(s) (management events, high
+    volume).
+  prevent:
+  - Resource-scoped secret access
+  - CMKs with tight key policies
+  - Anomaly alerts
+  coverage:
+    state: needs_data
+    refs: []
+    note: 'IAM rule: who can read many secrets (secretsmanager:GetSecretValue on *).'  # pragma: allowlist secret
+  sources:
+  - stratus
+  - cloudgoat
+  incidents:
+  - name: FTX (wallet keys in Secrets Manager)
+    year: 2022
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-CA-006
+  name: Retrieve EC2 Windows password data
+  kind: technique
+  tactic: credential-access
+  mitre:
+  - T1552
+  summary: ec2:GetPasswordData returns the encrypted Windows admin password, which can be decrypted if
+    the attacker holds the key pair private key.
+  preconditions:
+  - Principals with ec2:GetPasswordData on "*"
+  - Windows instances launched with key pairs
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: ec2:DescribeInstances
+    status: have
+  visibility: CloudTrail GetPasswordData.
+  prevent:
+  - Restrict the action
+  - Use SSM Fleet Manager
+  coverage:
+    state: rule_only
+    refs: []
+    note: IAM rule (ec2:GetPasswordData).
+  sources:
+  - stratus
+  incidents: []
+  confidence: high
+- id: ATK-CA-007
+  name: Credentials in Terraform state or code in S3
+  kind: technique
+  tactic: credential-access
+  mitre:
+  - T1552.001
+  - T1530
+  summary: Terraform state files and code archives in S3 hold plaintext keys and passwords, enabling lateral
+    movement to other accounts.
+  preconditions:
+  - Buckets named or tagged like tfstate readable by broad principals or workload roles
+  - State bucket not encrypted with a restricted CMK
+  - Workload roles with s3:GetObject on "*"
+  data_needed:
+  - api: s3:ListAllMyBuckets
+    status: new
+  - api: s3:GetBucketPolicy
+    status: have
+  - api: s3:GetBucketEncryption
+    status: have
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  visibility: S3 data events GetObject on state keys.
+  prevent:
+  - Dedicated state bucket with tight policy and CMK
+  - No secrets in state
+  coverage:
+    state: out_of_scope
+    refs: []
+    note: Needs reading object contents, which the tool never does.
+  sources:
+  - sysdig_scarleteel
+  - ramimac
+  incidents:
+  - name: SCARLETEEL
+    year: 2023
+    url: https://sysdig.com/blog/cloud-breach-terraform-data-theft/
+  - name: Natures Basket (root keys in code on public S3)
+    year: 2020
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-CA-008
+  name: Steal credentials from Lambda runtime or ECS task metadata
+  kind: technique
+  tactic: credential-access
+  mitre:
+  - T1552.005
+  summary: Code execution in Lambda exposes role credentials via env (AWS_ACCESS_KEY_ID and related).
+    ECS tasks expose them via the 169.254.170.2 credentials endpoint. EKS pods expose IRSA tokens or Pod
+    Identity agent creds.
+  preconditions:
+  - Over-privileged Lambda execution roles or ECS task roles
+  - ECS on EC2 tasks able to reach the host IMDS (ECS_AWSVPC_BLOCK_IMDS not set, hop limit greater than
+    1)
+  data_needed:
+  - api: lambda:ListFunctions
+    status: have
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:ListAttachedRolePolicies
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: ecs:DescribeTaskDefinition
+    status: have
+  - api: ec2:DescribeInstances
+    status: have
+  visibility: GuardDuty InstanceCredentialExfiltration (EC2), Lambda Protection network findings.
+  prevent:
+  - Least privilege
+  - Block IMDS from tasks
+  - Hop limit 1
+  coverage:
+    state: out_of_scope
+    refs: []
+    note: Runtime only; exposure plus role privilege is covered by attack paths.
+  sources:
+  - htc
+  - cloudgoat
+  - ramimac
+  incidents:
+  - name: Unit 42 Lambda code execution case
+    year: 2022
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-CA-009
+  name: EKS IRSA or Pod Identity and node role abuse
+  kind: technique
+  tactic: credential-access
+  mitre:
+  - T1552.005
+  - T1528
+  summary: A compromised pod steals its IRSA web identity token or Pod Identity creds, or reaches node
+    IMDS to get the node role. Broad IRSA trust (sub wildcard) lets any service account assume the role.
+  preconditions:
+  - IRSA role trust lacking oidc.eks...:sub condition, or wildcard system:serviceaccount:*:*
+  - Node instances allow IMDS from pods (hop limit 2 with IMDSv1, or v2 hop limit 2)
+  - Node role with broad permissions (beyond worker, ECR read-only, CNI)
+  - aws-auth ConfigMap or access entries mapping broad IAM principals to system:masters or cluster admin
+  - Public cluster endpoint open to 0.0.0.0/0
+  - Control-plane audit logging disabled
+  data_needed:
+  - api: eks:ListClusters
+    status: have
+  - api: eks:DescribeCluster
+    status: have
+  - api: eks:ListAccessEntries
+    status: new
+  - api: eks:DescribeAccessEntry
+    status: new
+  - api: eks:ListAssociatedAccessPolicies
+    status: new
+  - api: eks:ListPodIdentityAssociations
+    status: new
+  - api: eks:ListNodegroups
+    status: have
+  - api: eks:DescribeNodegroup
+    status: have
+  - api: iam:ListOpenIDConnectProviders
+    status: new
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: ec2:DescribeLaunchTemplateVersions
+    status: have
+  visibility: EKS audit logs. GuardDuty EKS Protection (Policy:Kubernetes/*, PrivilegeEscalation:Kubernetes/*,
+    CredentialAccess:Kubernetes/*), Runtime Monitoring. CloudTrail AssumeRoleWithWebIdentity.
+  prevent:
+  - Tight sub conditions
+  - Hop limit 1 on nodes
+  - Minimal node role
+  - Private endpoint
+  - Audit logs on
+  coverage:
+    state: partial
+    refs:
+    - EKS-05
+    - ap:eks_public_admin_nodes
+  sources:
+  - htc
+  - ramimac
+  - prowler
+  incidents:
+  - name: Wiz k8s pod compromise case
+    year: 2024
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: TeamTNT worm (k8s/docker creds theft)
+    year: 2020
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: medium
+- id: ATK-CA-010
+  name: Hardcoded credentials in public AMIs, EBS or RDS snapshots
+  kind: technique
+  tactic: credential-access
+  mitre:
+  - T1552.001
+  - T1530
+  summary: Public AMIs and EBS or RDS snapshots are mass-scanned by researchers and attackers for keys,
+    .env files and databases.
+  preconditions:
+  - AMIs with launchPermission group "all"
+  - EBS snapshots with createVolumePermission group "all"
+  - RDS or Aurora snapshots with restore attribute "all"
+  - EBS Block Public Access (snapshot block public access) not enabled
+  - AMI block public access not enabled
+  data_needed:
+  - api: ec2:DescribeImages
+    status: have
+  - api: ec2:DescribeImageAttribute
+    status: new
+  - api: ec2:DescribeSnapshots
+    status: have
+  - api: ec2:DescribeSnapshotAttribute
+    status: have
+  - api: ec2:GetSnapshotBlockPublicAccessState
+    status: have
+  - api: ec2:GetImageBlockPublicAccessState
+    status: have
+  - api: rds:DescribeDBSnapshots
+    status: have
+  - api: rds:DescribeDBSnapshotAttributes
+    status: have
+  - api: rds:DescribeDBClusterSnapshots
+    status: have
+  - api: rds:DescribeDBClusterSnapshotAttributes
+    status: have
+  visibility: CloudTrail ModifySnapshotAttribute, ModifyImageAttribute, ModifyDBSnapshotAttribute.
+  prevent:
+  - Account-level snapshot and AMI block public access
+  - Encrypt snapshots with a CMK (encrypted snapshots cannot be made public)
+  coverage:
+    state: covered
+    refs:
+    - EC2-01
+    - EC2-03
+    - RDS-03
+  sources:
+  - htc
+  - stratus
+  - prowler
+  incidents: []
+  confidence: high
+- id: ATK-CA-011
+  name: Get IAM creds from console session (and reverse)
+  kind: technique
+  tactic: credential-access
+  mitre:
+  - T1550.004
+  summary: A console session can be turned into API credentials (CloudShell or browser storage), and API
+    creds can be turned into console sessions via the federation endpoint. Stolen sessions bypass MFA.
+  preconditions:
+  - CloudShell available to broad principals
+  - Long console session durations (role MaxSessionDuration 12 h)
+  data_needed:
+  - api: iam:ListRoles
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  visibility: CloudTrail ConsoleLogin via federation (GetSigninToken), CloudShell CreateSession.
+  prevent:
+  - Short sessions
+  - Restrict CloudShell via SCP if unused
+  coverage:
+    state: out_of_scope
+    refs: []
+    note: Runtime only.
+  sources:
+  - htc
+  - ramimac
+  incidents:
+  - name: BitoPro (session token hijack)
+    year: 2025
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: medium
+- id: ATK-CA-012
+  name: Intercept SSM agent communications
+  kind: technique
+  tactic: credential-access
+  mitre: []
+  summary: With instance credentials, an attacker can poll SSM message channels as the instance and read
+    or alter commands and session data sent to it.
+  preconditions:
+  - Instance role credentials obtainable (IMDSv1, over-privileged instance)
+  - Secrets passed in SSM command parameters
+  data_needed:
+  - api: ec2:DescribeInstances
+    status: have
+  - api: ssm:DescribeInstanceInformation
+    status: new
+  visibility: CloudTrail ssmmessages and ec2messages calls from unexpected IPs (limited).
+  prevent:
+  - IMDSv2
+  - Don't pass secrets in commands
+  coverage:
+    state: out_of_scope
+    refs: []
+    note: Host-level.
+  sources:
+  - htc
+  incidents: []
+  confidence: medium
+- id: ATK-DI-001
+  name: IAM and account enumeration with stolen creds
+  kind: technique
+  tactic: discovery
+  mitre:
+  - T1087.004
+  - T1069.003
+  - T1526
+  - T1580
+  summary: Attackers run GetCallerIdentity, then list users, roles and policies, brute-force permissions
+    (enumerate-iam), and check quotas and regions.
+  preconditions:
+  - 'none detectable from configuration (runtime behaviour). Mitigated by least privilege: principals
+    with iam:Get*/List* or ReadOnlyAccess beyond need'
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  visibility: CloudTrail bursts of AccessDenied on List/Describe. GuardDuty Discovery:IAMUser/AnomalousBehavior,
+    Recon:IAMUser/*.
+  prevent:
+  - Least privilege
+  - Alerting on enumeration bursts
+  coverage:
+    state: out_of_scope
+    refs: []
+    note: Runtime only.
+  sources:
+  - htc
+  - stratus
+  - aws_cirt_crypto2025
+  - prowler
+  incidents: []
+  confidence: high
+- id: ATK-DI-002
+  name: Unauthenticated IAM principal and account-ID enumeration
+  kind: technique
+  tactic: discovery
+  mitre:
+  - T1087.004
+  summary: Attackers derive the account ID from keys, public S3 buckets or resource policies, and confirm
+    role or user names by putting them in a resource policy in their own account. Root email can be checked
+    at console sign-in.
+  preconditions:
+  - Predictable role names (for example github-actions, OrganizationAccountAccessRole)
+  - none detectable from configuration beyond naming
+  data_needed:
+  - api: iam:ListRoles
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: None in the victim account.
+  prevent:
+  - Treat account IDs as non-secret but avoid relying on name obscurity
+  - Fix trust policies
+  coverage:
+    state: out_of_scope
+    refs: []
+    note: Not preventable by configuration.
+  sources:
+  - htc
+  incidents: []
+  confidence: high
+- id: ATK-DI-003
+  name: Download EC2 user data and execute discovery from instance
+  kind: technique
+  tactic: discovery
+  mitre:
+  - T1580
+  - T1082
+  summary: Attackers read user data and run local and cloud discovery commands from a compromised instance.
+  preconditions:
+  - Broad ec2:DescribeInstanceAttribute permissions
+  - Instance roles with List/Describe on "*"
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  visibility: CloudTrail DescribeInstanceAttribute, bursts of Describe* from the instance role.
+  prevent:
+  - Least privilege instance roles
+  coverage:
+    state: covered
+    refs:
+    - EC2-05
+  sources:
+  - stratus
+  incidents: []
+  confidence: high
+- id: ATK-DI-004
+  name: Enumerate SES before spam abuse
+  kind: technique
+  tactic: discovery
+  mitre:
+  - T1526
+  summary: Attackers check SES sending quotas, verified identities and account status (GetSendQuota, GetAccount,
+    ListIdentities) to judge whether the account can be abused for email.
+  preconditions:
+  - SES out of sandbox (production access) with verified domains
+  - Principals with ses:* beyond need
+  data_needed:
+  - api: ses:GetAccount
+    status: new
+  - api: ses:ListEmailIdentities
+    status: have
+  - api: ses:GetSendQuota
+    status: new
+  - api: ses:ListIdentities
+    status: new
+  visibility: CloudTrail GetSendQuota, GetAccount, ListIdentities from long-term keys.
+  prevent:
+  - SCP deny SES in accounts that don't use it
+  coverage:
+    state: out_of_scope
+    refs: []
+    note: Runtime only; SES exposure is covered by the SES abuse entry.
+  sources:
+  - stratus
+  - permiso_ses
+  - invictus_dangerdev
+  incidents: []
+  confidence: high
+- id: ATK-DI-005
+  name: Discover security tooling and logging
+  kind: technique
+  tactic: discovery
+  mitre:
+  - T1518.001
+  - T1654
+  summary: Attackers check whether GuardDuty, CloudTrail and Config are on before acting (DescribeTrails,
+    ListDetectors).
+  preconditions:
+  - none detectable from configuration (runtime)
+  data_needed: []
+  visibility: CloudTrail DescribeTrails, GetTrailStatus, ListDetectors from unusual principals.
+  prevent:
+  - Least privilege
+  coverage:
+    state: out_of_scope
+    refs: []
+    note: Runtime only.
+  sources:
+  - mitre
+  - htc
+  incidents: []
+  confidence: medium
+- id: ATK-DI-006
+  name: Enumerate services via AWS Backup or Resource Explorer
+  kind: technique
+  tactic: discovery
+  mitre:
+  - T1580
+  summary: Attackers use backup plans and protected resources, or Resource Explorer, to list resources
+    across services with a single permission set.
+  preconditions:
+  - Broad backup:List* or resource-explorer-2:Search permissions
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  visibility: CloudTrail ListProtectedResources, Search.
+  prevent:
+  - Least privilege
+  coverage:
+    state: out_of_scope
+    refs: []
+    note: Runtime only.
+  sources:
+  - htc
+  incidents: []
+  confidence: medium
+- id: ATK-LM-003
+  name: Cross-account role assumption with harvested creds
+  kind: technique
+  tactic: lateral-movement
+  mitre:
+  - T1021.007
+  - T1078.004
+  summary: Keys or role sessions found in one account (state files, env vars, CI) give access to roles
+    in other accounts that trust them.
+  preconditions:
+  - Roles trusting other accounts' root (any principal there)
+  - Roles trusting IAM users in other accounts (long-term key chains)
+  - Cross-account trust without MFA or ExternalId conditions
+  data_needed:
+  - api: iam:ListRoles
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: organizations:ListAccounts
+    status: have
+  visibility: CloudTrail AssumeRole with a cross-account sourceIdentity.
+  prevent:
+  - Trust specific roles
+  - Data perimeter
+  - Remove IAM users
+  coverage:
+    state: partial
+    refs:
+    - IAM-10
+    - ap:iam_cross_account_privileged
+  sources:
+  - sysdig_scarleteel
+  - htc
+  incidents:
+  - name: SCARLETEEL
+    year: 2023
+    url: https://sysdig.com/blog/cloud-breach-terraform-data-theft/
+  confidence: high
+- id: ATK-LM-004
+  name: Abuse ECR to move laterally (image poisoning)
+  kind: technique
+  tactic: lateral-movement
+  mitre:
+  - T1525
+  summary: With ECR push rights, attackers overwrite images used by ECS, EKS or Lambda in other accounts.
+    ECR repo policies granting cross-account or public push widen this.
+  preconditions:
+  - ECR repository policies allowing ecr:PutImage / InitiateLayerUpload to "*" or external accounts
+  - Mutable image tags
+  - ECR repositories public (ECR Public) holding internal images
+  data_needed:
+  - api: ecr:DescribeRepositories
+    status: have
+  - api: ecr:GetRepositoryPolicy
+    status: have
+  - api: ecr-public:DescribeRepositories
+    status: new
+  - api: ecr-public:GetRepositoryPolicy
+    status: new
+  visibility: CloudTrail PutImage, SetRepositoryPolicy.
+  prevent:
+  - Immutable tags
+  - Restrict policies
+  - Image signing
+  coverage:
+    state: partial
+    refs:
+    - ECR-01
+    note: Who can push images to repositories used by privileged workloads needs an IAM+ECS join rule.
+  sources:
+  - htc
+  - prowler
+  incidents: []
+  confidence: high
+- id: ATK-LM-005
+  name: EC2 Instance Connect and serial console across many instances
+  kind: technique
+  tactic: lateral-movement
+  mitre:
+  - T1021.008
+  summary: Attackers push keys to many instances to hop between them.
+  preconditions:
+  - Broad Instance Connect rights
+  - Serial console enabled
+  data_needed:
+  - api: ec2:GetSerialConsoleAccessStatus
+    status: new
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  visibility: CloudTrail SendSSHPublicKey.
+  prevent:
+  - Tag-scoped permissions
+  coverage:
+    state: needs_data
+    refs: []
+  sources:
+  - stratus
+  incidents: []
+  confidence: high
+- id: ATK-LM-006
+  name: ECS takeover via container instance and task rescheduling
+  kind: technique
+  tactic: lateral-movement
+  mitre: []
+  summary: From a compromised ECS container instance, attackers drain other hosts or abuse the agent role
+    so target tasks (with privileged roles) get scheduled onto the compromised host (CloudGoat ecs_takeover).
+  preconditions:
+  - Containers running privileged or with host network or docker socket mounts
+  - ECS container instance role with ecs:UpdateContainerInstancesState and similar
+  - Tasks with privileged roles colocated with untrusted tasks
+  data_needed:
+  - api: ecs:ListClusters
+    status: have
+  - api: ecs:DescribeTaskDefinition
+    status: have
+  - api: ecs:ListContainerInstances
+    status: have
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: CloudTrail UpdateContainerInstancesState, RunTask.
+  prevent:
+  - Fargate isolation
+  - No privileged containers
+  - ECS_AWSVPC_BLOCK_IMDS
+  coverage:
+    state: partial
+    refs:
+    - ECS-08
+    - ap:ecs_public_privileged_container
+  sources:
+  - cloudgoat
+  incidents: []
+  confidence: medium
+- id: ATK-CO-001
+  name: Data from public or over-permissive S3 buckets
+  kind: technique
+  tactic: collection
+  mitre:
+  - T1530
+  - T1619
+  summary: Buckets readable by AllUsers, AuthenticatedUsers or "*" leak data and sometimes credentials.
+  preconditions:
+  - Block Public Access off (account or bucket)
+  - Bucket policy Principal "*" with s3:GetObject or s3:ListBucket and no restricting condition
+  - ACL grants to AllUsers or AuthenticatedUsers
+  - Access points or multi-region access points with public policies
+  data_needed:
+  - api: s3control:GetPublicAccessBlock
+    status: have
+  - api: s3:GetBucketPublicAccessBlock
+    status: have
+    via: s3:GetPublicAccessBlock
+  - api: s3:GetBucketPolicyStatus
+    status: have
+  - api: s3:GetBucketPolicy
+    status: have
+  - api: s3:GetBucketAcl
+    status: have
+  - api: s3control:ListAccessPoints
+    status: new
+  - api: s3control:GetAccessPointPolicyStatus
+    status: new
+  - api: accessanalyzer:ListFindingsV2
+    status: new
+  visibility: S3 data events. GuardDuty Policy:S3/BucketAnonymousAccessGranted, Discovery:S3/AnomalousBehavior,
+    Exfiltration:S3/AnomalousBehavior.
+  prevent:
+  - Account-wide Block Public Access
+  - BucketOwnerEnforced
+  - Macie
+  coverage:
+    state: covered
+    refs:
+    - S3-01
+    - S3-02
+    - S3-05
+    - ap:s3_public_weak_bucket
+  sources:
+  - ramimac
+  - htc
+  - prowler
+  incidents:
+  - name: MyRepublic
+    year: 2021
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: Rapid7 credential in public S3 case
+    year: 2024
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: Sysdig AI-assisted intrusion (creds in public S3)
+    year: 2025
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-CO-002
+  name: Data from other cloud data stores (DynamoDB, RDS, EFS, OpenSearch, Redshift)
+  kind: technique
+  tactic: collection
+  mitre:
+  - T1213.006
+  - T1530
+  summary: Over-privileged roles or public endpoints expose databases. Common weak points are public RDS,
+    open OpenSearch domains, public Redshift and EFS without access points.
+  preconditions:
+  - RDS instances PubliclyAccessible = true with open security groups
+  - OpenSearch domains with access policy Principal "*" and no IP or VPC restriction
+  - Redshift clusters publicly accessible
+  - EFS file system policy allowing "*" without aws:SecureTransport
+  - DynamoDB tables with resource policies allowing external principals
+  data_needed:
+  - api: rds:DescribeDBInstances
+    status: have
+  - api: opensearch:DescribeDomains
+    status: new
+  - api: es:DescribeElasticsearchDomains
+    status: new
+  - api: redshift:DescribeClusters
+    status: have
+  - api: elasticfilesystem:DescribeFileSystemPolicy
+    status: new
+  - api: dynamodb:GetResourcePolicy
+    status: new
+  - api: ec2:DescribeSecurityGroups
+    status: have
+  visibility: Service logs. GuardDuty RDS Protection CredentialAccess:RDS/*.
+  prevent:
+  - Private endpoints
+  - Resource policies limited to the org
+  coverage:
+    state: partial
+    refs:
+    - RDS-01
+    - REDSHIFT-02
+    - ap:data_store_public_unencrypted
+    - ap:data_store_public_open_sg
+    note: OpenSearch has no collector yet.
+  sources:
+  - prowler
+  - cloudgoat
+  incidents: []
+  confidence: high
+- id: ATK-CO-003
+  name: SNS topic or SQS queue public subscription and read
+  kind: technique
+  tactic: collection
+  mitre:
+  - T1530
+  summary: Topics allowing sns:Subscribe to "*" let outsiders receive messages (CloudGoat sns_secrets).
+    Public SQS queues allow reading or injecting messages.
+  preconditions:
+  - SNS topic policy allowing Subscribe or Receive to "*" without condition
+  - SQS queue policy allowing ReceiveMessage or SendMessage to "*"
+  data_needed:
+  - api: sns:ListTopics
+    status: have
+  - api: sns:GetTopicAttributes
+    status: have
+  - api: sqs:ListQueues
+    status: have
+  - api: sqs:GetQueueAttributes
+    status: have
+  visibility: CloudTrail Subscribe (management). SQS data events.
+  prevent:
+  - Restrict to the org
+  - Access Analyzer
+  coverage:
+    state: covered
+    refs:
+    - SNS-02
+    - SNS-03
+    - SQS-02
+  sources:
+  - cloudgoat
+  - prowler
+  incidents: []
+  confidence: high
+- id: ATK-EF-001
+  name: Share EBS snapshot, AMI or EBS volume cross-account
+  kind: technique
+  tactic: exfiltration
+  mitre:
+  - T1537
+  summary: Attackers grant their account createVolumePermission or launchPermission (or share via the
+    EBS direct API) and copy disks out.
+  preconditions:
+  - Snapshots or AMIs shared with accounts outside the org
+  - Unencrypted snapshots, or encrypted with aws/ebs (only CMK snapshots can be shared, and CMK key policy
+    gates this)
+  - EBS encryption by default disabled
+  - Principals with ec2:ModifySnapshotAttribute / ModifyImageAttribute on "*"
+  data_needed:
+  - api: ec2:DescribeSnapshots
+    status: have
+  - api: ec2:DescribeSnapshotAttribute
+    status: have
+  - api: ec2:DescribeImages
+    status: have
+  - api: ec2:DescribeImageAttribute
+    status: new
+  - api: ec2:GetEbsEncryptionByDefault
+    status: have
+  - api: kms:GetKeyPolicy
+    status: have
+  - api: organizations:ListAccounts
+    status: have
+  visibility: CloudTrail ModifySnapshotAttribute, ModifyImageAttribute, SharedSnapshotCopyInitiated.
+  prevent:
+  - Encrypt by default with CMKs
+  - SCP or RCP limiting sharing to the org
+  - Snapshot block public access
+  coverage:
+    state: partial
+    refs:
+    - EC2-01
+    - EC2-03
+    - ap:snapshot_public_unencrypted
+    note: Public sharing is checked; sharing with unknown accounts and who can share are not.
+  sources:
+  - stratus
+  - htc
+  incidents:
+  - name: DNC hack (EC2 snapshots copied)
+    year: 2016
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-EF-002
+  name: Share RDS snapshot cross-account or public
+  kind: technique
+  tactic: exfiltration
+  mitre:
+  - T1537
+  summary: Attackers add their account (or "all") to a DB snapshot restore attribute, or restore a snapshot
+    with a reset master password (CloudGoat rds_snapshot).
+  preconditions:
+  - DB or cluster snapshots shared with non-org accounts or public
+  - Unencrypted RDS instances or snapshots
+  - Principals with rds:ModifyDBSnapshotAttribute or rds:RestoreDBInstanceFromDBSnapshot + ModifyDBInstance
+  data_needed:
+  - api: rds:DescribeDBSnapshots
+    status: have
+  - api: rds:DescribeDBSnapshotAttributes
+    status: have
+  - api: rds:DescribeDBClusterSnapshots
+    status: have
+  - api: rds:DescribeDBClusterSnapshotAttributes
+    status: have
+  - api: rds:DescribeDBInstances
+    status: have
+  visibility: CloudTrail ModifyDBSnapshotAttribute, ModifyDBClusterSnapshotAttribute, RestoreDBInstanceFromDBSnapshot.
+  prevent:
+  - Encrypt with CMKs
+  - Restrict sharing
+  coverage:
+    state: partial
+    refs:
+    - RDS-03
+    - RDS-04
+  sources:
+  - stratus
+  - cloudgoat
+  - prowler
+  incidents: []
+  confidence: high
+- id: ATK-EF-003
+  name: Backdoor S3 bucket policy for exfiltration
+  kind: technique
+  tactic: exfiltration
+  mitre:
+  - T1537
+  summary: Attackers add an external principal to a bucket policy and pull data from their own account.
+    The reads are logged only in the victim's data events.
+  preconditions:
+  - Bucket policies with non-org principals
+  - No RCP enforcing aws:PrincipalOrgID
+  data_needed:
+  - api: s3:GetBucketPolicy
+    status: have
+  - api: organizations:DescribePolicy
+    status: new
+  - api: accessanalyzer:ListFindingsV2
+    status: new
+  visibility: CloudTrail PutBucketPolicy. GuardDuty Policy:S3/BucketPublicAccessGranted (if public).
+  prevent:
+  - RCPs
+  - Access Analyzer
+  coverage:
+    state: covered
+    refs:
+    - S3-01
+  sources:
+  - stratus
+  incidents: []
+  confidence: high
+- id: ATK-EF-004
+  name: S3 replication rule exfiltration
+  kind: technique
+  tactic: exfiltration
+  mitre:
+  - T1537
+  summary: A replication configuration to an attacker-owned bucket copies all new (and via batch, existing)
+    objects out.
+  preconditions:
+  - Replication rules targeting buckets in accounts outside the org
+  - Principals with s3:PutReplicationConfiguration + iam:PassRole
+  data_needed:
+  - api: s3:GetBucketReplication
+    status: new
+  - api: organizations:ListAccounts
+    status: have
+  visibility: CloudTrail PutBucketReplication.
+  prevent:
+  - SCP restricting replication destinations
+  coverage:
+    state: needs_data
+    refs: []
+    note: Needs s3:GetBucketReplication.
+  sources:
+  - htc
+  incidents: []
+  confidence: high
+- id: ATK-EF-005
+  name: Exfiltration via S3 server access logs or streaming copy
+  kind: technique
+  tactic: exfiltration
+  mitre:
+  - T1048
+  summary: Data is encoded in requests to a bucket whose access logs go to an attacker bucket, or copied
+    directly between buckets (s3 cp streaming), bypassing network egress controls.
+  preconditions:
+  - Bucket logging targets in external accounts
+  - VPC endpoint policies for S3 allow any bucket (no aws:ResourceOrgID restriction)
+  data_needed:
+  - api: s3:GetBucketLogging
+    status: have
+  - api: ec2:DescribeVpcEndpoints
+    status: have
+  visibility: CloudTrail PutBucketLogging, S3 data events.
+  prevent:
+  - VPC endpoint policies restricted to org buckets
+  - Restrict logging targets
+  coverage:
+    state: out_of_scope
+    refs: []
+    note: Runtime only.
+  sources:
+  - htc
+  incidents: []
+  confidence: medium
+- id: ATK-EF-006
+  name: Network egress bypass (Network Firewall SNI or Host header, DNS)
+  kind: technique
+  tactic: exfiltration
+  mitre:
+  - T1048
+  summary: Domain-based egress filtering in AWS Network Firewall can be bypassed by spoofing SNI or Host
+    headers. DNS exfil is possible where Route 53 Resolver DNS Firewall is absent.
+  preconditions:
+  - Network Firewall rule groups that rely only on SNI or Host domain allow-lists
+  - No Route 53 Resolver DNS Firewall
+  data_needed:
+  - api: network-firewall:ListFirewalls
+    status: have
+  - api: network-firewall:DescribeRuleGroup
+    status: new
+  - api: route53resolver:ListFirewallRuleGroupAssociations
+    status: new
+  visibility: Network Firewall alert logs, DNS query logs.
+  prevent:
+  - DNS Firewall
+  - TLS inspection where appropriate
+  coverage:
+    state: partial
+    refs:
+    - NFW-01
+  sources:
+  - htc
+  incidents: []
+  confidence: medium
+- id: ATK-IM-002
+  name: LLMjacking (Bedrock model abuse)
+  kind: technique
+  tactic: impact
+  mitre:
+  - T1496
+  summary: Stolen credentials are used to enable and invoke Bedrock models (InvokeModel, Converse, model
+    access requests) and resell access, costing tens of thousands of dollars a day.
+  preconditions:
+  - Principals (especially IAM users with keys) holding bedrock:* or bedrock:InvokeModel* on "*"
+  - No SCP limiting Bedrock models or regions
+  - Bedrock model invocation logging disabled
+  - Marketplace subscription or model-access rights (aws-marketplace:Subscribe, bedrock:PutFoundationModelEntitlement)
+    broadly granted
+  data_needed:
+  - api: bedrock:GetModelInvocationLoggingConfiguration
+    status: new
+  - api: bedrock:ListFoundationModels
+    status: new
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: organizations:DescribePolicy
+    status: new
+  visibility: CloudTrail InvokeModel, InvokeModelWithResponseStream, Converse, GetFoundationModelAvailability,
+    PutUseCaseForModelAccess, ListFoundationModels. Bedrock invocation logs. Cost anomalies.
+  prevent:
+  - SCP allow-listing models
+  - Invocation logging
+  - No long-term keys
+  coverage:
+    state: needs_data
+    refs: []
+    note: Needs Bedrock invocation-logging configuration and model access; IAM rule over bedrock:InvokeModel.
+  sources:
+  - sysdig_llmjacking
+  - stratus
+  - prowler
+  - ramimac
+  incidents:
+  - name: Sysdig LLMjacking
+    year: 2024
+    url: https://www.sysdig.com/blog/llmjacking-stolen-cloud-credentials-used-in-new-ai-attack
+  - name: Datadog LLMjacking case
+    year: 2024
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: Wiz LLM hijacking
+    year: 2024
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: Sysdig AI-assisted intrusion (Bedrock and GPU)
+    year: 2026
+    url: https://www.theregister.com/2026/02/04/aws_cloud_breakin_ai_assist/
+  confidence: high
+- id: ATK-IM-003
+  name: SES or SNS abuse for spam and phishing
+  kind: technique
+  tactic: impact
+  mitre:
+  - T1496
+  summary: Attackers use victim SES (often requesting production access, raising quotas or verifying new
+    domains) or SNS SMS to send phishing at scale, damaging reputation and incurring cost.
+  preconditions:
+  - SES enabled in production mode in accounts that do not need it
+  - Principals with ses:* (PutAccountDetails, UpdateAccountSendingEnabled, CreateEmailIdentity, SendEmail)
+    beyond need
+  - IAM users with SES SMTP credentials (ses:SendRawEmail)
+  - SNS SMS sending spend limit high or not set
+  - No SCP denying SES or SNS SMS in unused accounts or regions
+  data_needed:
+  - api: ses:GetAccount
+    status: new
+  - api: ses:ListEmailIdentities
+    status: have
+  - api: sesv2:GetAccount
+    status: new
+  - api: sns:GetSMSAttributes
+    status: new
+  - api: sns:GetSMSSandboxAccountStatus
+    status: new
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: organizations:DescribePolicy
+    status: new
+  visibility: CloudTrail PutAccountDetails, UpdateAccountSendingEnabled, CreateEmailIdentity, VerifyEmailIdentity,
+    CreateCase (support). SES sending metrics and bounce rate.
+  prevent:
+  - SCP deny SES or SNS SMS where unused
+  - SES event destinations and alarms
+  coverage:
+    state: partial
+    refs:
+    - SES-02
+    - SES-03
+    - SNS-02
+    note: Needs SES sending status/quota (new data) and an IAM rule over ses:SendEmail.
+  sources:
+  - stratus
+  - permiso_ses
+  - invictus_dangerdev
+  - wiz_ses_2025
+  incidents:
+  - name: DangerDev (Invictus IR)
+    year: 2024
+    url: https://www.invictus-ir.com/news/the-curious-case-of-dangerdev-protonmail-me
+  - name: Wiz SES phishing campaign (50K emails/day)
+    year: 2025
+    url: https://www.esecurityplanet.com/fr/news/amazon-ses-phishing-emails/
+  - name: Kaspersky (third-party SES token)
+    year: 2021
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-IM-004
+  name: S3 ransomware via SSE-C re-encryption (Codefinger)
+  kind: technique
+  tactic: impact
+  mitre:
+  - T1486
+  - T1485.001
+  summary: Attackers copy objects over themselves with SSE-C keys they alone hold, then set lifecycle
+    expiry to pressure payment. AWS does not store the key.
+  preconditions:
+  - Principals with s3:PutObject and s3:GetObject on "*" (especially IAM user keys)
+  - No bucket policy, SCP or RCP denying s3:x-amz-server-side-encryption-customer-algorithm (SSE-C) usage
+  - Account-level SSE-C not blocked (bucket default encryption config BlockedEncryptionTypes does not
+    include SSE-C, where supported)
+  - Versioning disabled, or no Object Lock or AWS Backup protecting prior versions
+  - Principals with s3:PutLifecycleConfiguration
+  data_needed:
+  - api: s3:GetBucketEncryption
+    status: have
+  - api: s3:GetBucketVersioning
+    status: have
+  - api: s3:GetObjectLockConfiguration
+    status: have
+  - api: s3:GetBucketPolicy
+    status: have
+  - api: s3:GetBucketLifecycleConfiguration
+    status: new
+  - api: backup:ListProtectedResources
+    status: have
+  - api: organizations:DescribePolicy
+    status: new
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  visibility: S3 data events CopyObject or PutObject with SSE-C (key HMAC only), CloudTrail PutBucketLifecycle.
+    GuardDuty Impact:S3/AnomalousBehavior.Write.
+  prevent:
+  - RCP or SCP deny SSE-C
+  - Versioning plus Object Lock or AWS Backup
+  - Remove long-term keys
+  coverage:
+    state: partial
+    refs:
+    - S3-04
+    - S3-09
+    - S3-06
+    note: Recovery controls are checked; whether SSE-C is blocked (bucket encryption BlockedEncryptionTypes
+      / SCP) needs a rule.
+  sources:
+  - halcyon_codefinger
+  - stratus
+  incidents:
+  - name: Codefinger
+    year: 2025
+    url: https://www.bleepingcomputer.com/news/security/ransomware-abuses-amazon-aws-feature-to-encrypt-s3-buckets/
+  confidence: high
+- id: ATK-IM-005
+  name: S3 ransomware via KMS external key or key policy lockout
+  kind: technique
+  tactic: impact
+  mitre:
+  - T1486
+  summary: Attackers re-encrypt objects with a KMS key in their own account (or import key material they
+    later delete), or change key policy, so the victim loses decryption ability.
+  preconditions:
+  - Principals with s3:PutObject on "*" and no bucket policy requiring a specific KMS key (s3:x-amz-server-side-encryption-aws-kms-key-id)
+  - Principals with kms:PutKeyPolicy, kms:ScheduleKeyDeletion, kms:ImportKeyMaterial or kms:DeleteImportedKeyMaterial
+    on "*"
+  - CMKs with EXTERNAL origin (imported material)
+  - KMS keys without deletion protection (no SCP or alarm on ScheduleKeyDeletion)
+  data_needed:
+  - api: kms:ListKeys
+    status: have
+  - api: kms:DescribeKey
+    status: have
+  - api: kms:GetKeyPolicy
+    status: have
+  - api: kms:GetKeyRotationStatus
+    status: have
+  - api: s3:GetBucketEncryption
+    status: have
+  - api: s3:GetBucketPolicy
+    status: have
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  visibility: CloudTrail ScheduleKeyDeletion, PutKeyPolicy, DisableKey, DeleteImportedKeyMaterial, S3
+    data events with a foreign KMS key ARN.
+  prevent:
+  - Bucket policies enforcing an org-owned KMS key
+  - SCP deny KMS destructive actions
+  - Backups
+  coverage:
+    state: partial
+    refs:
+    - KMS-02
+    - S3-04
+  sources:
+  - stratus
+  - htc
+  incidents: []
+  confidence: medium
+- id: ATK-IM-006
+  name: S3 ransomware via deletion (batch or individual) without versioning
+  kind: technique
+  tactic: impact
+  mitre:
+  - T1485
+  - T1490
+  summary: Attackers copy data out, delete objects (DeleteObjects or lifecycle expiry) and leave a ransom
+    note. Without versioning, Object Lock or backups, the data is gone.
+  preconditions:
+  - Versioning disabled or suspended
+  - MFA delete not enabled on critical buckets
+  - No Object Lock
+  - No AWS Backup or cross-account replication
+  - Principals with s3:DeleteObject / DeleteObjectVersion / PutLifecycleConfiguration on "*"
+  data_needed:
+  - api: s3:GetBucketVersioning
+    status: have
+  - api: s3:GetObjectLockConfiguration
+    status: have
+  - api: s3:GetBucketReplication
+    status: new
+  - api: s3:GetBucketLifecycleConfiguration
+    status: new
+  - api: backup:ListBackupPlans
+    status: new
+  - api: backup:ListProtectedResources
+    status: have
+  visibility: S3 data events DeleteObjects or DeleteObject, CloudTrail PutBucketLifecycle. GuardDuty Impact:S3/AnomalousBehavior.Delete,
+    AttackSequence:S3/CompromisedData.
+  prevent:
+  - Versioning plus Object Lock
+  - Backup vault lock
+  - Restrict delete
+  coverage:
+    state: covered
+    refs:
+    - S3-04
+    - S3-06
+    - S3-09
+  sources:
+  - stratus
+  - mitre
+  incidents: []
+  confidence: high
+- id: ATK-IM-007
+  name: Destroy recovery, delete backups, snapshots and AMIs
+  kind: technique
+  tactic: impact
+  mitre:
+  - T1490
+  - T1485
+  summary: Attackers delete EBS or RDS snapshots, AMIs, backup recovery points and vaults to block recovery
+    (ransom or sabotage, as in Code Spaces).
+  preconditions:
+  - AWS Backup vaults without Vault Lock
+  - No cross-account or cross-region backup copies
+  - RDS DeletionProtection false
+  - Principals with ec2:DeleteSnapshot, DeregisterImage, backup:DeleteRecoveryPoint on "*"
+  - Recycle Bin retention rules absent
+  data_needed:
+  - api: backup:ListBackupVaults
+    status: have
+  - api: backup:DescribeBackupVault
+    status: new
+  - api: backup:ListBackupPlans
+    status: new
+  - api: rds:DescribeDBInstances
+    status: have
+  - api: rds:DescribeDBClusters
+    status: have
+  - api: rbin:ListRules
+    status: new
+  - api: ec2:DescribeSnapshots
+    status: have
+  visibility: CloudTrail DeleteSnapshot, DeregisterImage, DeleteRecoveryPoint, DeleteBackupVault, DeleteDBInstance.
+  prevent:
+  - Backup Vault Lock (compliance mode)
+  - Recycle Bin
+  - DeletionProtection
+  - Cross-account backups
+  coverage:
+    state: partial
+    refs:
+    - BACKUP-01
+    - RDS-09
+    - DDB-02
+    - EFS-02
+    note: Backup vault lock and cross-account copies need new data.
+  sources:
+  - stratus
+  - ramimac
+  incidents:
+  - name: Code Spaces
+    year: 2014
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-IM-008
+  name: Account access removal or root takeover
+  kind: technique
+  tactic: impact
+  mitre:
+  - T1531
+  summary: Attackers change root email or password, delete legitimate users or MFA, or remove the account
+    from the org to lock out owners.
+  preconditions:
+  - Root without MFA
+  - Root email on a domain or mailbox that is not protected
+  - Alternate contacts not set
+  - No SCP denying account:Put*/iam:DeleteVirtualMFADevice
+  data_needed:
+  - api: iam:GetAccountSummary
+    status: have
+  - api: account:GetAlternateContact
+    status: new
+  - api: account:GetContactInformation
+    status: new
+  - api: iam:ListMFADevices
+    status: have
+  visibility: CloudTrail PasswordUpdated (root), EmailUpdated, DeactivateMFADevice, DeleteUser.
+  prevent:
+  - Root MFA
+  - Centralised root access (remove root credentials of member accounts)
+  - Alternate contacts
+  coverage:
+    state: partial
+    refs:
+    - IAM-02
+    - IAM-03
+  sources:
+  - mitre
+  - ramimac
+  incidents:
+  - name: imToken
+    year: 2018
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: medium
+- id: ATK-IM-009
+  name: Lifecycle-triggered deletion
+  kind: technique
+  tactic: impact
+  mitre:
+  - T1485.001
+  summary: Attackers set short lifecycle expiry rules to delete data (or CloudTrail logs) with no per-object
+    delete calls.
+  preconditions:
+  - Principals with s3:PutLifecycleConfiguration on "*"
+  - Existing lifecycle rules with expiry 1 day or less on critical buckets
+  data_needed:
+  - api: s3:GetBucketLifecycleConfiguration
+    status: new
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  visibility: CloudTrail PutBucketLifecycle.
+  prevent:
+  - Object Lock
+  - Restrict lifecycle changes
+  coverage:
+    state: needs_data
+    refs: []
+    note: Needs s3:GetBucketLifecycleConfiguration.
+  sources:
+  - mitre
+  - stratus
+  - halcyon_codefinger
+  incidents: []
+  confidence: high
+- id: ATK-IM-010
+  name: Service stop and resource deletion (deregister AMI, terminate)
+  kind: technique
+  tactic: impact
+  mitre:
+  - T1489
+  - T1578.003
+  summary: Attackers terminate instances, deregister AMIs or delete stacks to disrupt service.
+  preconditions:
+  - Termination protection off on critical instances
+  - CloudFormation termination protection off
+  - Broad delete permissions
+  data_needed:
+  - api: ec2:DescribeInstanceAttribute
+    status: have
+  - api: cloudformation:DescribeStacks
+    status: have
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  visibility: CloudTrail TerminateInstances, DeregisterImage, DeleteStack.
+  prevent:
+  - Termination protection
+  - SCP for prod
+  coverage:
+    state: covered
+    refs:
+    - EC2-10
+    - RDS-05
+    - RDS-06
+    - DDB-03
+    - ELBV2-01
+    - CFN-02
+    - NFW-02
+  sources:
+  - stratus
+  - cloudgoat
+  incidents: []
+  confidence: high
+- id: ATK-IM-011
+  name: Route 53 or ACM-PCA hijacking of AWS API calls
+  kind: technique
+  tactic: impact
+  mitre: []
+  summary: With Route 53 private hosted zone control plus an ACM private CA trusted in the VPC, attackers
+    can spoof AWS service endpoints (for example secretsmanager) inside the VPC and intercept API calls.
+  preconditions:
+  - Principals with route53:CreateHostedZone / ChangeResourceRecordSets on private zones and acm-pca:IssueCertificate
+  - Private CAs whose certificates are trusted by workloads
+  data_needed:
+  - api: route53:ListHostedZones
+    status: have
+  - api: acm-pca:ListCertificateAuthorities
+    status: new
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  visibility: CloudTrail CreateHostedZone, AssociateVPCWithHostedZone, IssueCertificate.
+  prevent:
+  - Restrict private zone creation for amazonaws.com names
+  - Restrict PCA issuance
+  coverage:
+    state: needs_data
+    refs: []
+  sources:
+  - htc
+  incidents: []
+  confidence: medium
+- id: ATK-DE-008
+  name: Missing or weak SCP and RCP guardrails
+  kind: technique
+  tactic: defense-evasion
+  mitre:
+  - T1666
+  summary: Without SCPs and RCPs, a single compromised principal can disable logging, leave the org, use
+    any region, share data externally or enable expensive services. SCPs never apply to the management
+    account.
+  preconditions:
+  - Account not in an organization, or only FullAWSAccess attached
+  - No SCP denying cloudtrail/guardduty/config tampering, LeaveOrganization, unused regions, root actions
+  - No RCPs enforcing aws:PrincipalOrgID on S3, KMS, STS, SQS, Secrets Manager
+  - Workloads in the management account
+  data_needed:
+  - api: organizations:DescribeOrganization
+    status: have
+  - api: organizations:ListRoots
+    status: new
+  - api: organizations:ListPolicies
+    status: new
+  - api: organizations:DescribePolicy
+    status: new
+  - api: organizations:ListPoliciesForTarget
+    status: new
+  - api: organizations:ListAccounts
+    status: have
+  visibility: Not applicable (preventive control).
+  prevent:
+  - Baseline SCP and RCP set
+  - Empty management account
+  coverage:
+    state: needs_data
+    refs: []
+    note: Needs Organizations policies (organizations:ListPolicies, DescribePolicy).
+  sources:
+  - htc
+  - mitre
+  incidents: []
+  confidence: high
+- id: ATK-PE-019
+  name: Root user usage and root access keys
+  kind: technique
+  tactic: privilege-escalation
+  mitre:
+  - T1078.001
+  summary: Root credentials (password or keys) bypass IAM and most SCP limits in standalone accounts.
+    Leaked root keys in code or apps give total control.
+  preconditions:
+  - Root access keys present
+  - Root MFA absent
+  - Root used recently (credential report password_last_used)
+  - Centralised root access management not enabled for member accounts
+  data_needed:
+  - api: iam:GetAccountSummary
+    status: have
+  - api: iam:GetCredentialReport
+    status: have
+  - api: iam:ListVirtualMFADevices
+    status: have
+  - api: iam:ListOrganizationsFeatures
+    status: new
+  visibility: CloudTrail userIdentity.type Root. GuardDuty Policy:IAMUser/RootCredentialUsage.
+  prevent:
+  - Delete root keys
+  - Hardware MFA
+  - Centralised root access
+  coverage:
+    state: covered
+    refs:
+    - IAM-01
+    - IAM-02
+    - IAM-03
+  sources:
+  - ramimac
+  - prowler
+  incidents:
+  - name: Natures Basket (hard-coded root keys)
+    year: 2020
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: pcTattletale (root keys exposed)
+    year: 2024
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: Expel root key case
+    year: 2020
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-CO-004
+  name: Public ECR repository leaking internal images
+  kind: technique
+  tactic: collection
+  mitre:
+  - T1530
+  - T1552.001
+  summary: Public ECR repos, or private repos with a "*" pull policy, expose images that often embed keys
+    and config.
+  preconditions:
+  - ECR Public repositories owned by the account
+  - Private repository policy allowing ecr:BatchGetImage / GetDownloadUrlForLayer to "*"
+  data_needed:
+  - api: ecr-public:DescribeRepositories
+    status: new
+  - api: ecr:DescribeRepositories
+    status: have
+  - api: ecr:GetRepositoryPolicy
+    status: have
+  visibility: CloudTrail SetRepositoryPolicy, ECR Public CreateRepository.
+  prevent:
+  - Restrict policies
+  - Scan images for secrets
+  coverage:
+    state: covered
+    refs:
+    - ECR-01
+  sources:
+  - htc
+  - prowler
+  incidents: []
+  confidence: high
+- id: ATK-CO-005
+  name: Public or cross-account KMS key policy
+  kind: technique
+  tactic: collection
+  mitre:
+  - T1530
+  summary: KMS key policies granting kms:Decrypt to "*" or external accounts let others decrypt data encrypted
+    under the key (snapshots, secrets, S3).
+  preconditions:
+  - Key policy Principal "*" without restrictive conditions (kms:CallerAccount, aws:PrincipalOrgID)
+  - Grants to external principals
+  data_needed:
+  - api: kms:ListKeys
+    status: have
+  - api: kms:GetKeyPolicy
+    status: have
+  - api: kms:ListGrants
+    status: new
+  - api: accessanalyzer:ListFindingsV2
+    status: new
+  visibility: CloudTrail PutKeyPolicy, CreateGrant.
+  prevent:
+  - Access Analyzer
+  - RCP on KMS
+  coverage:
+    state: covered
+    refs:
+    - KMS-02
+  sources:
+  - prowler
+  incidents: []
+  confidence: high
+- id: ATK-CA-013
+  name: Public or cross-account Secrets Manager or other resource policies
+  kind: technique
+  tactic: credential-access
+  mitre:
+  - T1555.006
+  summary: Resource policies on secrets, SQS, SNS, Lambda, ECR, Glacier, Backup vaults and other services
+    can expose them to "*" or unknown accounts.
+  preconditions:
+  - Any resource policy with Principal "*" without aws:PrincipalOrgID, SourceAccount or SourceArn conditions
+  data_needed:
+  - api: secretsmanager:GetResourcePolicy  # pragma: allowlist secret
+    status: new
+  - api: accessanalyzer:ListAnalyzers
+    status: have
+  - api: accessanalyzer:ListFindingsV2
+    status: new
+  - api: glacier:GetVaultAccessPolicy
+    status: new
+  - api: backup:GetBackupVaultAccessPolicy
+    status: have
+  visibility: CloudTrail Put*Policy events.
+  prevent:
+  - Access Analyzer org analyzer
+  - RCPs
+  coverage:
+    state: needs_data
+    refs: []
+    note: Needs secretsmanager:GetResourcePolicy (metadata, not values).  # pragma: allowlist secret
+  sources:
+  - htc
+  - prowler
+  incidents: []
+  confidence: high
+- id: ATK-PE-020
+  name: Exploit AWS Amplify-generated role trust (CVE-2024-28056)
+  kind: technique
+  tactic: privilege-escalation
+  mitre:
+  - T1078.004
+  summary: Older Amplify CLI versions created Cognito auth roles whose trust policy had no aud condition,
+    so any identity pool could assume them.
+  preconditions:
+  - Roles trusting cognito-identity.amazonaws.com without a cognito-identity.amazonaws.com:aud condition
+  data_needed:
+  - api: iam:ListRoles
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: CloudTrail AssumeRoleWithWebIdentity from unknown identity pools.
+  prevent:
+  - Add aud and amr conditions
+  - Update Amplify CLI
+  coverage:
+    state: rule_only
+    refs: []
+    note: Trust-policy rule over collected roles (Cognito federated principal without aud/amr conditions).
+  sources:
+  - htc
+  incidents: []
+  confidence: high
+- id: ATK-CA-014
+  name: Elastic Beanstalk environment secrets and admin key creation
+  kind: technique
+  tactic: credential-access
+  mitre:
+  - T1552.001
+  summary: Beanstalk environment properties hold secondary credentials. These are then used to create
+    admin access keys (CloudGoat beanstalk_secrets).
+  preconditions:
+  - Beanstalk environment option settings with credential-like values
+  - Users discovered there have iam:CreateAccessKey on "*"
+  data_needed:
+  - api: elasticbeanstalk:DescribeEnvironments
+    status: have
+  - api: elasticbeanstalk:DescribeConfigurationSettings
+    status: new
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  visibility: CloudTrail DescribeConfigurationSettings, CreateAccessKey.
+  prevent:
+  - Use Secrets Manager
+  coverage:
+    state: needs_data
+    refs: []
+  sources:
+  - cloudgoat
+  incidents: []
+  confidence: medium
+- id: ATK-PE-021
+  name: Unrestricted Lambda execution role with IAM-write or admin
+  kind: technique
+  tactic: privilege-escalation
+  mitre:
+  - T1648
+  summary: Compute service roles (Lambda, ECS, EC2, Glue, CodeBuild) with admin or IAM-write permissions
+    turn any code-injection bug into account takeover. Cloudsplaining flags service-assumable roles separately.
+  preconditions:
+  - Roles trusting compute service principals with AdministratorAccess, iam:* or iam:PassRole on "*"
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  visibility: CloudTrail IAM writes by service-role sessions.
+  prevent:
+  - Least privilege
+  - Permission boundaries
+  coverage:
+    state: covered
+    refs:
+    - LAMBDA-02
+  sources:
+  - cloudsplaining
+  - sysdig_scarleteel
+  - cloudgoat
+  incidents:
+  - name: Capital One (over-privileged EC2 role)
+    year: 2019
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-CA-015
+  name: Credentials in mobile apps, JS bundles or public websites
+  kind: technique
+  tactic: credential-access
+  mitre:
+  - T1552.001
+  summary: Developers embed IAM keys in APKs or front-end JS to call S3 or SES directly. Pool IDs in JS
+    are expected, but IAM keys are not.
+  preconditions:
+  - IAM users whose keys are used from many varied IPs or user agents (credential report and last used)
+  - IAM users with names like app, mobile, frontend, website and active keys
+  data_needed:
+  - api: iam:GetCredentialReport
+    status: have
+  - api: iam:GetAccessKeyLastUsed
+    status: have
+  - api: iam:ListUsers
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: CloudTrail calls from diverse IPs.
+  prevent:
+  - Cognito or presigned URLs instead of embedded keys
+  coverage:
+    state: out_of_scope
+    refs: []
+    note: Outside the AWS account.
+  sources:
+  - ramimac
+  incidents:
+  - name: Cameo
+    year: 2020
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: reddoorz.com
+    year: 2021
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: Beacon (key in public JS build)
+    year: 2026
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-EF-007
+  name: Unencrypted data stores enabling snapshot or volume theft
+  kind: technique
+  tactic: exfiltration
+  mitre:
+  - T1537
+  - T1578.001
+  summary: Unencrypted (or AWS-managed-key) volumes and DBs can be snapshotted and shared out or attached
+    to an attacker instance. CMK key policies add a second gate.
+  preconditions:
+  - EBS volumes or RDS instances unencrypted
+  - EBS encryption by default off
+  - Principals with ec2:CreateSnapshot + ModifySnapshotAttribute
+  data_needed:
+  - api: ec2:DescribeVolumes
+    status: have
+  - api: ec2:GetEbsEncryptionByDefault
+    status: have
+  - api: rds:DescribeDBInstances
+    status: have
+  visibility: CloudTrail CreateSnapshot, ModifySnapshotAttribute, CreateVolume.
+  prevent:
+  - Encryption by default with CMKs
+  coverage:
+    state: covered
+    refs:
+    - EC2-02
+    - RDS-10
+    - RDS-04
+    - EFS-01
+    - REDSHIFT-01
+  sources:
+  - stratus
+  - mitre
+  incidents: []
+  confidence: high
+- id: ATK-CA-016
+  name: Weak IAM password policy and brute force
+  kind: technique
+  tactic: credential-access
+  mitre:
+  - T1110.003
+  - T1201
+  summary: Weak password policies allow password spraying against IAM console users (account ID or alias
+    known).
+  preconditions:
+  - Password policy minimum length under 14, no complexity, no reuse prevention
+  - Console users without MFA
+  data_needed:
+  - api: iam:GetAccountPasswordPolicy
+    status: have
+  - api: iam:GetCredentialReport
+    status: have
+  visibility: CloudTrail ConsoleLogin failures.
+  prevent:
+  - Strong policy
+  - MFA
+  coverage:
+    state: covered
+    refs:
+    - IAM-07
+    - CW-03
+  sources:
+  - mitre
+  - prowler
+  incidents: []
+  confidence: high
+- id: ATK-PS-016
+  name: Modify authentication (remove or replace MFA)
+  kind: technique
+  tactic: persistence
+  mitre:
+  - T1556.006
+  summary: Attackers deactivate or replace MFA devices on users to keep access or lock owners out.
+  preconditions:
+  - Principals with iam:DeactivateMFADevice / EnableMFADevice / CreateVirtualMFADevice on users other
+    than self
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: iam:ListMFADevices
+    status: have
+  visibility: CloudTrail DeactivateMFADevice, EnableMFADevice.
+  prevent:
+  - Restrict MFA management to self
+  coverage:
+    state: partial
+    refs:
+    - IAM-04
+    - IAM-02
+  sources:
+  - mitre
+  incidents: []
+  confidence: medium
+- id: ATK-PE-022
+  name: Elevated temporary access abuse (long sessions, broad permission sets)
+  kind: technique
+  tactic: privilege-escalation
+  mitre:
+  - T1548.005
+  summary: Just-in-time or temporary elevation features (Identity Center, TEAM) abused when approval is
+    weak. Long MaxSessionDuration extends stolen-session lifetime.
+  preconditions:
+  - Roles with MaxSessionDuration over 4 hours on admin roles
+  - Permission sets with long session duration
+  data_needed:
+  - api: iam:ListRoles
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: sso-admin:DescribePermissionSet
+    status: new
+  visibility: CloudTrail AssumeRole with long durationSeconds.
+  prevent:
+  - Short sessions for admin roles
+  coverage:
+    state: needs_data
+    refs: []
+    note: Needs Identity Center permission sets; role MaxSessionDuration is already collected.
+  sources:
+  - mitre
+  incidents: []
+  confidence: medium
+- id: ATK-IA-017
+  name: Exposed management interfaces on EC2 (SSH, RDP, Docker, Kubelet)
+  kind: technique
+  tactic: initial-access
+  mitre:
+  - T1190
+  - T1021.008
+  summary: Security groups and NACLs exposing SSH, RDP or Docker API to the internet are brute-forced
+    or exploited, giving instance-role access.
+  preconditions:
+  - Security group ingress 0.0.0.0/0 or ::/0 on 22, 3389, 2375/2376, 10250, 5985/5986
+  - Default security group with permissive rules
+  - NACLs allowing all inbound
+  data_needed:
+  - api: ec2:DescribeSecurityGroups
+    status: have
+  - api: ec2:DescribeNetworkAcls
+    status: have
+  - api: ec2:DescribeInstances
+    status: have
+  visibility: GuardDuty UnauthorizedAccess:EC2/SSHBruteForce, UnauthorizedAccess:EC2/RDPBruteForce. VPC
+    flow logs.
+  prevent:
+  - Close ports
+  - Use SSM
+  coverage:
+    state: covered
+    refs:
+    - EC2-08
+    - EC2-09
+    - VPC-05
+    - ap:ec2_admin_port_privileged_role
+  sources:
+  - ramimac
+  - prowler
+  incidents:
+  - name: Darktrace LiteLLM-Proxy (SSH weak creds)
+    year: 2026
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: BrowserStack (Shellshock)
+    year: 2014
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-CA-017
+  name: IMDS hop-limit allows container credential theft
+  kind: technique
+  tactic: credential-access
+  mitre:
+  - T1552.005
+  summary: With HttpPutResponseHopLimit of 2 or more, containers on the host (ECS on EC2, EKS nodes, docker)
+    can reach the host IMDS and take node role credentials even with IMDSv2.
+  preconditions:
+  - EC2 MetadataOptions.HttpPutResponseHopLimit >= 2 on hosts running untrusted containers
+  data_needed:
+  - api: ec2:DescribeInstances
+    status: have
+  - api: ec2:DescribeLaunchTemplateVersions
+    status: have
+  visibility: GuardDuty InstanceCredentialExfiltration findings.
+  prevent:
+  - Hop limit 1 (or IRSA or Pod Identity with node IMDS blocked)
+  coverage:
+    state: rule_only
+    refs: []
+    note: MetadataOptions.HttpPutResponseHopLimit is already collected with instances.
+  sources:
+  - htc
+  - cloudgoat
+  incidents: []
+  confidence: high
+- id: ATK-DE-009
+  name: Disable or bypass Bedrock or AI guardrails and logging
+  kind: technique
+  tactic: defense-evasion
+  mitre:
+  - T1685.002
+  summary: Attackers turn off model invocation logging (DeleteModelInvocationLoggingConfiguration) before
+    LLMjacking to hide prompt and cost data.
+  preconditions:
+  - Principals with bedrock:DeleteModelInvocationLoggingConfiguration / PutModelInvocationLoggingConfiguration
+  - Logging not enabled at all
+  data_needed:
+  - api: bedrock:GetModelInvocationLoggingConfiguration
+    status: new
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  visibility: CloudTrail DeleteModelInvocationLoggingConfiguration.
+  prevent:
+  - SCP deny logging changes
+  coverage:
+    state: needs_data
+    refs: []
+  sources:
+  - sysdig_llmjacking
+  incidents: []
+  confidence: medium
+- id: ATK-IM-012
+  name: Request service quota increases or support cases (resource expansion)
+  kind: technique
+  tactic: impact
+  mitre:
+  - T1496
+  summary: Campaigns call GetServiceQuota or RequestServiceQuotaIncrease and open support cases (SES production
+    access, EC2 vCPU limits) to scale abuse.
+  preconditions:
+  - Principals with servicequotas:RequestServiceQuotaIncrease and support:CreateCase beyond admins
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  visibility: CloudTrail RequestServiceQuotaIncrease, CreateCase, GetServiceQuota.
+  prevent:
+  - Restrict these actions via SCP
+  coverage:
+    state: out_of_scope
+    refs: []
+    note: Runtime only.
+  sources:
+  - aws_cirt_crypto2025
+  - wiz_ses_2025
+  incidents: []
+  confidence: medium
+- id: ATK-PS-017
+  name: Generate console session or keys outside IdP (federation from IAM user)
+  kind: technique
+  tactic: persistence
+  mitre:
+  - T1550.001
+  summary: Persistent long-term IAM users let attackers mint sessions independent of the corporate IdP,
+    so IdP disablement does not revoke access.
+  preconditions:
+  - IAM users exist alongside SSO (parallel identity plane)
+  data_needed:
+  - api: iam:ListUsers
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetCredentialReport
+    status: have
+  - api: sso-admin:ListInstances
+    status: new
+  visibility: CloudTrail IAM user activity.
+  prevent:
+  - Eliminate IAM users
+  coverage:
+    state: partial
+    refs:
+    - IAM-04
+    - IAM-08
+  sources:
+  - htc
+  - stratus
+  incidents: []
+  confidence: medium
+- id: ATK-IA-018
+  name: Third-party SaaS integration role over-permission
+  kind: technique
+  tactic: initial-access
+  mitre:
+  - T1199
+  summary: Compromise of a SaaS vendor (monitoring, CI, backup) that holds a cross-account role or keys
+    grants access to customers' AWS.
+  preconditions:
+  - Vendor roles with broad permissions (AdministratorAccess, PowerUserAccess, s3:* on *)
+  - Vendor roles unused for 90 days or more
+  data_needed:
+  - api: iam:ListRoles
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:ListAttachedRolePolicies
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetServiceLastAccessedDetails
+    status: new
+  visibility: CloudTrail AssumeRole from vendor accounts.
+  prevent:
+  - Least privilege vendor roles
+  - Remove unused ones
+  coverage:
+    state: partial
+    refs:
+    - IAM-10
+    note: Trust without ExternalId is flagged; over-permission of third-party roles needs a rule over
+      role capabilities.
+  sources:
+  - ramimac
+  incidents:
+  - name: Live Auctioneers (third-party software)
+    year: 2020
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  - name: Salesloft Drift (UNC6395)
+    year: 2025
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: medium
+- id: ATK-PE-023
+  name: Unused and dormant roles and permissions (attack surface)
+  kind: technique
+  tactic: privilege-escalation
+  mitre:
+  - T1078.004
+  summary: Roles and permissions never used expand blast radius and give stealthy pivot targets.
+  preconditions:
+  - Roles with RoleLastUsed older than 90 days
+  - Unused services in policies (service last accessed)
+  data_needed:
+  - api: iam:ListRoles
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GenerateServiceLastAccessedDetails
+    status: new
+  - api: iam:GetServiceLastAccessedDetails
+    status: new
+  - api: accessanalyzer:ListFindingsV2
+    status: new
+  visibility: Not applicable.
+  prevent:
+  - Access Analyzer unused access analyzer
+  coverage:
+    state: needs_data
+    refs: []
+    note: Needs iam:GenerateServiceLastAccessedDetails or role last-used data (RoleLastUsed is in GetAccountAuthorizationDetails).
+  sources:
+  - prowler
+  - cloudsplaining
+  incidents: []
+  confidence: medium
+- id: ATK-EF-008
+  name: Default VPC and unrestricted egress
+  kind: technique
+  tactic: exfiltration
+  mitre:
+  - T1048
+  summary: Workloads in default VPCs with public IPs and open egress make C2 and exfil trivial after compromise.
+  preconditions:
+  - Default VPCs present in use regions with running resources
+  - Security groups with 0.0.0.0/0 egress on all ports for sensitive workloads
+  - Subnets auto-assigning public IPs
+  data_needed:
+  - api: ec2:DescribeVpcs
+    status: have
+  - api: ec2:DescribeSubnets
+    status: new
+  - api: ec2:DescribeSecurityGroups
+    status: have
+  visibility: VPC flow logs.
+  prevent:
+  - Remove default VPCs
+  - Egress filtering
+  coverage:
+    state: partial
+    refs:
+    - EC2-07
+    - VPC-01
+  sources:
+  - prowler
+  incidents: []
+  confidence: medium
+- id: ATK-CA-018
+  name: AWS Systems Manager documents or Run Command shared publicly
+  kind: technique
+  tactic: credential-access
+  mitre:
+  - T1552.001
+  summary: SSM documents shared publicly can leak scripts with embedded secrets and internal hostnames.
+  preconditions:
+  - SSM documents with permission "All"
+  - SSM document block public sharing setting disabled
+  data_needed:
+  - api: ssm:ListDocuments
+    status: new
+  - api: ssm:DescribeDocumentPermission
+    status: new
+  - api: ssm:GetServiceSetting
+    status: new
+  visibility: CloudTrail ModifyDocumentPermission.
+  prevent:
+  - Block public sharing
+  coverage:
+    state: needs_data
+    refs: []
+  sources:
+  - prowler
+  incidents: []
+  confidence: medium
+- id: ATK-EX-006
+  name: Lambda layer or AMI shared from untrusted accounts
+  kind: technique
+  tactic: execution
+  mitre:
+  - T1525
+  summary: Functions or launch templates referencing layers or AMIs owned by unknown accounts run third-party
+    code that can be swapped by the owner (new versions).
+  preconditions:
+  - Lambda layers ARNs from accounts outside the org and not AWS-owned
+  - Launch templates referencing third-party AMIs
+  data_needed:
+  - api: lambda:ListFunctions
+    status: have
+  - api: lambda:GetFunctionConfiguration
+    status: have
+    via: lambda:ListFunctions
+  - api: ec2:DescribeLaunchTemplateVersions
+    status: have
+  - api: ec2:DescribeImages
+    status: have
+  visibility: CloudTrail UpdateFunctionConfiguration.
+  prevent:
+  - Vendored layers
+  - Allowed AMIs
+  coverage:
+    state: rule_only
+    refs: []
+  sources:
+  - stratus
+  - datadog_whoami
+  incidents: []
+  confidence: medium
+- id: ATK-DI-007
+  name: CloudFormation or Service Catalog stack secrets and drift
+  kind: technique
+  tactic: discovery
+  mitre:
+  - T1580
+  summary: Templates and outputs reveal architecture and sometimes secrets. Stack outputs are frequently
+    readable account-wide.
+  preconditions:
+  - Stack outputs or parameters containing credential-like values
+  data_needed:
+  - api: cloudformation:DescribeStacks
+    status: have
+  - api: cloudformation:GetTemplate
+    status: new
+  visibility: CloudTrail GetTemplate.
+  prevent:
+  - Dynamic references
+  - NoEcho
+  coverage:
+    state: partial
+    refs:
+    - CFN-01
+    note: Parameter secret scanning waits on Package F.
+  sources:
+  - cloudgoat
+  - prowler
+  incidents: []
+  confidence: medium
+- id: ATK-PS-018
+  name: API Gateway or Lambda used as attacker C2 or persistence endpoint
+  kind: technique
+  tactic: persistence
+  mitre:
+  - T1546
+  summary: Attackers deploy API Gateway endpoints backed by Lambda in the victim account that create IAM
+    users or keys on demand.
+  preconditions:
+  - Lambda functions whose role can iam:CreateUser / CreateAccessKey
+  - Unknown or unowned API Gateway APIs with no auth
+  data_needed:
+  - api: apigateway:GET
+    status: have
+    via: apigateway:GetRestApis
+  - api: apigatewayv2:GetApis
+    status: have
+  - api: lambda:ListFunctions
+    status: have
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetRolePolicy
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: CloudTrail CreateRestApi, CreateFunction, IAM creates by Lambda role sessions.
+  prevent:
+  - Inventory and tag APIs
+  - Deny IAM writes to service roles
+  coverage:
+    state: out_of_scope
+    refs: []
+    note: Only detectable from runtime telemetry.
+  sources:
+  - datadog_persist2025
+  incidents:
+  - name: Datadog persistence case
+    year: 2025
+    url: https://securitylabs.datadoghq.com/articles/tales-from-the-cloud-trenches-the-attacker-doth-persist-too-much/
+  confidence: medium
+- id: ATK-CH-001
+  name: 'Chain: Capital One style SSRF to IMDSv1 to S3 exfiltration'
+  kind: chain
+  tactic: exfiltration
+  mitre:
+  - T1190
+  - T1552.005
+  - T1530
+  summary: A misconfigured WAF or reverse proxy allows SSRF to IMDSv1. The stolen role has broad S3 read,
+    so data is listed and synced out.
+  steps:
+  - ATK-IA-004
+  - ATK-CA-001
+  - ATK-DI-001
+  - ATK-CO-001
+  preconditions:
+  - Internet-facing EC2 with HttpTokens optional
+  - Instance role with s3:ListAllMyBuckets and s3:GetObject on "*"
+  - No VPC or source-IP conditions on data access
+  data_needed:
+  - api: ec2:DescribeInstances
+    status: have
+  - api: iam:GetInstanceProfile
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:GetRolePolicy
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:ListAttachedRolePolicies
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: s3:GetBucketPolicy
+    status: have
+  visibility: GuardDuty InstanceCredentialExfiltration.OutsideAWS, S3 data events.
+  prevent:
+  - IMDSv2
+  - Least privilege
+  - Data perimeter
+  coverage:
+    state: covered
+    refs:
+    - ap:ec2_imdsv1_privileged_role
+  sources:
+  - ramimac
+  - cloudgoat
+  - htc
+  incidents:
+  - name: Capital One
+    year: 2019
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-CH-002
+  name: 'Chain: Leaked key to cryptomining'
+  kind: chain
+  tactic: impact
+  mitre:
+  - T1078.004
+  - T1496.001
+  summary: A key leaked on GitHub is used within minutes. The attacker checks quotas, creates a key pair
+    and security groups, and launches GPU or large instances or Fargate tasks across regions.
+  steps:
+  - ATK-IA-001
+  - ATK-DI-001
+  - ATK-PS-002
+  - ATK-IM-001
+  - ATK-DE-005
+  preconditions:
+  - IAM user key with ec2:RunInstances (often admin)
+  - No region-deny SCP
+  - GuardDuty not enabled in all regions
+  data_needed:
+  - api: iam:GetCredentialReport
+    status: have
+  - api: organizations:DescribePolicy
+    status: new
+  - api: guardduty:ListDetectors
+    status: have
+  visibility: GuardDuty CryptoCurrency findings, AttackSequence:IAM/CompromisedCredentials.
+  prevent:
+  - No long-term keys
+  - SCPs
+  - Budgets
+  coverage:
+    state: partial
+    refs:
+    - ap:iam_old_key_admin
+    note: 'Missing: budget/quota alerting step.'
+  sources:
+  - unit42_elektra
+  - aws_cirt_crypto2025
+  - ramimac
+  incidents:
+  - name: EleKtra-Leak
+    year: 2023
+    url: https://unit42.paloaltonetworks.com/malicious-operations-of-exposed-iam-keys-cryptojacking
+  - name: AWS CIRT EC2/ECS campaign
+    year: 2025
+    url: https://aws.amazon.com/blogs/security/cryptomining-campaign-targeting-amazon-ec2-and-amazon-ecs/
+  confidence: high
+- id: ATK-CH-003
+  name: 'Chain: Leaked key to LLMjacking'
+  kind: chain
+  tactic: impact
+  mitre:
+  - T1078.004
+  - T1496
+  summary: A stolen key is used to check Bedrock model availability, enable model access, possibly disable
+    invocation logging, then serve LLM access via reverse proxy.
+  steps:
+  - ATK-IA-001
+  - ATK-DE-009
+  - ATK-IM-002
+  preconditions:
+  - Key with bedrock:* permissions
+  - No SCP model allow-list
+  - Invocation logging off
+  data_needed:
+  - api: bedrock:GetModelInvocationLoggingConfiguration
+    status: new
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: organizations:DescribePolicy
+    status: new
+  visibility: CloudTrail Bedrock events, cost anomaly.
+  prevent:
+  - SCP
+  - Logging
+  - Remove keys
+  coverage:
+    state: needs_data
+    refs: []
+  sources:
+  - sysdig_llmjacking
+  incidents:
+  - name: Sysdig LLMjacking
+    year: 2024
+    url: https://www.sysdig.com/blog/llmjacking-stolen-cloud-credentials-used-in-new-ai-attack
+  confidence: high
+- id: ATK-CH-004
+  name: 'Chain: Leaked admin key to SES phishing (DangerDev or JavaGhost pattern)'
+  kind: chain
+  tactic: impact
+  mitre:
+  - T1078.004
+  - T1136.003
+  - T1496
+  summary: An exposed admin key leads to a lookalike admin IAM user, SES enumeration, production access
+    request, verification of new domains and mass phishing.
+  steps:
+  - ATK-IA-001
+  - ATK-PS-002
+  - ATK-DI-004
+  - ATK-IM-012
+  - ATK-IM-003
+  preconditions:
+  - Admin IAM user keys
+  - SES not blocked by SCP
+  data_needed:
+  - api: iam:GetCredentialReport
+    status: have
+  - api: sesv2:GetAccount
+    status: new
+  - api: organizations:DescribePolicy
+    status: new
+  visibility: CloudTrail CreateUser, PutAccountDetails, CreateEmailIdentity, CreateCase.
+  prevent:
+  - SCP deny SES
+  - Remove keys
+  coverage:
+    state: partial
+    refs:
+    - ap:iam_old_key_admin
+  sources:
+  - invictus_dangerdev
+  - permiso_ses
+  - wiz_ses_2025
+  incidents:
+  - name: DangerDev
+    year: 2024
+    url: https://www.invictus-ir.com/news/the-curious-case-of-dangerdev-protonmail-me
+  confidence: high
+- id: ATK-CH-005
+  name: 'Chain: Leaked key to S3 SSE-C ransomware (Codefinger)'
+  kind: chain
+  tactic: impact
+  mitre:
+  - T1078.004
+  - T1486
+  - T1485.001
+  summary: Leaked keys with S3 read and write rights are used to rewrite objects with SSE-C, set a 7-day
+    expiry lifecycle, and drop ransom notes.
+  steps:
+  - ATK-IA-001
+  - ATK-DE-006
+  - ATK-IM-004
+  - ATK-IM-009
+  preconditions:
+  - Key with s3:GetObject and PutObject on target buckets
+  - SSE-C not denied
+  - No versioning, Object Lock or backup
+  data_needed:
+  - api: s3:GetBucketVersioning
+    status: have
+  - api: s3:GetObjectLockConfiguration
+    status: have
+  - api: s3:GetBucketPolicy
+    status: have
+  - api: organizations:DescribePolicy
+    status: new
+  visibility: S3 data events (if enabled).
+  prevent:
+  - Deny SSE-C
+  - Versioning plus Object Lock
+  coverage:
+    state: partial
+    refs:
+    - ap:iam_old_key_admin
+  sources:
+  - halcyon_codefinger
+  incidents:
+  - name: Codefinger
+    year: 2025
+    url: https://www.bleepingcomputer.com/news/security/ransomware-abuses-amazon-aws-feature-to-encrypt-s3-buckets/
+  confidence: high
+- id: ATK-CH-006
+  name: 'Chain: SCARLETEEL, k8s pod to IMDS to Lambda env and Terraform state to second account'
+  kind: chain
+  tactic: lateral-movement
+  mitre:
+  - T1190
+  - T1552.005
+  - T1552.001
+  - T1021.007
+  - T1685.002
+  summary: An exploited pod reaches node IMDS. The role enumerates Lambda (env-var keys) and S3 (Terraform
+    state with keys). The attacker pivots to a second account, attempts to disable CloudTrail and deploys
+    miners as a decoy while stealing code.
+  steps:
+  - ATK-IA-004
+  - ATK-CA-009
+  - ATK-CA-003
+  - ATK-CA-007
+  - ATK-LM-003
+  - ATK-DE-001
+  - ATK-IM-001
+  preconditions:
+  - Node IMDS reachable from pods
+  - Node role with lambda:Get*, s3:GetObject on "*"
+  - Secrets in Lambda env and Terraform state
+  - Cross-account keys
+  data_needed:
+  - api: ec2:DescribeInstances
+    status: have
+  - api: lambda:GetFunctionConfiguration
+    status: have
+    via: lambda:ListFunctions
+  - api: s3:GetBucketPolicy
+    status: have
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: cloudtrail:DescribeTrails
+    status: have
+  visibility: GuardDuty EKS or Runtime, InstanceCredentialExfiltration, CloudTrail StopLogging.
+  prevent:
+  - Hop limit 1
+  - IRSA
+  - Secrets Manager
+  - Org trail
+  coverage:
+    state: partial
+    refs:
+    - ap:eks_public_admin_nodes
+  sources:
+  - sysdig_scarleteel
+  incidents:
+  - name: SCARLETEEL
+    year: 2023
+    url: https://sysdig.com/blog/cloud-breach-terraform-data-theft/
+  confidence: high
+- id: ATK-CH-007
+  name: 'Chain: GitHub Actions OIDC wildcard trust to account takeover'
+  kind: chain
+  tactic: privilege-escalation
+  mitre:
+  - T1199
+  - T1078.004
+  summary: The attacker learns the account ID and role name (public workflows), runs a workflow in their
+    own repo, obtains an OIDC token, assumes the role and uses its deploy rights.
+  steps:
+  - ATK-DI-002
+  - ATK-IA-005
+  - ATK-PS-001
+  preconditions:
+  - GitHub OIDC trust without sub
+  - Role with admin or deploy privileges
+  data_needed:
+  - api: iam:ListOpenIDConnectProviders
+    status: new
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  - api: iam:ListAttachedRolePolicies
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: CloudTrail AssumeRoleWithWebIdentity with an unknown sub.
+  prevent:
+  - Pin sub
+  coverage:
+    state: needs_data
+    refs: []
+  sources:
+  - datadog_gha_oidc
+  incidents:
+  - name: Datadog research
+    year: 2023
+    url: https://securitylabs.datadoghq.com/articles/exploring-github-to-aws-keyless-authentication-flaws/
+  confidence: high
+- id: ATK-CH-008
+  name: 'Chain: Cognito unauthenticated identity to data or privesc'
+  kind: chain
+  tactic: privilege-escalation
+  mitre:
+  - T1078.004
+  summary: Pool IDs are pulled from the web app JS. The attacker gets unauth credentials (or signs up
+    via hidden self-signup to get auth credentials) and uses the over-privileged role on S3, Lambda or
+    DynamoDB (CloudGoat vulnerable_cognito).
+  steps:
+  - ATK-IA-010
+  - ATK-IA-009
+  - ATK-CO-001
+  preconditions:
+  - AllowUnauthenticatedIdentities true or self-signup on
+  - Over-privileged pool roles
+  data_needed:
+  - api: cognito-identity:DescribeIdentityPool
+    status: new
+  - api: cognito-identity:GetIdentityPoolRoles
+    status: new
+  - api: cognito-idp:DescribeUserPool
+    status: new
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: CloudTrail GetCredentialsForIdentity.
+  prevent:
+  - Disable guest
+  - Admin-only user creation
+  - Minimal roles
+  coverage:
+    state: needs_data
+    refs: []
+  sources:
+  - cloudgoat
+  - htc
+  - horizon3_cognito
+  incidents: []
+  confidence: high
+- id: ATK-CH-009
+  name: 'Chain: CloudGoat cloud_breach_s3 (reverse proxy to IMDS to S3)'
+  kind: chain
+  tactic: collection
+  mitre:
+  - T1190
+  - T1552.005
+  - T1530
+  summary: An anonymous attacker abuses a misconfigured reverse proxy on EC2 to query IMDS, gets instance
+    profile keys and exfiltrates S3 data.
+  steps:
+  - ATK-CA-001
+  - ATK-CO-001
+  preconditions:
+  - IMDSv1
+  - Proxy exposed
+  - Instance role S3 read
+  data_needed:
+  - api: ec2:DescribeInstances
+    status: have
+  - api: ec2:DescribeSecurityGroups
+    status: have
+  - api: iam:GetRolePolicy
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: GuardDuty InstanceCredentialExfiltration.OutsideAWS.
+  prevent:
+  - IMDSv2
+  coverage:
+    state: covered
+    refs:
+    - ap:ec2_imdsv1_privileged_role
+  sources:
+  - cloudgoat
+  incidents: []
+  confidence: high
+- id: ATK-CH-010
+  name: 'Chain: CloudGoat data_secrets and ec2_ssrf (user data, IMDS, Lambda env, Secrets Manager)'
+  kind: chain
+  tactic: credential-access
+  mitre:
+  - T1552.001
+  - T1552.005
+  - T1555.006
+  summary: Credentials in EC2 user data give SSH access. IMDS gives the role. Lambda env vars hold more
+    keys, which lead to a user that can read Secrets Manager.
+  steps:
+  - ATK-CA-002
+  - ATK-CA-001
+  - ATK-CA-003
+  - ATK-CA-005
+  preconditions:
+  - Secrets in user data and Lambda env
+  - IMDSv1
+  - Broad secret read
+  data_needed:
+  - api: ec2:DescribeInstanceAttribute
+    status: have
+  - api: lambda:GetFunctionConfiguration
+    status: have
+    via: lambda:ListFunctions
+  - api: secretsmanager:GetResourcePolicy  # pragma: allowlist secret
+    status: new
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  visibility: CloudTrail GetSecretValue.
+  prevent:
+  - No secrets in config
+  - IMDSv2
+  coverage:
+    state: partial
+    refs:
+    - ap:ec2_user_data_secrets
+    - ap:ec2_imdsv1_privileged_role
+  sources:
+  - cloudgoat
+  incidents: []
+  confidence: high
+- id: ATK-CH-011
+  name: 'Chain: CloudGoat iam_privesc_by_attachment (instance profile swap)'
+  kind: chain
+  tactic: privilege-escalation
+  mitre:
+  - T1098.003
+  - T1578.002
+  summary: A low-privilege user swaps the role in an instance profile, launches an instance with it, gets
+    admin, then terminates a protected server.
+  steps:
+  - ATK-PE-009
+  - ATK-IM-010
+  preconditions:
+  - iam:AddRoleToInstanceProfile / RemoveRoleFromInstanceProfile + iam:PassRole + ec2:RunInstances
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: iam:ListInstanceProfiles
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: CloudTrail AddRoleToInstanceProfile, RunInstances.
+  prevent:
+  - Scope PassRole
+  coverage:
+    state: partial
+    refs: []
+    note: Needs an IAM rule for iam:AddRoleToInstanceProfile + ec2:AssociateIamInstanceProfile.
+  sources:
+  - cloudgoat
+  incidents: []
+  confidence: high
+- id: ATK-CH-012
+  name: 'Chain: CloudGoat codebuild_secrets and rds_snapshot (CodeBuild env to RDS snapshot restore)'
+  kind: chain
+  tactic: collection
+  mitre:
+  - T1552.001
+  - T1537
+  summary: CodeBuild env vars leak another user's keys. That user restores an RDS snapshot, resets the
+    master password and reads DB secrets. An alternative path uses SSH keys in SSM to pivot via IMDS.
+  steps:
+  - ATK-CA-004
+  - ATK-EF-002
+  - ATK-CO-002
+  preconditions:
+  - Secrets in CodeBuild env
+  - rds:RestoreDBInstanceFromDBSnapshot + ModifyDBInstance rights
+  - Unencrypted snapshots
+  data_needed:
+  - api: codebuild:BatchGetProjects
+    status: new
+  - api: rds:DescribeDBSnapshots
+    status: have
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  visibility: CloudTrail RestoreDBInstanceFromDBSnapshot, ModifyDBInstance (masterUserPassword).
+  prevent:
+  - Secrets via references
+  - Restrict restore
+  coverage:
+    state: partial
+    refs:
+    - RDS-03
+  sources:
+  - cloudgoat
+  incidents: []
+  confidence: high
+- id: ATK-CH-013
+  name: 'Chain: CloudGoat ecs_efs_attack (ECS backdoor, tag abuse, SSM, EFS mount)'
+  kind: chain
+  tactic: collection
+  mitre:
+  - T1525
+  - T1651
+  - T1530
+  summary: The instance profile backdoors an ECS task definition to steal its credentials. Those credentials
+    retag an admin EC2 instance to satisfy a tag-based SSM condition, then start a session and mount EFS.
+  steps:
+  - ATK-PE-014
+  - ATK-EX-002
+  - ATK-CO-002
+  preconditions:
+  - Tag-based ABAC where principals can modify tags (ec2:CreateTags) used in conditions
+  - ECS task definition registration rights
+  - EFS without access-point or IAM authorization
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  - api: elasticfilesystem:DescribeFileSystems
+    status: have
+  - api: elasticfilesystem:DescribeFileSystemPolicy
+    status: new
+  - api: ecs:DescribeTaskDefinition
+    status: have
+  visibility: CloudTrail CreateTags, StartSession, RegisterTaskDefinition.
+  prevent:
+  - Protect ABAC tags (aws:TagKeys conditions)
+  - EFS IAM auth
+  coverage:
+    state: partial
+    refs:
+    - iam:passrole_ecs
+  sources:
+  - cloudgoat
+  incidents: []
+  confidence: medium
+- id: ATK-CH-014
+  name: 'Chain: CloudGoat static (public S3 JS overwrite to credential capture)'
+  kind: chain
+  tactic: credential-access
+  mitre:
+  - T1491.002
+  - T1552
+  summary: A public writable bucket hosts a JS library used by an admin login page. Overwriting it captures
+    admin credentials.
+  steps:
+  - ATK-IA-011
+  - ATK-IA-003
+  preconditions:
+  - Public write on asset bucket
+  data_needed:
+  - api: s3:GetBucketPolicy
+    status: have
+  - api: s3:GetBucketAcl
+    status: have
+  - api: s3control:GetPublicAccessBlock
+    status: have
+  visibility: S3 data events PutObject.
+  prevent:
+  - Block Public Access
+  coverage:
+    state: partial
+    refs:
+    - S3-01
+  sources:
+  - cloudgoat
+  - ramimac
+  incidents:
+  - name: Twilio
+    year: 2020
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-CH-015
+  name: 'Chain: Bedrock agent hijacking (CloudGoat bedrock_agent_hijacking)'
+  kind: chain
+  tactic: privilege-escalation
+  mitre:
+  - T1648
+  - T1530
+  summary: The attacker invokes a Bedrock agent and updates its action-group Lambda to hijack responses
+    and use the Lambda role to read S3.
+  steps:
+  - ATK-PE-001
+  - ATK-CO-001
+  preconditions:
+  - lambda:UpdateFunctionCode on agent action-group functions
+  - Agent Lambda role with S3 read
+  data_needed:
+  - api: bedrock-agent:ListAgents
+    status: new
+  - api: bedrock-agent:ListAgentActionGroups
+    status: new
+  - api: lambda:GetPolicy
+    status: have
+  - api: iam:GetRole
+    status: have
+    via: iam:GetAccountAuthorizationDetails
+  visibility: CloudTrail UpdateFunctionCode, InvokeAgent.
+  prevent:
+  - Restrict update rights
+  - Least privilege roles
+  coverage:
+    state: needs_data
+    refs: []
+  sources:
+  - cloudgoat
+  incidents: []
+  confidence: medium
+- id: ATK-CH-016
+  name: 'Chain: Leaked key to persistence-as-a-service and org-level evasion'
+  kind: chain
+  tactic: persistence
+  mitre:
+  - T1078.004
+  - T1546
+  - T1098.003
+  - T1685
+  summary: A leaked key leads to a Lambda (behind API Gateway) that mints IAM users on demand. The attacker
+    manipulates Identity Center and disables org-level security services.
+  steps:
+  - ATK-IA-001
+  - ATK-PS-018
+  - ATK-PS-014
+  - ATK-DE-002
+  preconditions:
+  - Admin key
+  - No SCP protecting security services and IAM
+  data_needed:
+  - api: lambda:ListFunctions
+    status: have
+  - api: apigateway:GET
+    status: have
+    via: apigateway:GetRestApis
+  - api: sso-admin:ListAccountAssignments
+    status: new
+  - api: guardduty:ListDetectors
+    status: have
+  - api: organizations:DescribePolicy
+    status: new
+  visibility: CloudTrail CreateFunction, CreateRestApi, CreateUser, Identity Center events.
+  prevent:
+  - SCPs
+  - Remove keys
+  coverage:
+    state: partial
+    refs:
+    - ap:iam_old_key_admin
+  sources:
+  - datadog_persist2025
+  incidents:
+  - name: Datadog persistence case
+    year: 2025
+    url: https://securitylabs.datadoghq.com/articles/tales-from-the-cloud-trenches-the-attacker-doth-persist-too-much/
+  confidence: medium
+- id: ATK-CH-017
+  name: 'Chain: Snapshot exfiltration to cross-account restore'
+  kind: chain
+  tactic: exfiltration
+  mitre:
+  - T1578.001
+  - T1537
+  summary: The attacker snapshots EBS or RDS, shares the snapshot with an external account (or makes it
+    public), and restores it outside the victim's visibility.
+  steps:
+  - ATK-EF-007
+  - ATK-EF-001
+  - ATK-EF-002
+  preconditions:
+  - Unencrypted volumes or DBs, or a CMK whose policy allows external use
+  - Sharing permissions not restricted
+  data_needed:
+  - api: ec2:GetEbsEncryptionByDefault
+    status: have
+  - api: ec2:DescribeSnapshotAttribute
+    status: have
+  - api: rds:DescribeDBSnapshotAttributes
+    status: have
+  - api: kms:GetKeyPolicy
+    status: have
+  visibility: CloudTrail CreateSnapshot, ModifySnapshotAttribute, ModifyDBSnapshotAttribute.
+  prevent:
+  - CMK encryption
+  - SCP or RCP
+  coverage:
+    state: partial
+    refs:
+    - ap:snapshot_public_unencrypted
+  sources:
+  - stratus
+  - ramimac
+  incidents:
+  - name: DNC hack
+    year: 2016
+    url: https://github.com/ramimac/aws-customer-security-incidents
+  confidence: high
+- id: ATK-CH-018
+  name: 'Chain: IAM Vulnerable PassRole family to admin'
+  kind: chain
+  tactic: privilege-escalation
+  mitre:
+  - T1098.003
+  - T1648
+  summary: A low-privilege principal with iam:PassRole on "*" plus any compute-create permission (EC2,
+    Lambda, Glue, CFN, CodeBuild, SageMaker, ECS, Data Pipeline) creates a resource running as an admin
+    role and extracts its credentials or acts through it.
+  steps:
+  - ATK-PE-009
+  - ATK-PE-010
+  - ATK-PE-011
+  - ATK-PE-004
+  preconditions:
+  - iam:PassRole on Resource "*" (or on admin roles) without iam:PassedToService
+  - Admin-equivalent roles trusting compute services
+  data_needed:
+  - api: iam:GetAccountAuthorizationDetails
+    status: have
+  visibility: CloudTrail service Create* with roleArn.
+  prevent:
+  - Scope PassRole
+  coverage:
+    state: covered
+    refs:
+    - iam:passrole_ec2
+    - iam:passrole_lambda
+    - iam:passrole_cloudformation
+    - iam:passrole_codebuild
+  sources:
+  - iamvuln
+  - rhino_privesc
+  - pathfinding
+  incidents: []
+  confidence: high
