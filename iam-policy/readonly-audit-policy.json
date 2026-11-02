@@ -35,6 +35,7 @@
         "dynamodb:DescribeTable",
         "dynamodb:ListBackups",
         "dynamodb:ListTables",
+        "ec2:DescribeAddresses",
         "ec2:DescribeFlowLogs",
         "ec2:DescribeImages",
         "ec2:DescribeInstanceAttribute",

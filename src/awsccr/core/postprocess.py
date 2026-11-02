@@ -29,7 +29,9 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 # Modules that register steps. One line per feature.
-STEP_MODULES: tuple[str, ...] = ()
+STEP_MODULES: tuple[str, ...] = (
+    "awsccr.shared.exposure",  # D-079 internet exposure inventory
+)
 
 
 @dataclass
