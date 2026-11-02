@@ -175,3 +175,37 @@ def test_extract_json() -> None:
 def test_new_engagement_gets_backends_copy(eng: engagement.Engagement) -> None:
     assert (eng.root / "backends.yaml").is_file()
     assert "api_key:" not in (eng.root / "backends.yaml").read_text()
+
+
+def mute_check(eng: engagement.Engagement, check_id: str) -> None:
+    path = eng.path("masked") / "20260101T000000Z" / "summary.json"
+    summary = json.loads(path.read_text())
+    for row in summary["checks"]:
+        if row["check_id"] == check_id:
+            row |= {"resources_muted": 2, "fully_muted": True}
+    path.write_text(json.dumps(summary))
+
+
+def test_triage_skips_fully_muted_checks_unless_included(
+    eng: engagement.Engagement, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mute_check(eng, "S3-03")
+    iam = triage(check_id="IAM-07", rating_condition=None, potential_impact="Medium",
+                 evidence_refs=["IAM-PASSWORD-POLICY-1"])  # fmt: skip
+    results = run_stage(eng, "triage", "ollama", transport=Model(iam).transport)
+    assert [r.check_id for r in results] == ["IAM-07"]  # S3-03 is an accepted risk
+    # Naming the check triages it.
+    named = run_stage(
+        eng, "triage", "ollama", checks=["S3-03"], transport=Model(triage()).transport
+    )
+    assert [r.ok for r in named] == [True]
+    (eng.path("work") / "triage" / "S3-03.json").unlink()
+    real = runner.make_backend
+    reply = Model(triage())
+    monkeypatch.setattr(runner, "make_backend", lambda c, transport=None: real(c, reply.transport))
+    argv = ["ai", "--engagement", str(eng.root), "run", "--stage", "triage", "--backend", "ollama"]
+    assert cli.main(argv) == 0
+    assert "nothing to do" in capsys.readouterr().out
+    assert cli.main([*argv, "--include-muted"]) == 0
+    assert "S3-03" in capsys.readouterr().out
+    assert (eng.path("work") / "triage" / "S3-03.json").is_file()

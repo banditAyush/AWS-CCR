@@ -99,3 +99,20 @@ def test_aws_errors_are_reported_without_details(
     assert parser_func(object()) == 2  # type: ignore[arg-type]
     err = capsys.readouterr().err
     assert "AccessDenied on GetUser" in err and "alice" not in err and "1234" not in err
+
+
+def test_checks_marks_muted(eng: engagement.Engagement, capsys: pytest.CaptureFixture[str]) -> None:
+    masked = eng.latest_masked()
+    assert masked is not None
+    path = masked / "summary.json"
+    summary = json.loads(path.read_text())
+    assert run_ccr(eng, "checks") == 0
+    assert "MUTED" not in capsys.readouterr().out
+    summary["checks"][0] |= {"resources_muted": 1, "fully_muted": False}
+    path.write_text(json.dumps(summary))
+    assert run_ccr(eng, "checks") == 0
+    assert "[muted 1/4]" in capsys.readouterr().out
+    summary["checks"][0] |= {"resources_muted": 4, "fully_muted": True}
+    path.write_text(json.dumps(summary))
+    assert run_ccr(eng, "checks", "--status", "VULNERABLE") == 0
+    assert "[MUTED: accepted risk]" in capsys.readouterr().out

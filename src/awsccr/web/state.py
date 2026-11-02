@@ -85,6 +85,11 @@ def start_scan(
 
     def work() -> None:
         try:
+            post = eng.post_options()
+            if post.mutelist_path is not None:  # an invalid mutelist fails before AWS calls
+                from awsccr.core.mutelist import load_mutelist
+
+                load_mutelist(post.mutelist_path)
             resolved, skipped = (
                 access.session.resolve_regions(regions) if needs_regions else ([], [])
             )
@@ -109,7 +114,7 @@ def start_scan(
                 config=config,
                 global_home_region=access.session.home_region,
                 progress=progress,
-                post=eng.post_options(),
+                post=post,
             )
             job.run_dir = write_run(result, eng.path("runs"))
             job.log(f"Output written: {job.run_dir.relative_to(eng.root)}")

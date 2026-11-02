@@ -20,7 +20,9 @@ values that only the user can see. Never try to work out what a token stands for
    one in `work/operator.md` and propose re-runs. **Gate:** run `./ccr rerun` only after the
    user says yes.
 3. **Triage (analysts).** List vulnerable and manual-review checks with
-   `./ccr checks --status VULNERABLE` and `./ccr checks --status MANUAL_REVIEW`. Split them
+   `./ccr checks --status VULNERABLE` and `./ccr checks --status MANUAL_REVIEW`. Leave out
+   checks marked `[MUTED: accepted risk]` (every vulnerable resource is a client-accepted
+   risk) unless the user asks for them; `[muted n/m]` checks are triaged. Split them
    into service groups of at most 15 checks and start one analyst subagent per group in
    parallel. When they finish, run `./ccr validate-work` until it passes.
 4. **Gate: approval.** Ask the user to approve or reject each triage decision on the AI
