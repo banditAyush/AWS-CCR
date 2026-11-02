@@ -96,3 +96,15 @@ def test_cli_engagement_and_run(
     }
     assert cli.main(["engagement", "show", str(folder)]) == 0
     assert "run: runs/Acme/" in capsys.readouterr().out
+
+
+def test_runs_ordered_by_timestamp_across_client_folders(tmp_path: Path) -> None:
+    """Renaming the client must not make an older run look like the latest."""
+    eng = engagement.create(tmp_path / "e", "Acme")
+    for client, stamp in (("trial", "20261027T110241Z"), ("Trial-renamed", "20261102T115932Z")):
+        run = eng.path("runs") / client / stamp
+        run.mkdir(parents=True)
+        (run / "summary.json").write_text("{}")
+    assert [r.name for r in eng.runs()] == ["20261027T110241Z", "20261102T115932Z"]
+    latest = eng.latest_run()
+    assert latest is not None and latest.parent.name == "Trial-renamed"

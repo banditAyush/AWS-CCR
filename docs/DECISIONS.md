@@ -1103,3 +1103,7 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - **Audit policy.** Three read-only actions added: `iam:ListPolicies`, `iam:GetPolicy`, `iam:GetPolicyVersion` (183 actions).
 - **Progress.** The runner reports each task as it finishes (`as_completed`), not in plan order, so one slow task no longer makes the scan look stuck. Results are still gathered in plan order, so the output is unchanged and deterministic.
 
+### D-086 "Latest scan" is ordered by timestamp
+- **Bug.** `Engagement.runs()` sorted run folders by full path, `runs/<client>/<UTC>`. If the client name was edited between scans, the client folder changed, and an older scan could sort last and be treated as "latest". This affected the Results default, the API calls tab, mask, the reports and `diff --engagement`. It was found during the UI trial.
+- **Fix.** Runs are ordered by the UTC timestamp folder name, with the path breaking ties.
+

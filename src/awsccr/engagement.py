@@ -73,8 +73,14 @@ class Engagement:
         return load_checks_config(self.checks_path)
 
     def runs(self) -> list[Path]:
-        """Run directories (those with a summary.json), oldest first."""
-        return sorted(p.parent for p in self.path("runs").glob("*/*/summary.json"))
+        """Run directories (those with a summary.json), oldest first.
+
+        Ordered by the run's UTC timestamp folder name, not the full path: the client
+        folder above it changes when the client name is edited, and sorting by path
+        would then pick an older run as "latest".
+        """
+        found = (p.parent for p in self.path("runs").glob("*/*/summary.json"))
+        return sorted(found, key=lambda r: (r.name, str(r)))
 
     def latest_run(self) -> Path | None:
         runs = self.runs()
