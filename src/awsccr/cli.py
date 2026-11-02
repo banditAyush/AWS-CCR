@@ -9,7 +9,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from awsccr import agentcli, aicli, engagement
+from awsccr import agentcli, aicli, diffcli, engagement
 from awsccr.core.catalog import Catalog, default_catalog
 from awsccr.core.config import ChecksConfig, Settings, Target, load_checks_config, load_settings
 from awsccr.core.coverage import coverage, load_deferred
@@ -462,6 +462,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     agentcli.register(sub)
     aicli.register(sub)
+    diffcli.register(sub)
 
     pol = sub.add_parser("gen-policy", help="generate the read-only IAM audit policy")
     pol.add_argument(
