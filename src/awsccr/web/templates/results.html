@@ -9,7 +9,7 @@
 {% set plain = '?run=' ~ run %}
 {% set base = plain ~ ('&account=' ~ account if account else '') %}
 {% set prov = data.run.get('provenance') or {} %}
-<p class="lede">Scan <code>{{ run }}</code> in {{ data.run.get('regions', [])|join(', ') or 'global services only' }}{% if accounts|length > 1 %} across {{ scanned_accounts|length }} account(s){% endif %}.</p>
+<p class="lede">Scan <span title="{{ run }}">{{ run|run_label(runs) }}</span> in {{ data.run.get('regions', [])|join(', ') or 'global services only' }}{% if accounts|length > 1 %} across {{ scanned_accounts|length }} account(s){% endif %}.</p>
 <nav class="subnav" aria-label="Result views">
   <a class="on" href="/e/{{ slug }}/results?run={{ run }}" aria-current="page">Checks</a>
   <a href="/e/{{ slug }}/inventory?run={{ run }}">Inventory</a>
@@ -57,7 +57,7 @@
   <section class="card">
     <h2>Run details</h2>
     <dl class="meta">
-      <dt>Scan</dt><dd><code>{{ run }}</code></dd>
+      <dt>Scan</dt><dd><span title="{{ run }}">{{ run|run_label(runs) }}</span></dd>
       <dt>Regions</dt><dd>{{ data.run.get('regions', [])|join(', ') or 'global services only' }}</dd>
       {% if data.run.get('started_at') %}<dt>Started</dt><dd class="num">{{ data.run.started_at|replace('T', ' ')|replace('Z', ' UTC') }}</dd>{% endif %}
       {% if data.run.get('ended_at') %}<dt>Finished</dt><dd class="num">{{ data.run.ended_at|replace('T', ' ')|replace('Z', ' UTC') }}</dd>{% endif %}
@@ -121,7 +121,7 @@
 </div>
 <form method="get" class="filters">
   <input type="hidden" name="service" value="{{ service }}">
-  <label>Run <select name="run" onchange="this.form.submit()">{% for r in runs|reverse %}<option {{ 'selected' if r == run }}>{{ r }}</option>{% endfor %}</select></label>
+  <label>Run <select name="run" onchange="this.form.submit()">{% for r in runs|reverse %}<option value="{{ r }}" {{ 'selected' if r == run }}>{{ r|run_label(runs) }}</option>{% endfor %}</select></label>
   <label>Status <select name="status" onchange="this.form.submit()"><option value="">All statuses</option>{% for s in statuses %}<option value="{{ s }}" {{ 'selected' if s == status }}>{{ s|replace('_',' ')|title }}</option>{% endfor %}</select></label>
   {% if scanned_accounts|length > 1 %}<label>Account <select name="account" onchange="this.form.submit()"><option value="">All accounts</option>{% for a in scanned_accounts %}<option value="{{ a.account_id }}" {{ 'selected' if a.account_id|string == account }}>{{ a.account_id }} · {{ a.name }}</option>{% endfor %}</select></label>{% endif %}
   {% if status or service or account %}<a href="{{ plain }}">Clear filters</a>{% endif %}

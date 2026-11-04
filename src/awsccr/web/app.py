@@ -38,6 +38,7 @@ from awsccr.core.config import ACCOUNT_ID_RE, OrganizationSource, StaticCredenti
 from awsccr.core.org import OrganizationError, enumerate_organization
 from awsccr.core.session import open_session
 from awsccr.reportcli import export_name
+from awsccr.reporting import runlabel
 from awsccr.reporting.summary import DONUT_RADIUS, STATUSES, by_service, donut
 from awsccr.web import ai, views
 from awsccr.web.state import (
@@ -54,6 +55,7 @@ SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
 ALLOWED_HOSTS = {"localhost", "127.0.0.1", "[::1]", "testserver"}
 INVENTORY_ROWS = 2000  # rows rendered on the Inventory tab; the CSV has all
 DOWNLOAD_DIRS = ("runs", "masked", "report", "exports", "work")
+BUNDLE_SUFFIX = "_deliverables.zip"
 INLINE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox"
 
 
@@ -121,6 +123,8 @@ def create_app(engagements_dir: Path) -> FastAPI:
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.globals["csrf"] = state.csrf_token
     templates.env.globals["statuses"] = STATUSES
+    templates.env.filters["run_label"] = runlabel.run_label
+    templates.env.filters["run_when"] = runlabel.when
     app.state.ccr = state
 
     @app.middleware("http")
@@ -840,7 +844,11 @@ def create_app(engagements_dir: Path) -> FastAPI:
     @app.get("/e/{slug}/downloads")
     def downloads(request: Request, slug: str) -> Response:
         eng = load(slug)
-        exports = sorted(p.name for p in eng.path("exports").iterdir() if p.is_file())
+        exports = sorted(
+            p.name
+            for p in eng.path("exports").iterdir()
+            if p.is_file() and not p.name.startswith(".")
+        )
         reports = ai.exports(eng)
         html_reports = sorted(
             (e for e in exports if e.startswith("executive_report_") and e.endswith(".html")),
@@ -855,8 +863,18 @@ def create_app(engagements_dir: Path) -> FastAPI:
             reports=reports,
             html_reports=html_reports,
             html_latest=export_name(latest) if latest else "",
-            exports=[e for e in exports if e not in reports and e not in html_reports],
+            exports=[
+                e
+                for e in exports
+                if e not in reports and e not in html_reports and not e.endswith(BUNDLE_SUFFIX)
+            ],
+            bundles=sorted(
+                (e for e in exports if e.endswith(BUNDLE_SUFFIX)),
+                key=lambda e: (eng.path("exports") / e).stat().st_mtime,
+                reverse=True,
+            ),
             latest=latest,
+            runs=[r.name for r in eng.runs()],
             excel=[str(p.relative_to(eng.root)) for p in excel],
         )
 
@@ -899,6 +917,18 @@ def create_app(engagements_dir: Path) -> FastAPI:
                 if p.is_file():
                     zf.write(p, Path("report-masked") / p.relative_to(eng.path("report")))
         return go(f"/e/{slug}/downloads")
+
+    @app.post("/e/{slug}/bundle")
+    def bundle(slug: str) -> Response:
+        """Everything for the handover in one zip (D-094), then download it."""
+        from awsccr.reporting.bundle import write_bundle
+
+        eng = load(slug)
+        latest = eng.latest_run()
+        if latest is None:
+            raise HTTPException(400, "run a scan first")
+        result = write_bundle(eng, latest, default_catalog())
+        return go(f"/e/{slug}/file?path=exports/{quote(result.path.name)}")
 
     @app.get("/e/{slug}/file")
     def download(slug: str, path: str, inline: str = "") -> FileResponse:

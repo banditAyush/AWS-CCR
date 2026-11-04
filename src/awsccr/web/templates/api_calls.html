@@ -4,7 +4,7 @@
 {% if not run %}
 <p class="lede">No scans yet. Start one from <a href="/e/{{ slug }}/scope">Scope</a>.</p>
 {% else %}
-<p class="lede">Every AWS API call made for scan <code>{{ run }}</code>: when, where, which operation, how it ended and how long it took. Request parameters and responses are never logged.</p>
+<p class="lede">Every AWS API call made for scan <span title="{{ run }}">{{ run|run_label(runs) }}</span>: when, where, which operation, how it ended and how long it took. Request parameters and responses are never logged.</p>
 <nav class="subnav" aria-label="Result views">
   <a href="/e/{{ slug }}/results?run={{ run }}">Checks</a>
   <a href="/e/{{ slug }}/inventory?run={{ run }}">Inventory</a>
@@ -14,7 +14,7 @@
   <a class="on" href="/e/{{ slug }}/api-calls?run={{ run }}" aria-current="page">API calls</a>
 </nav>
 <form method="get" class="filters">
-  <label>Run <select name="run" onchange="this.form.submit()">{% for r in runs|reverse %}<option {{ 'selected' if r == run }}>{{ r }}</option>{% endfor %}</select></label>
+  <label>Run <select name="run" onchange="this.form.submit()">{% for r in runs|reverse %}<option value="{{ r }}" {{ 'selected' if r == run }}>{{ r|run_label(runs) }}</option>{% endfor %}</select></label>
   <label><input type="checkbox" name="errors" value="1" {{ 'checked' if errors_only }} onchange="this.form.submit()"> Errors only</label>
 </form>
 {% if doc is none %}

@@ -28,6 +28,8 @@ python3.12 -m venv .venv
 3. **Scope** and **Run:** choose regions and services. The scan is written to `runs/`,
    then pseudonymised and verified into `masked/`.
 4. **Results:** dashboard and per-check evidence; the Excel tracker is on Downloads.
+   **Download everything** there zips the logs, reports, inventory, internet exposed
+   resources and attack chain resources for the latest scan (real identifiers).
 5. **AI review:** triage, draft findings and QA on masked data only, with Claude Code
    (`cd <folder> && claude`) or any model backend (local or cloud). You approve every
    decision.

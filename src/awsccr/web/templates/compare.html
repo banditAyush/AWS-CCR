@@ -6,8 +6,8 @@
 <p class="muted">Two scans are needed to compare. Run another from <a href="/e/{{ slug }}/scope">Scope</a>.</p>
 {% else %}
 <form method="get" class="filters">
-  <label>Base (before) <select name="base">{% for r in runs|reverse %}<option {{ 'selected' if r == base }}>{{ r }}</option>{% endfor %}</select></label>
-  <label>Head (after) <select name="head">{% for r in runs|reverse %}<option {{ 'selected' if r == head }}>{{ r }}</option>{% endfor %}</select></label>
+  <label>Base (before) <select name="base">{% for r in runs|reverse %}<option value="{{ r }}" {{ 'selected' if r == base }}>{{ r|run_label(runs) }}</option>{% endfor %}</select></label>
+  <label>Head (after) <select name="head">{% for r in runs|reverse %}<option value="{{ r }}" {{ 'selected' if r == head }}>{{ r|run_label(runs) }}</option>{% endfor %}</select></label>
   <button class="small">Compare</button>
 </form>
 {% if error %}<p class="alert">{{ error }}</p>{% endif %}

@@ -372,6 +372,13 @@ def verify(masked_dir: Path, tokens: TokenMap) -> list[str]:
     """Problems found in a masked copy: real values from the map or identifier patterns."""
     problems: list[str] = []
     reals = [r for r in tokens.forward if len(r) >= 3]
+    # One compiled prefix-trie pattern instead of one pattern per real value: the per-value
+    # loop recompiled thousands of patterns per file (re cache holds 512) and took minutes.
+    real_re = (
+        re.compile(r"(?<![A-Za-z0-9_-])" + _trie_pattern(reals) + r"(?![A-Za-z0-9_-])")
+        if reals
+        else None
+    )
     for path in sorted(masked_dir.rglob("*")):
         if not path.is_file():
             continue
@@ -397,11 +404,35 @@ def verify(masked_dir: Path, tokens: TokenMap) -> list[str]:
             if m.group(1) not in KEEP_IPS:
                 problems.append(f"{rel}: IP address left unmasked")
                 break
-        for real in reals:
-            if re.search(r"(?<![A-Za-z0-9_-])" + re.escape(real) + r"(?![A-Za-z0-9_-])", text):
-                problems.append(f"{rel}: a real identifier from the token map is still present")
-                break
+        if real_re is not None and real_re.search(text):
+            problems.append(f"{rel}: a real identifier from the token map is still present")
     return problems
+
+
+def _trie_pattern(words: list[str]) -> str:
+    """Regex matching any of ``words``, factored by common prefix so matching stays fast.
+
+    Backtracking into shorter alternatives is kept, so a word that fails the trailing
+    boundary still lets a shorter word that is its prefix match (same as one search each).
+    """
+    trie: dict[str, Any] = {}
+    for word in words:
+        node = trie
+        for ch in word:
+            node = node.setdefault(ch, {})
+        node[""] = {}
+
+    def build(node: dict[str, Any]) -> str:
+        ends = "" in node
+        branches = [re.escape(ch) + build(child) for ch, child in node.items() if ch != ""]
+        if not branches:
+            return ""
+        body = branches[0] if len(branches) == 1 else "(?:" + "|".join(branches) + ")"
+        if ends:
+            return "(?:" + body + ")?"
+        return body
+
+    return build(trie)
 
 
 def _drop_keys(obj: Any, keys: set[str]) -> Any:

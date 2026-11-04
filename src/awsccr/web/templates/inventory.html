@@ -4,7 +4,7 @@
 {% if not run %}
 <p class="lede">No scans yet. Start one from <a href="/e/{{ slug }}/scope">Scope</a>.</p>
 {% else %}
-<p class="lede">Every resource the checks evaluated in scan <code>{{ run }}</code>, once per service, with the checks that looked at it. Built from the scan output; no extra AWS calls.</p>
+<p class="lede">Every resource the checks evaluated in scan <span title="{{ run }}">{{ run|run_label(runs) }}</span>, once per service, with the checks that looked at it. Built from the scan output; no extra AWS calls.</p>
 <nav class="subnav" aria-label="Result views">
   <a href="/e/{{ slug }}/results?run={{ run }}">Checks</a>
   <a class="on" href="/e/{{ slug }}/inventory?run={{ run }}" aria-current="page">Inventory</a>
