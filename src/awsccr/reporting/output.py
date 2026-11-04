@@ -156,8 +156,13 @@ API_CALL_SUMMARY_COLUMNS = [
 
 
 def write_api_calls(run_dir: Path, calls: list[dict[str, Any]]) -> None:
-    """``api_calls.json`` (one entry per call) and ``api_calls_summary.csv`` (D-084)."""
+    """``api_calls.json`` and ``api_calls.csv`` (one entry per HTTP request, exact
+    parameters, D-095) and ``api_calls_summary.csv`` (per operation, D-084)."""
+    from awsccr.reporting import calllog
+
+    calls = calllog.enrich(calls)
     write_json(run_dir / "api_calls.json", {"calls": calls})
+    write_atomic(run_dir / "api_calls.csv", render(calllog.csv_rows(calls), calllog.CSV_COLUMNS))
     groups: dict[tuple[str, str, str, str], dict[str, Any]] = {}
     for c in calls:
         key = (c["account_id"], c["region"], c["service"], c["operation"])
@@ -168,7 +173,7 @@ def write_api_calls(run_dir: Path, calls: list[dict[str, Any]]) -> None:
         )
         g["calls"] += 1
         g["pages"] += c["pages"]
-        g["errors"] += c["outcome"] != "ok"
+        g["errors"] += c["outcome"] not in ("ok", "retried")
         g["outcomes"].add(c["outcome"])
     rows = [{**g, "outcomes": ";".join(sorted(g["outcomes"]))} for _, g in sorted(groups.items())]
     write_atomic(run_dir / "api_calls_summary.csv", render(rows, API_CALL_SUMMARY_COLUMNS))

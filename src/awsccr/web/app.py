@@ -615,19 +615,21 @@ def create_app(engagements_dir: Path) -> FastAPI:
 
     @app.get("/e/{slug}/api-calls")
     def api_calls_page(
-        request: Request, slug: str, run: str | None = None, errors: str = ""
-    ) -> Response:
+        request: Request, slug: str, run: str | None = None, errors: str = "",
+        q: str = "", service: str = "",
+    ) -> Response:  # fmt: skip
         eng = load(slug)
         rdir = run_dir(eng, run)
         if rdir is None:
             return page(request, "api_calls.html", slug, run=None)
-        doc = views.api_calls(rdir, errors_only=bool(errors))
+        doc = views.api_calls(rdir, errors_only=bool(errors), q=q, service=service)
         if doc is not None:
             # Totals come from the whole log even when the table is filtered.
             doc["stats"] = summary(rdir).get("api_calls") or doc["stats"]
         return page(
             request, "api_calls.html", slug,
             run=rdir.name, runs=[r.name for r in eng.runs()], doc=doc, errors_only=bool(errors),
+            q=q, service=service,
             rel=rdir.relative_to(eng.root).as_posix(), has_scan_log=(rdir / "scan.log").is_file(),
         )  # fmt: skip
 

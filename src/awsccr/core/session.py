@@ -53,6 +53,7 @@ class AccountSession:
         self._clients: dict[tuple[str, str], BaseClient] = {}
         self._lock = threading.Lock()
         self._account_id: str | None = None
+        self._principal_arn = ""
 
     def client(self, service: str, region: str | None = None) -> BaseClient:
         region = region or self.home_region
@@ -71,7 +72,14 @@ class AccountSession:
         if self._account_id is None:
             ident = aws_helpers.call(self.client("sts"), "get_caller_identity")
             self._account_id = str(ident["Account"])
+            self._principal_arn = str(ident.get("Arn") or "")
         return self._account_id
+
+    @property
+    def principal_arn(self) -> str:
+        """The caller ARN (CloudTrail ``userIdentity.arn``), from the same identity call."""
+        _ = self.account_id
+        return self._principal_arn
 
     def caller_identity(self) -> dict[str, Any]:
         return aws_helpers.call(self.client("sts"), "get_caller_identity")

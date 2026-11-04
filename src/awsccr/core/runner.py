@@ -203,7 +203,9 @@ def execute(
 
     def work(task: Task) -> tuple[Task, CheckResult, str, str]:
         t0 = now()
-        with call_account(_safe_account_id(task.target.session)):
+        session = task.target.session
+        account = _safe_account_id(session)
+        with call_account(account, getattr(session, "principal_arn", "") if account else ""):
             res = run_task(task, config, collectors)
         return task, res, t0, now()
 
@@ -251,15 +253,35 @@ def execute(
     info.ended_at = now()
     run.operations = RECORDER.operations()
     run.api_calls, dropped = CALL_LOG.take()
+    _fill_owner(run.api_calls, targets)
     run.summary_extras["api_calls"] = api_call_stats(run.api_calls, dropped)
     return run
+
+
+def _fill_owner(calls: list[dict[str, Any]], targets: Sequence[AccountTarget]) -> None:
+    """Setup calls made before any task (region lookup, identity) carry no account.
+
+    With one target their owner is certain, so fill it in (D-095); with several it is
+    left blank rather than guessed.
+    """
+    if len(targets) != 1:
+        return
+    session = targets[0].session
+    account = _safe_account_id(session)
+    principal = str(getattr(session, "principal_arn", "") or "") if account else ""
+    for c in calls:
+        if not c.get("account_id"):
+            c["account_id"] = account
+        if "principal_arn" in c and not c["principal_arn"]:
+            c["principal_arn"] = principal
 
 
 def api_call_stats(calls: Sequence[dict[str, Any]], dropped: int = 0) -> dict[str, Any]:
     """Counts for summary.json: total calls, errors, refusals and non read-only calls sent."""
     return {
         "total": len(calls),
-        "errors": sum(1 for c in calls if c["outcome"] not in ("ok", "refused")),
+        "errors": sum(1 for c in calls if c["outcome"] not in ("ok", "refused", "retried")),
+        "retried": sum(1 for c in calls if c["outcome"] == "retried"),
         "refused": sum(1 for c in calls if c["outcome"] == "refused"),
         "mutating_calls_sent": sum(
             1 for c in calls if not c["read_only"] and c["outcome"] != "refused"

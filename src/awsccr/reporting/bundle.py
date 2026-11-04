@@ -39,7 +39,7 @@ ATTACK_CHAIN_COLUMNS = [
     "evidence",
 ]
 
-RUN_LOGS = ("scan.log", "api_calls.json", "api_calls_summary.csv")
+RUN_LOGS = ("scan.log", "api_calls.json", "api_calls.csv", "api_calls_summary.csv")
 RUN_LISTS = ("summary.csv", "summary.json", "attack_paths.csv", "attack_signals.csv")
 
 

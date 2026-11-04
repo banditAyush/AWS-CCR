@@ -109,7 +109,9 @@ def test_call_log_records_outcomes() -> None:
     ]
     assert all(c["account_id"] == "123456789012" and c["region"] == "eu-west-1" for c in calls)
     assert [c["read_only"] for c in calls] == [True, True, False]
-    assert "InstanceIds" not in json.dumps(calls)  # parameters are never logged
+    # Exact parameters are logged (D-095), also for a refused call; credentials never.
+    assert calls[2]["params"] == {"InstanceIds": ["i-1"]}
+    assert "Authorization" not in json.dumps(calls)
     assert CALL_LOG.take() == ([], 0)
 
 

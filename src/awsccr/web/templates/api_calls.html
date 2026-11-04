@@ -4,7 +4,7 @@
 {% if not run %}
 <p class="lede">No scans yet. Start one from <a href="/e/{{ slug }}/scope">Scope</a>.</p>
 {% else %}
-<p class="lede">Every AWS API call made for scan <span title="{{ run }}">{{ run|run_label(runs) }}</span>: when, where, which operation, how it ended and how long it took. Request parameters and responses are never logged.</p>
+<p class="lede">Every AWS API call made for scan <span title="{{ run }}">{{ run|run_label(runs) }}</span>: when, where, which operation, how it ended and how long it took. Newer scans log every HTTP request (each page and retry) with its exact parameters, endpoint, user agent and request ID for purple-team work. These hold <strong>real identifiers</strong>, stay with the raw scan and are never given to AI agents. Responses and credentials are never logged.</p>
 <nav class="subnav" aria-label="Result views">
   <a href="/e/{{ slug }}/results?run={{ run }}">Checks</a>
   <a href="/e/{{ slug }}/inventory?run={{ run }}">Inventory</a>
@@ -32,7 +32,7 @@
 <p class="ok small">No call that creates, changes or deletes anything was sent. Every call was read-only, and you can match them against the client's CloudTrail (role session <code>awsccr-readonly-audit</code>).</p>
 {% endif %}
 {% if s.not_logged %}<p class="alert">{{ s.not_logged }} call(s) were made but not logged (log size cap reached).</p>{% endif %}
-<p class="small">Download: <a href="/e/{{ slug }}/file?path={{ rel }}/api_calls.json">api_calls.json</a> (every call) · <a href="/e/{{ slug }}/file?path={{ rel }}/api_calls_summary.csv">api_calls_summary.csv</a> (per operation){% if has_scan_log %} · <a href="/e/{{ slug }}/file?path={{ rel }}/scan.log">scan.log</a>{% endif %}</p>
+<p class="small">Download: <a href="/e/{{ slug }}/file?path={{ rel }}/api_calls.json">api_calls.json</a> (every request){% if doc.detailed %} · <a href="/e/{{ slug }}/file?path={{ rel }}/api_calls.csv">api_calls.csv</a> (every request, flat){% endif %} · <a href="/e/{{ slug }}/file?path={{ rel }}/api_calls_summary.csv">api_calls_summary.csv</a> (per operation){% if has_scan_log %} · <a href="/e/{{ slug }}/file?path={{ rel }}/scan.log">scan.log</a>{% endif %}</p>
 
 <h2>By operation <span class="muted">({{ doc.groups|length }}{% if errors_only %} with errors{% endif %})</span></h2>
 <div class="table-wrap flat"><table>
@@ -57,13 +57,41 @@
 
 <h2>Slowest {% if errors_only %}failed {% endif %}calls</h2>
 <div class="table-wrap flat"><table>
-  <thead><tr><th>Time (UTC)</th><th>Service · operation</th><th>Account · region</th><th class="num">Pages</th><th>Outcome</th><th class="num">Duration</th></tr></thead>
+  <thead><tr><th>Time</th><th>Service · operation</th><th>Resource</th><th>Account · region</th><th class="num">Pages</th><th>Outcome</th><th class="num">Duration</th></tr></thead>
   <tbody>
   {% for c in doc.slowest %}
-    <tr><td class="num">{{ c.ts[11:19] }}</td><td><code>{{ c.service }}:{{ c.operation }}</code></td>
+    <tr><td class="num">{{ c.ts_local[11:23] if c.ts_local else c.ts[11:19] ~ ' UTC' }}</td><td><code {% if c.cli %}title="{{ c.cli }}"{% endif %}>{{ c.service }}:{{ c.operation }}</code></td><td class="small">{{ c.resource or '-' }}</td>
       <td class="num">{{ c.account_id or '-' }} · {{ c.region or 'global' }}</td><td class="num">{{ c.pages }}</td>
       <td>{% if c.outcome == 'ok' %}<span class="tag good">ok</span>{% else %}<span class="tag bad">{{ c.outcome }}</span>{% endif %}</td>
       <td class="num">{{ c.duration_ms }} ms</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<h2 id="requests">Find requests <span class="muted">({{ doc.requests_matched }}{% if doc.requests_matched > doc.requests|length %}, first {{ doc.requests|length }} shown; the CSV has all{% endif %})</span></h2>
+{% if not doc.detailed %}<p class="muted small">This scan was logged by an older version without request details. Re-run the scan to record them.</p>{% endif %}
+<form method="get" class="filters" action="#requests">
+  <input type="hidden" name="run" value="{{ run }}">{% if errors_only %}<input type="hidden" name="errors" value="1">{% endif %}
+  <label>Service <select name="service"><option value="">all</option>{% for sv in doc.services %}<option {{ 'selected' if sv == service }}>{{ sv }}</option>{% endfor %}</select></label>
+  <label class="grow">Search <input name="q" value="{{ q }}" placeholder="bucket, role, host, request ID, parameter value"></label>
+  <button>Find</button>
+</form>
+<div class="table-wrap flat"><table>
+  <thead><tr><th class="num">#</th><th>Time</th><th>Service · operation</th><th>Resource</th><th>Request</th><th>Status</th><th>Request ID</th><th>CLI equivalent</th></tr></thead>
+  <tbody>
+  {% for c in doc.requests %}
+    <tr{% if c.outcome not in ('ok', 'retried') %} class="row-error"{% endif %}>
+      <td class="num">{{ c.seq or loop.index }}{% if c.page and c.page > 1 %}<br><span class="muted small">page {{ c.page }}</span>{% endif %}{% if c.attempt and c.attempt > 1 %}<br><span class="muted small">attempt {{ c.attempt }}</span>{% endif %}</td>
+      <td class="num small">{{ c.ts_local or c.ts }}</td>
+      <td><code>{{ c.service }}:{{ c.operation }}</code><br><span class="muted small">{{ c.account_id or '-' }} · {{ c.region or 'global' }}</span></td>
+      <td class="small">{{ c.resource or '-' }}</td>
+      <td class="small">{% if c.host %}<code>{{ c.http_method }} {{ c.host }}{{ c.path }}</code>{% else %}-{% endif %}</td>
+      <td>{% if c.outcome == 'ok' %}<span class="tag good">{{ c.http_status or 'ok' }}</span>{% elif c.outcome == 'retried' %}<span class="tag">{{ c.http_status }} retried</span>{% else %}<span class="tag bad">{{ c.http_status or '' }} {{ c.outcome }}</span>{% endif %}</td>
+      <td class="small"><code>{{ c.request_id or '-' }}</code></td>
+      <td class="small">{% if c.cli %}<code>{{ c.cli }}</code>{% else %}-{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="8" class="muted">No matching requests.</td></tr>
   {% endfor %}
   </tbody>
 </table></div>

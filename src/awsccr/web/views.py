@@ -215,9 +215,33 @@ def exposure(run: Path) -> dict[str, Any] | None:
 # ------------------------------------------------------------------ API calls (D-084)
 
 SLOWEST_SHOWN = 10
+REQUESTS_SHOWN = 500
+REQUEST_SEARCH_KEYS = ("resource", "host", "path", "request_id", "operation", "cli", "params")
 
 
-def api_calls(run: Path, errors_only: bool = False) -> dict[str, Any] | None:
+def find_requests(
+    calls: list[dict[str, Any]], q: str = "", service: str = "", errors_only: bool = False
+) -> tuple[list[dict[str, Any]], int]:
+    """Requests matching a service and free text (resource, host, request ID, params)."""
+    needle = q.strip().lower()
+    hits = [
+        c
+        for c in calls
+        if (not service or c.get("service") == service)
+        and (not errors_only or c.get("outcome") not in ("ok", "retried"))
+        and (
+            not needle
+            or any(
+                needle in json.dumps(c.get(k, ""), default=str).lower() for k in REQUEST_SEARCH_KEYS
+            )
+        )
+    ]
+    return hits[:REQUESTS_SHOWN], len(hits)
+
+
+def api_calls(
+    run: Path, errors_only: bool = False, q: str = "", service: str = ""
+) -> dict[str, Any] | None:
     """The run's AWS call log, rolled up per operation for the API calls tab."""
     path = run / "api_calls.json"
     if not path.is_file():
@@ -233,7 +257,7 @@ def api_calls(run: Path, errors_only: bool = False) -> dict[str, Any] | None:
         )  # fmt: skip
         g["calls"] += 1
         g["pages"] += int(c.get("pages") or 0)
-        g["errors"] += c.get("outcome") != "ok"
+        g["errors"] += c.get("outcome") not in ("ok", "retried")
         g["ms"] += int(c.get("duration_ms") or 0)
         g["slowest_ms"] = max(g["slowest_ms"], int(c.get("duration_ms") or 0))
         g["outcomes"].add(str(c.get("outcome")))
@@ -246,9 +270,14 @@ def api_calls(run: Path, errors_only: bool = False) -> dict[str, Any] | None:
     rows.sort(key=lambda g: (-g["errors"], -g["ms"], g["service"], g["operation"]))
     from awsccr.core.runner import api_call_stats
 
+    requests, matched = find_requests(calls, q, service, errors_only)
     return {
         "stats": api_call_stats(calls),
         "groups": rows,
+        "requests": requests,
+        "requests_matched": matched,
+        "services": sorted({str(c.get("service", "")) for c in calls}),
+        "detailed": any("params" in c for c in calls),
         "slowest": sorted(
             (c for c in calls if not errors_only or c.get("outcome") != "ok"),
             key=lambda c: -int(c.get("duration_ms") or 0),

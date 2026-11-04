@@ -327,7 +327,8 @@ def _free_text_left(obj: Any) -> bool:
 
 MASKED_SUFFIXES = (".json", ".csv")
 # Audit logs stay with the raw run only: agents do not need them (D-084).
-UNMASKED_FILES = frozenset({"api_calls.json", "api_calls_summary.csv"})
+# They hold real identifiers and exact request parameters (D-095): never masked or copied.
+UNMASKED_FILES = frozenset({"api_calls.json", "api_calls.csv", "api_calls_summary.csv"})
 
 
 @dataclass

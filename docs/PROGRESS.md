@@ -252,10 +252,12 @@
 | B1 | Defense evasion rules + detection posture (D-092) | done |
 | CL | Pentest checklist coverage (D-093) | done |
 | DL | Download everything zip, readable IST run labels, faster masking verify (D-094) | done, awaiting user check in the UI |
+| PT | Per-request API call log with exact params, host, request ID, CLI (purple team, D-095) | done; real read-only S3+IAM scan on `ayush-personal` ap-south-1 (2026-11-04): 35 requests, one per resource, all with account, caller ARN and request ID, no credentials |
 | F | Secrets checks (Lambda env, CFN params/outputs, Glue args, CodeBuild) | waiting on the user's tracker rows |
 
 ## Next action
 
+2026-11-04: D-094 (Download everything zip, IST run labels, masking verify speed-up) and D-095 (per-request call log) are built, 1,357 tests pass, uncommitted until the user approves. Next: user checks the UI (restart `awsccr serve`), optionally matches request IDs in CloudTrail event history, then a local commit.
 
 Feature batch: A-E, G, 7, 8, 12 the audit logs and the IAM speed-up are done (D-074 to D-088). Attack catalog step 1 is ready for review: `data/attack_catalog.yaml` and `docs/ATTACK_COVERAGE.md`; next the user picks the first build batch (rule_only gaps first, then the optional read-only attack pass). Next:
 1. Stop and ask: real read-only trial of the batch on profile `ayush-personal`, `ap-south-1` (diff of two scans, context, mutelist, exposure), and UI check on localhost. Organizations needs a management/delegated-admin profile named by the user.
