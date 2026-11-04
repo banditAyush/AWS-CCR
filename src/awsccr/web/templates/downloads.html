@@ -5,8 +5,10 @@
 <section class="card">
   <h2>Download everything <span class="muted">· one zip for the handover</span></h2>
   {% if latest %}
-  <p class="small">From the latest scan, <span title="{{ latest.name }}">{{ latest.name|run_label(runs) }}</span>: <strong>logs</strong> (scan log, API call log, command log), <strong>reports</strong> (executive HTML, Excel tracker, AI final report if exported), <strong>lists</strong> (inventory, summary, internet exposed resources, attack chain resources, attack paths and signals) and the raw scan output. Missing reports are generated first. It <strong>contains real identifiers</strong>.</p>
-  <form method="post" action="/e/{{ slug }}/bundle"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Download everything (.zip)</button></form>
+  <p class="small">Pick a scan (the latest by default). The zip has that scan's <strong>logs</strong> (scan log, API call log, command log), <strong>reports</strong> (executive HTML, Excel tracker; the AI final report only for the latest scan), <strong>lists</strong> (inventory, summary, internet exposed resources, attack chain resources, attack paths and signals) and the raw scan output. Missing reports are generated first. It <strong>contains real identifiers</strong>.</p>
+  <form method="post" action="/e/{{ slug }}/bundle" class="row"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Scan <select name="run">{% for r in runs|reverse %}<option value="{{ r }}" {{ 'selected' if loop.first }}>{{ r|run_label(runs) }}{{ ' (latest)' if loop.first }}</option>{% endfor %}</select></label>
+    <button>Download everything (.zip)</button></form>
   {% if bundles %}
   <ul class="files">{% for x in bundles %}<li><a href="/e/{{ slug }}/file?path=exports/{{ x }}">{{ x }}</a>{% if loop.first %} <span class="tag good">latest</span>{% endif %}</li>{% endfor %}</ul>
   {% endif %}

@@ -111,6 +111,8 @@ def _ensure(label: str, make: Callable[[], Path], missing: list[str]) -> Path | 
 def write_bundle(
     eng: eng_mod.Engagement, run_dir: Path, catalog: Any, target: Path | None = None
 ) -> BundleResult:
+    """Zip one scan's deliverables. AI final report exports are engagement-wide and
+    built from the latest scan, so they are only included for the latest scan."""
     from awsccr.reportcli import export_name
     from awsccr.reporting.excel_tracker import default_report_path, write_report
     from awsccr.reporting.html_report import write_report_html
@@ -153,9 +155,14 @@ def write_bundle(
         _ensure("Excel tracker", lambda: write_report(run_dir, catalog).path, result.missing)
     if xlsx.is_file():
         add(xlsx, f"reports/{xlsx.name}", "Excel tracker")
-    for p in sorted(exports.glob("findings_*")):
-        if p.is_file():
-            add(p, f"reports/{p.name}", p.name)
+    if eng.latest_run() == run_dir:
+        for p in sorted(exports.glob("findings_*")):
+            if p.is_file():
+                add(p, f"reports/{p.name}", p.name)
+    elif any(exports.glob("findings_*")):
+        result.missing.append(
+            "AI final report: left out, it was built from the latest scan, not this one"
+        )
 
     texts.append(("lists/inventory.csv", _inventory_csv(run_dir)))
     result.included.append("lists/inventory.csv")

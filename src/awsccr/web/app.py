@@ -921,15 +921,18 @@ def create_app(engagements_dir: Path) -> FastAPI:
         return go(f"/e/{slug}/downloads")
 
     @app.post("/e/{slug}/bundle")
-    def bundle(slug: str) -> Response:
-        """Everything for the handover in one zip (D-094), then download it."""
+    def bundle(slug: str, run: str = Form("")) -> Response:
+        """One scan's deliverables in one zip (D-094), then download it.
+
+        ``run`` picks a scan by folder name; empty means the latest.
+        """
         from awsccr.reporting.bundle import write_bundle
 
         eng = load(slug)
-        latest = eng.latest_run()
-        if latest is None:
+        rdir = run_dir(eng, run or None)
+        if rdir is None:
             raise HTTPException(400, "run a scan first")
-        result = write_bundle(eng, latest, default_catalog())
+        result = write_bundle(eng, rdir, default_catalog())
         return go(f"/e/{slug}/file?path=exports/{quote(result.path.name)}")
 
     @app.get("/e/{slug}/file")

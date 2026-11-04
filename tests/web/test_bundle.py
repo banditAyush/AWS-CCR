@@ -151,3 +151,32 @@ def test_bundle_needs_csrf_and_a_run(client: TestClient) -> None:
     slug = new_engagement(client)
     assert client.post(f"/e/{slug}/bundle", data={}).status_code == 403
     assert post(client, f"/e/{slug}/bundle").status_code == 400
+
+
+def test_bundle_for_a_chosen_older_scan(
+    client: TestClient, tmp_path: Path, session: AccountSession, ist: None
+) -> None:
+    slug, old = with_run(client, tmp_path, session)
+    eng = eng_of(tmp_path, slug)
+    new = synthetic_run(eng, session, mute=False, timestamp="20261104T080000Z")
+    (eng.path("exports") / "findings_20261104T090000Z.md").write_text("# findings\n")
+
+    r = post(client, f"/e/{slug}/bundle", run=old.name)
+    assert r.status_code == 303 and r.headers["location"].endswith(bundle_name(eng, old))
+    assert bundle_name(eng, old) != bundle_name(eng, new)  # each scan gets its own name
+    with zipfile.ZipFile(eng.path("exports") / bundle_name(eng, old)) as zf:
+        m = members(zf)
+        assert f"reports/executive_report_{old.name}.html" in m
+        assert not any(n.startswith("reports/findings_") for n in m)
+        readme = zf.read(m["README.txt"]).decode()
+        assert old.name in readme and "AI final report: left out" in readme
+
+    assert post(client, f"/e/{slug}/bundle").headers["location"].endswith(bundle_name(eng, new))
+    with zipfile.ZipFile(eng.path("exports") / bundle_name(eng, new)) as zf:
+        assert "reports/findings_20261104T090000Z.md" in members(zf)
+
+    assert post(client, f"/e/{slug}/bundle", run="20990101T000000Z").status_code == 404
+    page = client.get(f"/e/{slug}/downloads").text
+    assert (
+        f'<option value="{new.name}" selected>' in page and f'<option value="{old.name}" >' in page
+    )
