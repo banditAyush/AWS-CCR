@@ -253,12 +253,12 @@
 | CL | Pentest checklist coverage (D-093) | done |
 | DL | Download everything zip, readable IST run labels, faster masking verify (D-094) | done, awaiting user check in the UI |
 | PT | Per-request API call log with exact params, host, request ID, CLI (purple team, D-095) | done; real read-only S3+IAM scan on `ayush-personal` ap-south-1 (2026-11-04): 35 requests, one per resource, all with account, caller ARN and request ID, no credentials |
-| GUI | AI review end to end from the page: per-check redo, finding and backends editors, re-run merged into a full run, Claude Code agent team card (D-096) | done on a fake `claude`; live guardrail probe pending user approval |
+| GUI | AI review end to end from the page: per-check redo, finding and backends editors, re-run merged into a full run, Claude Code agent team card (D-096) | done; live guardrail probe passed, full agentic trial waiting on the masking decision |
 | F | Secrets checks (Lambda env, CFN params/outputs, Glue args, CodeBuild) | waiting on the user's tracker rows |
 
 ## Next action
 
-2026-11-06: D-096 is committed, 1,414 tests pass. **Before using the Agent team card on a client:** run the live guardrail probe (plan: `~/.claude/plans/tell-me-how-the-iridescent-petal.md`, Verification 4 and 5) on `trial-preview`, with the user's approval, because it uses Pro usage and sends masked trial data to Anthropic. Open for review: engagement folder names reach Anthropic unmasked (D-096). One full `pytest -n 2` run spun at 100% CPU on both workers for 20 minutes and was killed; the re-run passed in 7 minutes, cause unknown (that run crossed local midnight). If it recurs, use `-o faulthandler_timeout=100`.
+2026-11-06: D-096 is committed. Live guardrail probe passed on the copy `~/engagements/eng-gui-probe` (see D-096). **Waiting on the user:** the masking proposal in D-096 (`aws` as a real value fails every finding on `trial-preview`), then the full agentic trial on that copy. Open for review: engagement folder names reach Anthropic unmasked. One full `pytest -n 2` run spun at 100% CPU on both workers for 20 minutes and was killed; the re-run passed in 7 minutes, cause unknown (that run crossed local midnight). If it recurs, use `-o faulthandler_timeout=100`.
 
 2026-11-04: D-094 (Download everything zip, IST run labels, masking verify speed-up) and D-095 (per-request call log) are built, 1,357 tests pass, uncommitted until the user approves. Next: user checks the UI (restart `awsccr serve`), optionally matches request IDs in CloudTrail event history, then a local commit.
 

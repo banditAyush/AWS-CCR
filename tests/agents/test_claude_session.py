@@ -128,7 +128,11 @@ def test_arguments_and_environment_are_locked_down(
     assert pairs["--permission-mode"] == "dontAsk" and pairs["--permission-prompts"] == "none"
     assert pairs["--mcp-config"] == '{"mcpServers":{}}' and "--strict-mcp-config" in args
     assert pairs["--tools"] == "Agent,Bash,Read,Grep,Glob,Write,Edit"
-    assert pairs["--disallowedTools"] == "Bash(./ccr rerun *)"
+    # The rendered allow and deny rules are repeated: -p ignores an untrusted folder's allows.
+    allow = args[args.index("--allowedTools") + 1 : args.index("--disallowedTools")]
+    deny = args[args.index("--disallowedTools") + 1 :]
+    assert {"Agent", "Bash(./ccr *)", "Edit(/work/**)", "Read(/masked/**)"} <= set(allow)
+    assert {"Bash(./ccr rerun *)", "WebFetch", "Bash(curl *)", "Read(/vault/**)"} <= set(deny)
     assert "--resume" not in args and "--dangerously-skip-permissions" not in args
     env = seen["env"]
     assert not {
@@ -139,6 +143,21 @@ def test_arguments_and_environment_are_locked_down(
     } & set(env)
     assert env["LC_ALL"] == "C.UTF-8" and env["DISABLE_TELEMETRY"] == "1"
     assert env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] == "1"
+
+
+def test_init_accepts_the_name_claude_code_reports_for_agent(
+    eng: engagement.Engagement,
+) -> None:
+    tools = ["Task", "Bash", "Edit", "Glob", "Grep", "Read", "Write"]
+    assert cs.init_problems(init(eng, tools=tools), eng.root) == []
+
+
+def test_system_event_with_a_string_message_is_harmless(
+    eng: engagement.Engagement, fake: Fake
+) -> None:
+    denied = {"type": "system", "subtype": "permission_denied", "message": "no"}
+    fake.script(init(eng), denied, {"type": "user", "message": "text"}, success())
+    assert run(eng)[0].status == "done"
 
 
 def test_runs_in_its_own_process_group(eng: engagement.Engagement, fake: Fake) -> None:

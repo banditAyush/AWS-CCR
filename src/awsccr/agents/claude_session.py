@@ -33,7 +33,7 @@ import yaml
 
 from awsccr import engagement as eng_mod
 from awsccr.agents.backends import BackendConfig, BackendError, load_backends
-from awsccr.agents.render import AGENTS_DIR, CLAUDE_ENV, spec_sha256
+from awsccr.agents.render import AGENTS_DIR, CLAUDE_ENV, settings, spec_sha256
 from awsccr.agents.runner import (
     TRIAGE_STATUSES,
     RunnerError,
@@ -47,6 +47,7 @@ from awsccr.privacy.mask import text_problems, verify
 from awsccr.privacy.tokens import TokenMap
 
 ALLOWED_TOOLS = ("Agent", "Bash", "Read", "Grep", "Glob", "Write", "Edit")
+REPORTED_TOOLS = frozenset({*ALLOWED_TOOLS, "Task"})  # the init report calls Agent "Task"
 GUARDED_TOOLS = frozenset(ALLOWED_TOOLS) - {"Agent"}  # the hook's matcher in render.settings
 ENV_KEEP = frozenset(
     {"PATH", "HOME", "USER", "LOGNAME", "LANG", "LANGUAGE", "TERM", "TMPDIR", "CLAUDE_CONFIG_DIR"}
@@ -101,9 +102,12 @@ def build_args(claude: str, model: str = "", resume: str | None = None) -> list[
         "--permission-mode", "dontAsk",
         "--permission-prompts", "none",
         "--tools", ",".join(ALLOWED_TOOLS),
-        "--allowedTools", "Agent",
-        "--disallowedTools", "Bash(./ccr rerun *)",
     ]  # fmt: skip
+    # An untrusted folder's allow rules are ignored under -p, so nothing the team needs would
+    # run. Both lists go on the command line, from the same source as the rendered settings.
+    rules = settings()["permissions"]
+    args += ["--allowedTools", "Agent", *rules["allow"]]
+    args += ["--disallowedTools", "Bash(./ccr rerun *)", *rules["deny"]]
     if model:
         args += ["--model", model]
     if resume:
@@ -114,7 +118,7 @@ def build_args(claude: str, model: str = "", resume: str | None = None) -> list[
 def init_problems(event: dict[str, Any], root: Path) -> list[str]:
     """What is wrong with the session Claude Code says it started; empty means go on."""
     problems = []
-    extra = sorted(set(event.get("tools") or []) - set(ALLOWED_TOOLS))
+    extra = sorted(set(event.get("tools") or []) - REPORTED_TOOLS)
     if extra:
         problems.append(f"unexpected tools available: {', '.join(extra)}")
     if not event.get("tools"):
@@ -334,7 +338,7 @@ def describe_tool(block: dict[str, Any], root: Path) -> str:
     data = block.get("input") or {}
     if name == "Bash":
         detail = str(data.get("command", ""))
-    elif name == "Agent":
+    elif name in ("Agent", "Task"):
         detail = " ".join(str(data[k]) for k in ("subagent_type", "description") if data.get(k))
     else:
         detail = _short_path(str(data.get("file_path") or data.get("path") or ""), root)
@@ -344,7 +348,8 @@ def describe_tool(block: dict[str, Any], root: Path) -> str:
 
 
 def _blocks(event: dict[str, Any]) -> list[dict[str, Any]]:
-    content = (event.get("message") or {}).get("content")
+    message = event.get("message")  # some system events carry a plain string here
+    content = message.get("content") if isinstance(message, dict) else None
     return [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
 
 
