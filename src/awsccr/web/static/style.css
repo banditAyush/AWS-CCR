@@ -396,3 +396,14 @@ details.res.ap { box-shadow: inset 3px 0 0 var(--sev, var(--line-2)); }
 .ap-detection p { margin: 0 0 4px; }
 .ap-seen-by { margin: 0 0 4px; padding-left: 18px; }
 .api-err { color: var(--error-ink); }
+
+/* Finding editor and per-check actions (D-096) */
+.finding-edit { display: grid; gap: 14px; }
+.finding-edit label { display: grid; gap: 6px; }
+.finding-edit fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 12px; }
+.step-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 10px; }
+@media (max-width: 720px) { .step-row { grid-template-columns: minmax(0, 1fr); } }
+.finding-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-block: 10px; }
+form.redo { display: inline-flex; gap: 6px; align-items: center; }
+form.redo select { max-width: 160px; }
+pre.notes { white-space: pre-wrap; overflow-wrap: anywhere; }

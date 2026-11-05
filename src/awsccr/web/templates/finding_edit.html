@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Edit finding <code>{{ check_id }}</code></h1>
+<p class="lede">You are editing the masked working copy. Use tokens such as <code>S3-BUCKET-1</code>; real identifiers are refused and come back when you export. Saving keeps the old version in <code>work/history</code> and clears the QA verdict.</p>
+{% if problems %}
+<div class="alert">Not saved. Fix these and save again:
+  <ul class="problems">{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+<form method="post" action="/e/{{ slug }}/ai/finding/{{ check_id }}/edit" class="card finding-edit">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Finding title <input name="finding_title" value="{{ values.get('finding_title', '') }}"></label>
+  <label>Potential impact
+    <select name="potential_impact">
+      {% for i in impacts|reverse %}<option {{ 'selected' if values.get('potential_impact') == i }}>{{ i }}</option>{% endfor %}
+    </select></label>
+  <label>Description <textarea name="description" rows="5">{{ values.get('description', '') }}</textarea></label>
+  <label>Affected parameters <span class="muted small">one per line</span>
+    <textarea name="affected_parameters" rows="3">{{ (values.get('affected_parameters') or [])|join('\n') }}</textarea></label>
+  <label>Affected resources <span class="muted small">one per line, as listed in the check's output</span>
+    <textarea name="affected_resources" rows="4">{{ (values.get('affected_resources') or [])|join('\n') }}</textarea></label>
+  <label>Business risk <textarea name="business_risk" rows="4">{{ values.get('business_risk', '') }}</textarea></label>
+  <label>Technical risk <textarea name="technical_risk" rows="4">{{ values.get('technical_risk', '') }}</textarea></label>
+  <label>Remediation <textarea name="remediation" rows="4">{{ values.get('remediation', '') }}</textarea></label>
+  <fieldset>
+    <legend>Steps to reproduce <span class="muted small">leave a row blank to drop it; commands must be read-only AWS CLI</span></legend>
+    {% for step in steps %}
+    <div class="step-row">
+      <label>Step {{ loop.index }} <input name="step_description" value="{{ step.get('description') or '' }}"></label>
+      <label>Command <input name="step_command" value="{{ step.get('command') or '' }}" spellcheck="false"></label>
+    </div>
+    {% endfor %}
+  </fieldset>
+  <div class="row"><button>Save finding</button> <a href="/e/{{ slug }}/ai#f-{{ check_id }}">Cancel</a></div>
+</form>
+{% endblock %}

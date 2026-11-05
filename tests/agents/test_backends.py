@@ -9,7 +9,16 @@ from typing import Any
 import httpx
 import pytest
 
-from awsccr.agents.backends import BackendConfig, BackendError, Message, load_backends, make_backend
+from awsccr.agents.backends import (
+    BackendConfig,
+    BackendError,
+    Message,
+    load_backends,
+    location_problems,
+    make_backend,
+    parse_backends,
+    private_host,
+)
 from awsccr.agents.backends import base as backend_base
 
 FAKE_KEY = "test-key-not-real"  # pragma: allowlist secret
@@ -134,3 +143,45 @@ def test_template_and_config_errors(tmp_path: Path) -> None:
     bad.write_text("backends:\n  x:\n    type: openai_compatible\n    api_key: oops\n")
     with pytest.raises(BackendError, match="unknown keys api_key"):
         load_backends(bad)
+
+
+def test_parse_refuses_keys_bad_yaml_and_wrong_shapes() -> None:
+    with pytest.raises(BackendError, match="unknown keys api_key"):
+        parse_backends(
+            "backends:\n  x:\n    type: anthropic\n    model: m\n    base_url: https://a\n"
+            "    api_key: not-real\n"  # pragma: allowlist secret
+        )
+    with pytest.raises(BackendError, match="not valid YAML at line"):
+        parse_backends("backends: [\n")
+    for text in ("- a\n", "backends: 3\n", "backends:\n  x: 3\n", "defaults: 3\n"):
+        with pytest.raises(BackendError):
+            parse_backends(text)
+    with pytest.raises(BackendError, match="type is required"):
+        parse_backends("backends:\n  x:\n    model: m\n")
+    with pytest.raises(BackendError, match="always sends data to the cloud"):
+        parse_backends("backends:\n  x:\n    type: claude_code\n    data_location: local\n")
+
+
+@pytest.mark.parametrize(
+    ("url", "private"),
+    [
+        ("http://localhost:11434/v1", True),
+        ("http://127.0.0.1:8000/v1", True),
+        ("http://10.1.2.3/v1", True),
+        ("http://gpu.local/v1", True),
+        ("https://api.openai.com/v1", False),
+        ("http://8.8.8.8/v1", False),
+        ("http://localhost.example.com/v1", False),
+        ("", False),
+    ],
+)
+def test_private_host(url: str, private: bool) -> None:
+    assert private_host(url) is private
+
+
+def test_location_problems_flags_fake_local() -> None:
+    conf = parse_backends(
+        "backends:\n  x:\n    type: openai_compatible\n    model: m\n"
+        "    base_url: https://api.openai.com/v1\n    data_location: local\n"
+    )
+    assert "x" in location_problems(conf)[0]

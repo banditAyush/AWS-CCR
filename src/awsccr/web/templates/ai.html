@@ -1,10 +1,21 @@
 {% extends "base.html" %}
 {% macro impact(level) -%}<span class="impact i-{{ level|lower }}">{{ level }}</span>{%- endmacro %}
+{% macro redo(stage, check_id, label, confirm='') -%}
+<form method="post" action="/e/{{ slug }}/ai/run" class="inline redo">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="stage" value="{{ stage }}"><input type="hidden" name="check_id" value="{{ check_id }}">
+  <select name="backend" aria-label="Backend for {{ label }} {{ check_id }}">
+    {% for b in backends if b.cfg.type != 'claude_code' %}
+    <option value="{{ b.name }}" {{ 'selected' if defaults.get(stage) == b.name }} {{ 'disabled' if not b.usable }}>{{ b.name }}</option>
+    {% endfor %}
+  </select>
+  <button class="secondary small" {{ 'disabled' if ai_job and ai_job.status == 'running' }} {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>{{ label }}</button>
+</form>
+{%- endmacro %}
 {% block content %}
 <h1>AI review</h1>
 <p class="lede">Agents and models work on pseudonymised data only. You approve every triage decision and review every finding before export.</p>
 <nav class="svc-tabs" aria-label="Sections">
-  <a href="#final">Final report</a><a href="#ready">Readiness</a><a href="#models">Models</a>
+  <a href="#final">Final report</a><a href="#ready">Readiness</a><a href="#rerun">Re-run</a><a href="#models">Models</a>
   <a href="#triage">Triage{% if pending %}<span class="v">{{ pending }}</span>{% endif %}</a>
   <a href="#findings">Findings <span class="muted">{{ findings|length }}</span></a>
 </nav>
@@ -98,6 +109,19 @@
   </div>
 </section>
 
+<section class="card" id="rerun">
+  <h2>Re-run checks <span class="muted">· your decision, no model involved</span></h2>
+  {% if error_checks %}<p>{{ error_checks|length }} check(s) ended in error in the latest scan.</p>{% else %}<p class="muted">No checks ended in error in the latest scan.</p>{% endif %}
+  {% if operator_notes %}<details class="res" open><summary>The operator's notes (<code>work/operator.md</code>)</summary><pre class="notes">{{ operator_notes }}</pre></details>{% endif %}
+  {% if can_capture %}
+  <form method="post" action="/e/{{ slug }}/ai/rerun" class="approve">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="grow">Check IDs <input name="checks" value="{{ error_checks|join(', ') }}" placeholder="IAM-04, S3-03" spellcheck="false"></label>
+    <button class="secondary" {{ 'disabled' if ai_job and ai_job.status == 'running' }} data-confirm="Run these checks against account {{ access.identity.Account }}? The result is merged into a new full run.">Re-run</button>
+  </form>
+  {% else %}<p class="small"><a href="/e/{{ slug }}/access">Connect and confirm AWS access</a> in this session to re-run checks. Organization connections re-run from the Run page.</p>{% endif %}
+</section>
+
 <section class="card" id="models">
   <h2>Models <span class="muted">· structured mode, any backend</span></h2>
   {% if config_error %}<p class="alert">backends.yaml: {{ config_error }}</p>{% else %}
@@ -138,11 +162,19 @@
         <option value="{{ b.name }}" {{ 'selected' if defaults.get(stage) == b.name }} {{ 'disabled' if not b.usable }}>{{ b.name }}{{ ' (not allowed)' if not b.usable }}</option>
         {% endfor %}
       </select>
+      {% if stage == 'triage' %}<label class="small"><input type="checkbox" name="include_muted" value="1"> Include checks that are fully accepted risks</label>{% endif %}
       <button {{ 'disabled' if ai_job and ai_job.status == 'running' }}>{{ buttons[stage] }}</button>
     </form>
     {% endfor %}
   </div>
   {% endif %}
+  <details class="res"><summary>Edit model settings (<code>backends.yaml</code>)</summary>
+    <p class="muted small">Change model names, URLs and stage defaults for this client. API keys never go here: name a variable in <code>api_key_env</code> and export it before starting the UI. An invalid file is not saved.</p>
+    <form method="post" action="/e/{{ slug }}/ai/backends"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <textarea name="text" rows="24" spellcheck="false" aria-label="backends.yaml">{{ backends_yaml }}</textarea>
+      <div class="row"><button class="secondary">Save settings</button></div>
+    </form>
+  </details>
 </section>
 
 <section class="card" id="triage">
@@ -159,7 +191,9 @@
       {% if r.triage %}<span class="tag dec-{{ r.triage.decision }}">{{ r.triage.decision|replace('_', ' ') }}</span>{{ impact(r.triage.potential_impact) }}<span class="muted small">confidence {{ r.triage.confidence }}</span>{% endif %}
       <span class="state-pill">{{ r.state }}</span>
     </summary>
-    {% if r.problem %}<p class="alert">{{ r.problem }}</p>{% else %}
+    {% if r.problem %}<p class="alert">{{ r.problem }}</p>
+    <div class="row">{{ redo('triage', r.check_id, 'Re-triage') }}</div>
+    {% else %}
     <p>{{ r.triage.justification }}</p>
     {% if r.triage.rating_condition %}<p class="small"><span class="muted">Rating row:</span> {{ r.triage.rating_condition }}</p>{% endif %}
     {% if r.triage.evidence_refs %}<p class="small"><span class="muted">Evidence:</span> {% for e in r.triage.evidence_refs %}<code>{{ e }}</code> {% endfor %}</p>{% endif %}
@@ -183,6 +217,7 @@
       <button name="status" value="approved">Approve</button>
       <button name="status" value="rejected" class="secondary">Reject</button>
     </form>
+    <div class="row">{{ redo('triage', r.check_id, 'Re-triage', 'Ask the model again? The current decision goes to history' ~ (' and your approval is cleared.' if r.approval else '.')) }}</div>
     {% endif %}
   </details>
   {% endfor %}
@@ -198,14 +233,24 @@
   </div>
   {% for f in findings %}
   <article class="finding" id="f-{{ f.check_id }}">
-    {% if f.problem %}<p class="alert"><code>{{ f.check_id }}</code> {{ f.problem }}</p>{% else %}
+    {% if f.problem %}<p class="alert"><code>{{ f.check_id }}</code> {{ f.problem }}</p>
+    <div class="row finding-actions"><a href="/e/{{ slug }}/ai/finding/{{ f.check_id }}/edit">Edit</a>
+      <form method="post" action="/e/{{ slug }}/ai/finding/{{ f.check_id }}/remove" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary small" data-confirm="Take {{ f.check_id }} out of the report? It is kept in work/history.">Remove finding</button></form></div>
+    {% else %}
     <header>
       <div><code>{{ f.check_id }}</code> {{ impact(f.finding.potential_impact) }}
         {% if f.qa %}<span class="tag {{ 'good' if f.qa.verdict == 'pass' else 'bad' }}">QA {{ f.qa.verdict }}</span>{% else %}<span class="tag">QA pending</span>{% endif %}
         {% if f.evidence %}{% set got = f.evidence.get('ok', 0) + f.evidence.get('error', 0) %}<span class="tag {{ 'good' if got and not f.evidence.get('manual') and not f.evidence.get('refused') else '' }}">evidence {{ got }}/{{ f.evidence.values()|sum }}{% if f.evidence.get('manual') %}, {{ f.evidence.manual }} manual{% endif %}</span>{% endif %}</div>
       <button type="button" class="secondary small" data-copy="{{ f.text }}">Copy finding</button>
     </header>
+    {% if f.problems %}<div class="alert">This blocks export:<ul class="problems">{% for p in f.problems %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
     {% if f.qa and f.qa.issues %}<ul class="problems">{% for i in f.qa.issues %}<li>{{ i }}</li>{% endfor %}</ul>{% endif %}
+    <div class="row finding-actions">
+      {% if not real %}<a href="/e/{{ slug }}/ai/finding/{{ f.check_id }}/edit">Edit</a>{% endif %}
+      {% if f.approved %}{{ redo('write', f.check_id, 'Redraft', 'Draft this finding again? The current text goes to history and its QA verdict is cleared.') }}{% endif %}
+      {{ redo('qa', f.check_id, 'Re-run QA') }}
+      <form method="post" action="/e/{{ slug }}/ai/finding/{{ f.check_id }}/remove" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary small" data-confirm="Take {{ f.check_id }} out of the report? It is kept in work/history.">Remove finding</button></form>
+    </div>
     <dl class="fields">
       {% for label, value in f.fields %}
       <dt>{{ label }}</dt>

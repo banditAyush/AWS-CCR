@@ -196,3 +196,155 @@ def test_final_report_card_downloads_and_capture(
     assert "Copy all" in page and "LoggingEnabled" in page and REAL_BUCKET in page
     downloads = client.get("/e/acme/downloads").text
     assert "Final report" in downloads and "findings_" in downloads and "latest" in downloads
+
+
+# --------------------------------------------------------------------- GUI fixes (D-096)
+
+
+def write_finding(eng: engagement.Engagement, **over: Any) -> Path:
+    write_triage(eng)
+    folder = eng.path("report") / "findings"
+    folder.mkdir(exist_ok=True)
+    path = folder / "S3-03.json"
+    path.write_text(json.dumps(finding(**over)))
+    return path
+
+
+def edit_form(**over: Any) -> dict[str, Any]:
+    base = finding()
+    form = {k: base[k] for k in ("finding_title", "potential_impact", "description",
+                                 "business_risk", "technical_risk", "remediation")}  # fmt: skip
+    form |= {
+        "affected_parameters": "LoggingEnabled = absent\n\n",
+        "affected_resources": "S3-BUCKET-1\n",
+        "step_description": ["Read the bucket logging configuration.", ""],
+        "step_command": [base["steps_to_reproduce"][0]["command"], ""],
+    }
+    return form | over
+
+
+def test_edit_finding_keeps_history_and_clears_qa(
+    client: TestClient, eng: engagement.Engagement
+) -> None:
+    path = write_finding(eng)
+    post(client, "/e/acme/ai/approve-all")
+    qa = eng.path("work") / "qa.json"
+    qa.write_text(json.dumps({"items": [{"check_id": "S3-03", "verdict": "pass", "issues": []}]}))
+    form = client.get("/e/acme/ai/finding/S3-03/edit").text
+    assert "S3 server access logging disabled" in form and 'name="step_command"' in form
+
+    r = post(client, "/e/acme/ai/finding/S3-03/edit", **edit_form(finding_title="A better title"))
+    assert r.status_code == 303 and "QA" in r.headers["location"]
+    saved = json.loads(path.read_text())
+    assert saved["finding_title"] == "A better title"
+    assert saved["affected_parameters"] == ["LoggingEnabled = absent"]
+    assert len(saved["steps_to_reproduce"]) == 1  # the blank row was dropped
+    assert json.loads(qa.read_text())["items"] == []
+    assert list((eng.path("work") / "history").glob("finding-S3-03-*.json"))
+
+
+@pytest.mark.parametrize(
+    ("over", "expected"),
+    [
+        ({"finding_title": f"Logging off on {REAL_BUCKET}"}, "real identifier"),
+        ({"description": "See account 123456789012 for this problem."}, "account ID"),
+        ({"step_command": ["aws s3api delete-bucket --bucket S3-BUCKET-1", ""]}, "read-only"),
+        ({"step_command": ["aws s3 ls; rm -rf /", ""]}, "shell operators"),
+        ({"affected_resources": "S3-BUCKET-99"}, "not a resource of this check"),
+        ({"potential_impact": "Low"}, "!= approved"),
+        ({"description": "short"}, "description"),
+    ],
+)
+def test_edit_refuses_bad_findings_and_keeps_the_text(
+    client: TestClient, eng: engagement.Engagement, over: dict[str, Any], expected: str
+) -> None:
+    path = write_finding(eng)
+    post(client, "/e/acme/ai/approve-all")
+    before = path.read_text()
+    r = post(client, "/e/acme/ai/finding/S3-03/edit", **edit_form(**over))
+    assert r.status_code == 200 and "Not saved" in r.text and expected in r.text
+    assert path.read_text() == before
+    assert not (eng.path("work") / "history").exists()
+
+
+def test_remove_finding_moves_it_to_history(client: TestClient, eng: engagement.Engagement) -> None:
+    path = write_finding(eng)
+    post(client, "/e/acme/ai/approve", check_id="S3-03", status="rejected")
+    page = client.get("/e/acme/ai").text
+    assert "This blocks export" in page and "no approved triage" in page
+    assert "Redraft" not in page  # the runner would refuse a rejected item
+    assert "export" in post(client, "/e/acme/ai/export").headers["location"].lower()
+
+    assert post(client, "/e/acme/ai/finding/S3-03/remove").status_code == 303
+    assert not path.exists()
+    assert list((eng.path("work") / "history").glob("finding-S3-03-*.json"))
+    assert "This blocks export" not in client.get("/e/acme/ai").text
+
+
+@pytest.mark.parametrize("bad", ["..%2F..%2Fx", "s3-03", "S3-3"])
+def test_finding_routes_refuse_other_paths(client: TestClient, bad: str) -> None:
+    assert client.get(f"/e/acme/ai/finding/{bad}/edit").status_code == 404
+    assert post(client, f"/e/acme/ai/finding/{bad}/remove").status_code == 404
+
+
+def test_redo_buttons_run_only_that_check(
+    client: TestClient, eng: engagement.Engagement, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_finding(eng)
+    post(client, "/e/acme/ai/approve-all")
+    page = client.get("/e/acme/ai").text
+    assert "Re-triage" in page and "Redraft" in page and "Re-run QA" in page
+    seen: list[Any] = []
+
+    def fake(state: Any, slug: str, e: Any, stage: str, backend: str, *rest: Any) -> None:
+        seen.append((stage, backend, *rest))
+
+    monkeypatch.setattr("awsccr.web.app.start_ai_job", fake)
+    assert post(client, "/e/acme/ai/run", stage="write", backend="ollama",
+                check_id="S3-03").status_code == 303  # fmt: skip
+    post(client, "/e/acme/ai/run", stage="triage", backend="ollama", include_muted="1")
+    assert seen == [("write", "ollama", ["S3-03"], False), ("triage", "ollama", None, True)]
+    r = post(client, "/e/acme/ai/run", stage="write", backend="ollama", check_id="../x")
+    assert r.status_code == 400
+    r = post(client, "/e/acme/ai/run", stage="write", backend="openai", check_id="S3-03")
+    assert "not" in r.headers["location"] and "allowed" in r.headers["location"]
+    assert len(seen) == 2
+
+
+def test_backends_editor(client: TestClient, eng: engagement.Engagement) -> None:
+    path = eng.root / "backends.yaml"
+    before = path.read_text()
+    assert "Edit model settings" in client.get("/e/acme/ai").text
+    fake_local = before.replace("data_location: cloud\n    temperature: null  # some",
+                                "data_location: local\n    temperature: null  # some")  # fmt: skip
+    assert fake_local != before
+    for bad in ("backends: [\n", before.replace("seed: 7", "api_key: x", 1), fake_local):
+        r = post(client, "/e/acme/ai/backends", text=bad)
+        assert "not%20saved" in r.headers["location"] or "not+saved" in r.headers["location"]
+        assert path.read_text() == before
+    changed = before.replace("qwen2.5:14b-instruct", "llama3:8b")
+    r = post(client, "/e/acme/ai/backends", text=changed)
+    assert "saved" in r.headers["location"] and "not" not in r.headers["location"]
+    assert path.read_text() == changed
+    assert "llama3:8b" in client.get("/e/acme/ai").text
+
+
+def test_rerun_needs_confirmed_access_and_valid_ids(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert "Connect and confirm AWS access" in client.get("/e/acme/ai").text
+    assert "/access" in post(client, "/e/acme/ai/rerun", checks="IAM-07").headers["location"]
+    state = client.app.state.ccr  # type: ignore[attr-defined]
+
+    class Fake:
+        confirmed = True
+        org = None
+        identity = {"Account": "123456789012"}  # noqa: RUF012
+
+    state.access["acme"] = Fake()
+    seen: list[Any] = []
+    monkeypatch.setattr("awsccr.web.app.start_rerun_job", lambda s, slug, e, ids: seen.append(ids))
+    assert "err=" in post(client, "/e/acme/ai/rerun", checks="").headers["location"]
+    assert "err=" in post(client, "/e/acme/ai/rerun", checks="bad id!").headers["location"]
+    assert post(client, "/e/acme/ai/rerun", checks="s3-03, IAM-07 s3-03").status_code == 303
+    assert seen == [["IAM-07", "S3-03"]]

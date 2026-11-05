@@ -16,7 +16,7 @@ import zipfile
 from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 from urllib.parse import quote, urlencode
 
 import boto3
@@ -47,6 +47,7 @@ from awsccr.web.state import (
     Job,
     start_ai_job,
     start_evidence_job,
+    start_rerun_job,
     start_scan,
 )
 
@@ -182,6 +183,7 @@ def create_app(engagements_dir: Path) -> FastAPI:
             "attack_signals.html": "results",
             "api_calls.html": "results",
             "inventory.html": "results",
+            "finding_edit.html": "ai",
         }.get(name, name.removesuffix(".html"))
         return templates.TemplateResponse(request, name, {"slug": slug, "step": step, **ctx})
 
@@ -758,6 +760,8 @@ def create_app(engagements_dir: Path) -> FastAPI:
             findings=findings, real=bool(real), msg=msg, err=err, xmsg=xmsg, xerr=xerr,
             final=final,
             preview=preview, preview_text=preview_text,
+            backends_yaml=ai.backends_text(eng), error_checks=ai.error_checks(eng),
+            operator_notes=ai.operator_notes(eng),
             # Evidence commands run with one account's credentials: not for organizations.
             can_capture=bool(access and access.confirmed and access.org is None),
         )  # fmt: skip
@@ -792,20 +796,131 @@ def create_app(engagements_dir: Path) -> FastAPI:
             return go(f"/e/{slug}/ai?err={quote(str(exc))}")
         return go(f"/e/{slug}/ai#models")
 
+    @app.post("/e/{slug}/ai/backends")
+    def ai_backends(slug: str, text: str = Form(...)) -> Response:
+        try:
+            ai.save_backends(load(slug), text)
+        except BackendError as exc:
+            return go(f"/e/{slug}/ai?err={quote('backends.yaml not saved: ' + str(exc))}#models")
+        return go(f"/e/{slug}/ai?msg=backends.yaml+saved#models")
+
     @app.post("/e/{slug}/ai/run")
-    def ai_run(slug: str, stage: str = Form(...), backend: str = Form(...)) -> Response:
+    def ai_run(
+        slug: str,
+        stage: str = Form(...),
+        backend: str = Form(...),
+        check_id: str = Form(""),
+        include_muted: str = Form(""),
+    ) -> Response:
         eng = load(slug)
+        back = (
+            "#findings" if check_id and stage != "triage" else "#triage" if check_id else "#models"
+        )
         job = state.ai_jobs.get(slug)
         if job and job.status == "running":
-            return go(f"/e/{slug}/ai?err=A+model+run+is+already+in+progress#models")
+            return go(f"/e/{slug}/ai?err=A+model+run+is+already+in+progress{back}")
         if stage not in ai.STAGE_ROLE:
             raise HTTPException(400, "unknown stage")
+        if check_id and not ai.CHECK_ID_RE.match(check_id):
+            raise HTTPException(400, "not a check ID")
         try:
             check_policy(eng, load_backends(backends_path(eng)).get(backend, stage))
         except (RunnerError, BackendError) as exc:
-            return go(f"/e/{slug}/ai?err={quote(str(exc))}#models")
-        start_ai_job(state, slug, eng, stage, backend)
+            return go(f"/e/{slug}/ai?err={quote(str(exc))}{back}")
+        checks = [check_id] if check_id else None
+        start_ai_job(state, slug, eng, stage, backend, checks, bool(include_muted))
         return go(f"/e/{slug}/ai#job")
+
+    @app.post("/e/{slug}/ai/rerun")
+    def ai_rerun(slug: str, checks: str = Form("")) -> Response:
+        eng = load(slug)
+        access = state.access.get(slug)
+        if not access or not access.confirmed:
+            return go(f"/e/{slug}/access")
+        if access.org is not None:
+            msg = quote("Re-runs need a single-account connection, not an organization")
+            return go(f"/e/{slug}/ai?err={msg}#rerun")
+        job = state.ai_jobs.get(slug)
+        if job and job.status == "running":
+            return go(f"/e/{slug}/ai?err=Another+job+is+already+running#rerun")
+        wanted = sorted({c.strip().upper() for c in re.split(r"[,\s]+", checks) if c.strip()})
+        if not wanted or not all(ai.CHECK_ID_RE.match(c) for c in wanted):
+            return go(f"/e/{slug}/ai?err=Give+one+or+more+check+IDs,+such+as+IAM-04#rerun")
+        start_rerun_job(state, slug, eng, wanted)
+        return go(f"/e/{slug}/ai#job")
+
+    def finding_form(
+        request: Request,
+        slug: str,
+        check_id: str,
+        values: dict[str, Any],
+        problems: list[str] | None = None,
+    ) -> Response:
+        steps = list(values.get("steps_to_reproduce") or [])
+        steps += [{"description": "", "command": ""}] * 3  # spare rows, blank ones are dropped
+        return page(
+            request, "finding_edit.html", slug,
+            check_id=check_id, values=values, steps=steps, problems=problems or [],
+            impacts=list(IMPACT_ORDER),
+        )  # fmt: skip
+
+    @app.get("/e/{slug}/ai/finding/{check_id}/edit")
+    def ai_finding_edit(request: Request, slug: str, check_id: str) -> Response:
+        try:
+            values = ai.load_finding(load(slug), check_id)
+        except ValueError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        return finding_form(request, slug, check_id, values)
+
+    @app.post("/e/{slug}/ai/finding/{check_id}/edit")
+    def ai_finding_save(
+        request: Request,
+        slug: str,
+        check_id: str,
+        finding_title: str = Form(""),
+        potential_impact: str = Form(""),
+        description: str = Form(""),
+        business_risk: str = Form(""),
+        technical_risk: str = Form(""),
+        remediation: str = Form(""),
+        affected_parameters: str = Form(""),
+        affected_resources: str = Form(""),
+        step_description: Annotated[list[str] | None, Form()] = None,
+        step_command: Annotated[list[str] | None, Form()] = None,
+    ) -> Response:
+        eng = load(slug)
+        data = ai.build_finding(
+            check_id,
+            {
+                "finding_title": finding_title,
+                "potential_impact": potential_impact,
+                "description": description,
+                "business_risk": business_risk,
+                "technical_risk": technical_risk,
+                "remediation": remediation,
+            },
+            affected_parameters,
+            affected_resources,
+            step_description or [],
+            step_command or [],
+        )
+        try:
+            ai.save_finding(eng, check_id, data)
+        except ai.FindingEditError as exc:
+            return finding_form(request, slug, check_id, data, exc.problems)
+        except ValueError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        msg = quote(f"{check_id} saved. Its QA verdict was cleared: run QA again.")
+        return go(f"/e/{slug}/ai?msg={msg}#f-{check_id}")
+
+    @app.post("/e/{slug}/ai/finding/{check_id}/remove")
+    def ai_finding_remove(slug: str, check_id: str) -> Response:
+        try:
+            ai.remove_finding(load(slug), check_id)
+        except ValueError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        msg = quote(f"{check_id} removed from the report (kept in work/history).")
+        return go(f"/e/{slug}/ai?msg={msg}#findings")
 
     @app.get("/e/{slug}/ai/events")
     async def ai_events(slug: str) -> StreamingResponse:

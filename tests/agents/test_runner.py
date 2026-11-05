@@ -209,3 +209,51 @@ def test_triage_skips_fully_muted_checks_unless_included(
     assert cli.main([*argv, "--include-muted"]) == 0
     assert "S3-03" in capsys.readouterr().out
     assert (eng.path("work") / "triage" / "S3-03.json").is_file()
+
+
+def test_redo_clears_what_the_old_output_justified(eng: engagement.Engagement) -> None:
+    """A new triage voids its approval; a new finding voids its QA verdict (D-096)."""
+    folder = eng.path("work") / "triage"
+    folder.mkdir(exist_ok=True)
+    (folder / "S3-03.json").write_text(json.dumps(triage(justification="The old decision text.")))
+    (folder / "IAM-07.json").write_text(json.dumps(triage(check_id="IAM-07")))
+    approvals = eng.path("work") / "approvals.json"
+    keep = {"status": "approved", "rating_condition": "Bucket is public", "note": ""}
+    approvals.write_text(json.dumps({"S3-03": keep, "IAM-07": {"status": "rejected"}}))
+
+    results = run_stage(eng, "triage", "ollama", checks=["S3-03"],
+                        transport=Model(triage()).transport)  # fmt: skip
+    assert results[0].ok
+    assert set(json.loads(approvals.read_text())) == {"IAM-07"}
+    history = list((eng.path("work") / "history").glob("triage-S3-03-*.json"))
+    assert len(history) == 1 and "old decision" in history[0].read_text()
+
+    approvals.write_text(json.dumps({"S3-03": keep}))
+    findings = eng.path("report") / "findings"
+    findings.mkdir(exist_ok=True)
+    (findings / "S3-03.json").write_text(json.dumps(finding(finding_title="The old title")))
+    qa = eng.path("work") / "qa.json"
+    qa.write_text(json.dumps({"items": [
+        {"check_id": "S3-03", "verdict": "pass", "issues": []},
+        {"check_id": "IAM-07", "verdict": "pass", "issues": []},
+    ]}))  # fmt: skip
+    steps = [{"description": "Check logging", "command": S3_CMD}]
+    model = Model(finding(steps_to_reproduce=steps))
+    results = run_stage(eng, "write", "ollama", checks=["S3-03"], transport=model.transport)
+    assert results[0].ok, results[0].problems
+    assert [i["check_id"] for i in json.loads(qa.read_text())["items"]] == ["IAM-07"]
+    history = list((eng.path("work") / "history").glob("finding-S3-03-*.json"))
+    assert len(history) == 1 and "The old title" in history[0].read_text()
+
+
+def test_failed_redo_keeps_everything(eng: engagement.Engagement) -> None:
+    folder = eng.path("work") / "triage"
+    folder.mkdir(exist_ok=True)
+    (folder / "S3-03.json").write_text(json.dumps(triage()))
+    approvals = eng.path("work") / "approvals.json"
+    approvals.write_text(json.dumps({"S3-03": {"status": "approved"}}))
+    model = Model("not json", "{}", "nope")
+    results = run_stage(eng, "triage", "ollama", checks=["S3-03"], transport=model.transport)
+    assert not results[0].ok
+    assert "S3-03" in json.loads(approvals.read_text())
+    assert (folder / "S3-03.json").is_file()

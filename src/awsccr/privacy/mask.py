@@ -369,17 +369,50 @@ def mask_run(run_dir: Path, masked_root: Path, map_path: Path) -> MaskResult:
     return MaskResult(target, len(files), len(tokens.forward) - before, verify(target, tokens))
 
 
+def _real_pattern(tokens: TokenMap) -> re.Pattern[str] | None:
+    """One compiled prefix-trie pattern for every real value in the map (or None).
+
+    One pattern per real value recompiled thousands of patterns per file (re cache holds
+    512) and took minutes.
+    """
+    reals = [r for r in tokens.forward if len(r) >= 3]
+    if not reals:
+        return None
+    return re.compile(r"(?<![A-Za-z0-9_-])" + _trie_pattern(reals) + r"(?![A-Za-z0-9_-])")
+
+
+def _pattern_problems(text: str) -> list[str]:
+    """Identifier patterns left in ``text`` (tokens themselves are fine). Never echoes them."""
+    scrubbed = TOKEN_RE.sub("", text)
+    checks = [
+        ("account ID", ACCOUNT_RE),
+        ("IAM unique ID", IAM_ID_RE),
+        ("resource ID", RESOURCE_ID_RE),
+        ("UUID", UUID_RE),
+        ("email", EMAIL_RE),
+    ]
+    problems = [f"{label} left unmasked" for label, rx in checks if rx.search(scrubbed)]
+    if any(m.group(1) not in KEEP_IPS for m in IPV4_RE.finditer(scrubbed)):
+        problems.append("IP address left unmasked")
+    return problems
+
+
+REAL_VALUE_PROBLEM = "a real identifier from the token map is still present"
+
+
+def text_problems(text: str, tokens: TokenMap) -> list[str]:
+    """Problems in one piece of text a person typed, as ``verify`` finds them in a file."""
+    problems = _pattern_problems(text)
+    real_re = _real_pattern(tokens)
+    if real_re is not None and real_re.search(text):
+        problems.append(REAL_VALUE_PROBLEM)
+    return problems
+
+
 def verify(masked_dir: Path, tokens: TokenMap) -> list[str]:
     """Problems found in a masked copy: real values from the map or identifier patterns."""
     problems: list[str] = []
-    reals = [r for r in tokens.forward if len(r) >= 3]
-    # One compiled prefix-trie pattern instead of one pattern per real value: the per-value
-    # loop recompiled thousands of patterns per file (re cache holds 512) and took minutes.
-    real_re = (
-        re.compile(r"(?<![A-Za-z0-9_-])" + _trie_pattern(reals) + r"(?![A-Za-z0-9_-])")
-        if reals
-        else None
-    )
+    real_re = _real_pattern(tokens)
     for path in sorted(masked_dir.rglob("*")):
         if not path.is_file():
             continue
@@ -390,23 +423,9 @@ def verify(masked_dir: Path, tokens: TokenMap) -> list[str]:
             if _free_text_left(data):
                 problems.append(f"{rel}: accepted-risk free text (reason, approver) left in")
             text = json.dumps(_drop_keys(data, UNMASKED_KEYS))
-        scrubbed = TOKEN_RE.sub("", text)  # tokens themselves are fine
-        checks = [
-            ("account ID", ACCOUNT_RE),
-            ("IAM unique ID", IAM_ID_RE),
-            ("resource ID", RESOURCE_ID_RE),
-            ("UUID", UUID_RE),
-            ("email", EMAIL_RE),
-        ]
-        for label, rx in checks:
-            if rx.search(scrubbed):
-                problems.append(f"{rel}: {label} left unmasked")
-        for m in IPV4_RE.finditer(scrubbed):
-            if m.group(1) not in KEEP_IPS:
-                problems.append(f"{rel}: IP address left unmasked")
-                break
+        problems += [f"{rel}: {problem}" for problem in _pattern_problems(text)]
         if real_re is not None and real_re.search(text):
-            problems.append(f"{rel}: a real identifier from the token map is still present")
+            problems.append(f"{rel}: {REAL_VALUE_PROBLEM}")
     return problems
 
 

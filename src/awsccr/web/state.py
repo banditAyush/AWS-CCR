@@ -250,14 +250,21 @@ def start_scan(
 
 
 def start_ai_job(
-    state: AppState, slug: str, eng: eng_mod.Engagement, stage: str, backend: str
+    state: AppState,
+    slug: str,
+    eng: eng_mod.Engagement,
+    stage: str,
+    backend: str,
+    checks: list[str] | None = None,
+    include_muted: bool = False,
 ) -> Job:
     """Run one structured-mode stage in a background thread (D-063)."""
     from awsccr.agents.runner import ItemResult, run_stage
 
     job = Job()
     state.ai_jobs[slug] = job
-    job.log(f"{stage}: starting on backend {backend}...")
+    what = f" for {', '.join(checks)}" if checks else ""
+    job.log(f"{stage}: starting on backend {backend}{what}...")
 
     def progress(result: ItemResult, n: int, total: int) -> None:
         job.total, job.done = total, n
@@ -270,7 +277,10 @@ def start_ai_job(
 
     def work() -> None:
         try:
-            results = run_stage(eng, stage, backend, on_item=progress)
+            # Named checks are always redone (the runner skips only unnamed ones).
+            results = run_stage(
+                eng, stage, backend, checks=checks, on_item=progress, include_muted=include_muted
+            )
             failed = sum(not r.ok for r in results)
             job.log(
                 "Nothing to do for this stage."
@@ -286,6 +296,47 @@ def start_ai_job(
             finish_job(job, eng, f"ai-{stage}", ["web", "ai", stage, backend], started)
 
     threading.Thread(target=work, name=f"ai-{slug}", daemon=True).start()
+    return job
+
+
+def start_rerun_job(
+    state: AppState, slug: str, eng: eng_mod.Engagement, check_ids: list[str]
+) -> Job:
+    """Re-run chosen checks with the confirmed session; no model is involved (D-096)."""
+    from awsccr.rerun import rerun_checks
+
+    access = state.access[slug]
+    job = Job(total=len(check_ids))
+    state.ai_jobs[slug] = job
+    job.log(f"Re-running {', '.join(check_ids)}...")
+
+    def progress(task: Task, result: CheckResult) -> None:
+        job.done += 1
+        job.total = max(job.total, job.done)
+        where = task.region or "global"
+        errors = f", {len(result.errors)} error(s)" if result.errors else ""
+        vuln = len(result.vulnerable_resources)
+        job.log(f"{task.registered.entry.check_id} {where}: {vuln} vulnerable{errors}")
+
+    started = time.time()
+
+    def work() -> None:
+        try:
+            result = rerun_checks(eng, access.session, check_ids, progress=progress)
+            job.run_dir = result.run_dir
+            job.masked_dir = result.masked_dir
+            for outcome in result.outcomes:
+                job.log(f"{outcome.entry.check_id}: {outcome.status.value}")
+            job.log(f"Merged into a new full run: {result.run_dir.name}. Masked and verified.")
+            job.status = "done"
+        except Exception as exc:  # the UI must show any failure
+            job.error = f"{type(exc).__name__}: {exc}"
+            job.log("Failed: " + str(exc))
+            job.status = "failed"
+        finally:
+            finish_job(job, eng, "rerun", ["web", "rerun", ",".join(check_ids)], started)
+
+    threading.Thread(target=work, name=f"rerun-{slug}", daemon=True).start()
     return job
 
 

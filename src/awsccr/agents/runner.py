@@ -21,7 +21,7 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from awsccr import engagement as eng_mod
-from awsccr.agents import context
+from awsccr.agents import context, workfiles
 from awsccr.agents.backends import (
     Backend,
     BackendConfig,
@@ -339,9 +339,15 @@ def run_stage(
     for n, item in enumerate(items, 1):
         obj, result = run_item(backend, stage, role, item, transcripts)
         if isinstance(obj, Triage):
-            result.path = _write(eng.path("work") / "triage" / f"{obj.check_id}.json", obj)
+            target = eng.path("work") / "triage" / f"{obj.check_id}.json"
+            workfiles.archive(eng, target, "triage")
+            workfiles.clear_approval(eng, obj.check_id)  # it approved the old decision
+            result.path = _write(target, obj)
         elif isinstance(obj, Finding):
-            result.path = _write(eng.path("report") / "findings" / f"{obj.check_id}.json", obj)
+            target = eng.path("report") / "findings" / f"{obj.check_id}.json"
+            workfiles.archive(eng, target, "finding")
+            workfiles.clear_qa(eng, obj.check_id)  # it judged the old text
+            result.path = _write(target, obj)
         elif isinstance(obj, QaItem):
             qa_done[obj.check_id] = obj
         results.append(result)

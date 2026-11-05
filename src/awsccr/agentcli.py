@@ -106,13 +106,9 @@ def cmd_show(args: argparse.Namespace) -> int:
 
 def cmd_rerun(args: argparse.Namespace) -> int:
     """Re-run checks with the scope the user confirmed in the UI; print masked status only."""
-    from awsccr.core.catalog import default_catalog
     from awsccr.core.config import Target
-    from awsccr.core.registry import discover
-    from awsccr.core.runner import AccountTarget, execute
     from awsccr.core.session import open_session
-    from awsccr.privacy.mask import mask_run
-    from awsccr.reporting.output import write_run
+    from awsccr.rerun import RerunError, rerun_checks
 
     eng = _engagement(args)
     scope = eng.meta.get("scope") or {}
@@ -122,11 +118,6 @@ def cmd_rerun(args: argparse.Namespace) -> int:
         raise AgentCliError("this engagement uses pasted keys or MFA: re-run from the UI")
     if scope.get("method") == "organization":
         raise AgentCliError("this engagement scans an AWS Organization: re-run from the UI")
-    wanted = {c.strip().upper() for c in args.checks.split(",") if c.strip()}
-    selected = [r for r in discover(default_catalog()) if r.entry.check_id in wanted]
-    unknown = wanted - {r.entry.check_id for r in selected}
-    if unknown:
-        raise AgentCliError(f"unknown check IDs: {', '.join(sorted(unknown))}")
     target = Target(
         name=str(scope.get("profile") or "saved scope"),
         profile=scope.get("profile") or None,
@@ -134,22 +125,11 @@ def cmd_rerun(args: argparse.Namespace) -> int:
         external_id=scope.get("external_id") or None,
     )
     session = open_session(target, home_region=scope.get("home_region") or "us-east-1")
-    if session.account_id != str(scope["account_id"]):
-        raise AgentCliError("the credentials now point at a different account: refusing")
-    regions, skipped = session.resolve_regions(scope.get("regions") or "all")
-    result = execute(
-        selected,
-        [AccountTarget(session, regions, skipped)],
-        client=eng.client,
-        config=eng.checks_config(),
-        global_home_region=session.home_region,
-        post=eng.post_options(),
-    )
-    run = write_run(result, eng.path("runs"))
-    masked = mask_run(run, eng.path("masked"), eng.path("vault") / "token_map.json")
-    if masked.problems:
-        raise AgentCliError("masking verification failed: tell the user; do not read the run")
-    print(f"re-ran {len(selected)} check(s); masked run: {masked.masked_dir.name}")
+    try:
+        result = rerun_checks(eng, session, args.checks.split(","))
+    except RerunError as exc:
+        raise AgentCliError(f"{exc}: tell the user") from exc
+    print(f"re-ran {len(result.outcomes)} check(s); masked run: {result.masked_dir.name}")
     for o in result.outcomes:
         print(f"{o.entry.check_id:<13} {o.status.value}")
     return 0
