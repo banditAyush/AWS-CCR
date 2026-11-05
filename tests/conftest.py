@@ -87,3 +87,14 @@ def _static_operations() -> frozenset[Any]:
     from awsccr.policy.generator import scan_sources
 
     return frozenset(scan_sources()[0])
+
+
+@pytest.fixture(autouse=True)
+def no_real_claude_login(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The AI review page shows the login state: never run the real `claude` for that."""
+    import time
+
+    from awsccr.agents import claude_session
+
+    status = {"installed": False, "logged_in": False, "plan": "", "method": ""}
+    monkeypatch.setattr(claude_session, "_auth_cache", (time.monotonic(), status))

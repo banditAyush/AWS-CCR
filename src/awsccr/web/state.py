@@ -10,6 +10,7 @@ import dataclasses
 import threading
 import time
 import traceback
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -71,13 +72,14 @@ class Access:
 class Job:
     total: int = 0
     done: int = 0
-    status: str = "running"  # running | done | failed
+    status: str = "running"  # running | done | failed | stopped
     events: list[str] = field(default_factory=list)
     run_dir: Path | None = None
     masked_dir: Path | None = None
     mask_problems: list[str] = field(default_factory=list)
     error: str | None = None
     lock: threading.Lock = field(default_factory=threading.Lock)
+    cancel: Callable[[], None] | None = None  # set by jobs that can be stopped
 
     def log(self, line: str) -> None:
         with self.lock:
@@ -122,6 +124,12 @@ class AppState:
     jobs: dict[str, Job] = field(default_factory=dict)
     ai_jobs: dict[str, Job] = field(default_factory=dict)
     _registered: list[RegisteredCheck] | None = None
+
+    def stop_jobs(self) -> None:
+        """Stop what can be stopped, so no agent outlives the server."""
+        for job in self.ai_jobs.values():
+            if job.cancel is not None:
+                job.cancel()
 
     def registered(self) -> list[RegisteredCheck]:
         if self._registered is None:
@@ -296,6 +304,62 @@ def start_ai_job(
             finish_job(job, eng, f"ai-{stage}", ["web", "ai", stage, backend], started)
 
     threading.Thread(target=work, name=f"ai-{slug}", daemon=True).start()
+    return job
+
+
+def start_agent_job(
+    state: AppState, slug: str, eng: eng_mod.Engagement, phase: str, prompt: str
+) -> Job:
+    """Run the Claude Code team for one phase or one reply from the user (D-096)."""
+    from awsccr.agents import claude_session as cs
+    from awsccr.agents.render import render
+
+    job = Job(total=cs.expected_items(eng, phase))
+    state.ai_jobs[slug] = job
+    job.log(f"Claude Code: {phase}...")
+
+    def written(count: int) -> None:
+        job.done = count
+        job.total = max(job.total, count)
+
+    started = time.time()
+
+    def session_for(resume: str | None) -> cs.ClaudeSession:
+        session = cs.ClaudeSession(eng, prompt, phase, resume, on_line=job.log, on_written=written)
+        job.cancel = session.stop
+        return session
+
+    def work() -> None:
+        try:
+            render(eng)  # always the shipped guardrails, whatever happened to the folder
+            resume = cs.saved_session(eng)
+            result = session_for(resume).run()
+            if result.resume_failed:
+                job.log("The earlier session is gone; starting a new one. The files hold the work.")
+                result = session_for(None).run()
+            if result.reply:
+                job.log("")
+                job.log(result.reply)
+            if result.status == "done":
+                job.log(f"Done: {len(result.written)} file(s) written.")
+            else:
+                job.log(result.message)
+            job.status = (
+                "done"
+                if result.status == "done"
+                else ("stopped" if result.status == "stopped" else "failed")
+            )
+            if job.status == "failed":
+                job.error = result.message
+        except Exception as exc:  # the UI must show any failure
+            job.error = f"{type(exc).__name__}: {exc}"
+            job.log("Failed: " + str(exc))
+            job.status = "failed"
+        finally:
+            job.cancel = None
+            finish_job(job, eng, f"agent-{phase}", ["web", "agent", phase], started)
+
+    threading.Thread(target=work, name=f"agent-{slug}", daemon=True).start()
     return job
 
 

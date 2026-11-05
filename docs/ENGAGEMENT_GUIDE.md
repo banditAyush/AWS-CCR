@@ -147,6 +147,23 @@ files and pass the same validation.
 
 ### Mode A: Claude Code agent team (agentic)
 
+**From the page (no terminal):**
+
+1. Once, in a terminal: `claude auth login`. The **Agent team** card shows the login state.
+2. Under **Models**, click **Allow** on the `claude-code` row, only if the client agreed.
+3. On **Agent team**, click **Start** under **Analyse and triage**. The lead agent:
+   - summarises the status;
+   - has the operator explain errors in `work/operator.md` and propose re-runs. It cannot
+     re-run anything itself: you decide, under **Re-run checks**;
+   - has analysts triage the vulnerable and manual-review checks, then stops.
+4. Approve the triage (see "Approve triage" below).
+5. Click **Start** under **Draft findings and QA**. It stays disabled until every item is
+   decided, and the server checks this again.
+6. Use **Reply to the agent** to answer it, and **Stop** or **Continue** for a long run or
+   a usage limit. Files already written are kept.
+
+**From a terminal (same team and files):**
+
 1. On **AI review**, under Readiness, click **Set up agent team** (or run
    `awsccr agent --engagement <folder> init`).
 2. In a terminal:
@@ -158,18 +175,12 @@ files and pass the same validation.
      guardrails.
    - Never start it with `--dangerously-skip-permissions`.
 3. Type: *Follow the runbook in CLAUDE.md for this engagement. Stop at each gate.*
-4. What the lead agent does:
-   - **Status:** summarises `./ccr status`.
-   - **Errors:** the operator explains them in `work/operator.md` and proposes re-runs.
-     **You say yes** before any `./ccr rerun`.
-   - **Triage:** analysts work through the vulnerable and manual-review checks in parallel
-     and write `work/triage/<ID>.json`.
-   - **Gate:** it stops for your approvals (see "Approve triage" below). Tell it
-     "approvals done".
-   - **Findings:** the writer drafts `report/findings/<ID>.json` for approved items, using
-     only `./ccr repro` commands.
-   - **QA:** the QA agent writes `work/qa.json`; failures go back to the writer (at most
-     two rounds).
+
+Don't run both at once in the same folder.
+
+**Folder names:** Claude Code sends its working folder path to Anthropic, and masking does
+not cover that path. Use a neutral folder name if the client's name must not leave the
+laptop. The card warns when the folder name contains it.
 
 Guardrails, enforced by Claude Code rather than by the prompt:
 - The only shell command allowed is `./ccr`.
@@ -177,13 +188,17 @@ Guardrails, enforced by Claude Code rather than by the prompt:
   `report/`.
 - `aws`, `curl`, web access, `runs/`, `vault/` and `~/.aws` are blocked.
 
+From the page there are further limits: no MCP servers, no API keys or AWS credentials in
+its environment, and no `./ccr rerun`. The run stops if these cannot be confirmed.
+
 ### Mode B: any model (structured)
 
 Use this for local models (Ollama, vLLM, LM Studio) or other providers (OpenAI, Gemini,
 Claude API).
 
-1. Edit the engagement's `backends.yaml` so the model names match what you actually run
-   or subscribe to.
+1. Under **Models**, open **Edit model settings** so the model names match what you actually
+   run or subscribe to. An invalid file is not saved, and a backend marked `local` must have
+   a localhost or private-network URL.
 2. For a cloud model, set its key in the environment before starting the UI (for example
    `export GEMINI_API_KEY=...`). Then click **Allow** in the Models table, only if the
    client agreed.
@@ -193,6 +208,22 @@ Claude API).
 The model gets no tools. Each reply is checked against the schema and the validation
 rules and retried with the problems up to twice. Only valid output is written. Every
 call is logged in `work/transcripts/`.
+
+### Redo one item
+
+- **Re-triage** asks the model again for one check. The old decision goes to `work/history/`
+  and your approval is cleared.
+- **Redraft** does the same for a finding, and clears its QA verdict. **Re-run QA** checks
+  one finding again.
+- A redo that fails changes nothing.
+- The **Include checks that are fully accepted risks** option on **Run triage** adds checks
+  that are skipped by default.
+
+### Re-run checks
+
+**Re-run checks** runs chosen checks with your confirmed access; no model is involved. The
+result is a new full run: the latest run with those checks replaced. The earlier run is kept.
+Exposure, attack paths and IAM analysis stay as the last full scan wrote them.
 
 ### Approve triage (both modes)
 
@@ -210,6 +241,11 @@ False-positive and needs-info items are always decided one by one.
 **Findings** shows each finding in the report format, with its QA verdict. **Show real
 identifiers (local only)** reveals real names in the preview, and the Copy buttons copy
 one field or the whole finding.
+
+- **Edit** changes a finding by hand, in masked text. Real identifiers are refused, the old
+  version goes to `work/history/` and the QA verdict is cleared.
+- **Remove finding** takes it out of the report (moved to `work/history/`, not deleted).
+- A finding with a problem that blocks export lists it, next to these fixes.
 
 ## 6. Evidence and export
 

@@ -30,9 +30,9 @@ python3.12 -m venv .venv
 4. **Results:** dashboard and per-check evidence; the Excel tracker is on Downloads.
    **Download everything** there zips the logs, reports, inventory, internet exposed
    resources and attack chain resources for the latest scan (real identifiers).
-5. **AI review:** triage, draft findings and QA on masked data only, with Claude Code
-   (`cd <folder> && claude`) or any model backend (local or cloud). You approve every
-   decision.
+5. **AI review:** triage, draft findings and QA on masked data only, with Claude Code from
+   the **Agent team** card or in a terminal (`cd <folder> && claude`), or with any model
+   backend (local or cloud). You approve every decision.
 6. **Final report:** capture proof-of-concept evidence (read-only AWS CLI output), then
    export the findings with real identifiers to `exports/`.
 

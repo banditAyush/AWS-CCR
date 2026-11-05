@@ -15,7 +15,7 @@
 <h1>AI review</h1>
 <p class="lede">Agents and models work on pseudonymised data only. You approve every triage decision and review every finding before export.</p>
 <nav class="svc-tabs" aria-label="Sections">
-  <a href="#final">Final report</a><a href="#ready">Readiness</a><a href="#rerun">Re-run</a><a href="#models">Models</a>
+  <a href="#final">Final report</a><a href="#ready">Readiness</a><a href="#agent">Agent team</a><a href="#rerun">Re-run</a><a href="#models">Models</a>
   <a href="#triage">Triage{% if pending %}<span class="v">{{ pending }}</span>{% endif %}</a>
   <a href="#findings">Findings <span class="muted">{{ findings|length }}</span></a>
 </nav>
@@ -75,6 +75,7 @@
     <div class="progress"><div class="bar" style="width:0%"></div></div>
     <p class="small"><span class="state">{{ ai_job.status }}</span> · <span class="count">{{ ai_job.done }} / {{ ai_job.total }}</span> items</p>
     <pre class="log"></pre>
+    {% if ai_job.cancel %}<form method="post" action="/e/{{ slug }}/ai/agent/stop" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary small" data-confirm="Stop Claude Code now? Files already written are kept.">Stop</button></form>{% endif %}
     <p class="next {{ '' if ai_job.status != 'running' else 'hidden' }}"><a href="/e/{{ slug }}/ai">Refresh to see the results</a></p>
   </div>
 </section>
@@ -104,9 +105,55 @@
     <ul class="problems">{% for p in ready.problems %}<li>{{ p }}</li>{% endfor %}</ul></details>
   {% endif %}
   <div class="launch">
-    <span class="muted">Agentic mode (Claude Code on your Pro login): run in a terminal</span>
+    <span class="muted">Or run the agent team in a terminal instead of the Agent team card:</span>
     <div class="copyline"><code id="launch">{{ ready.launch }}</code><button type="button" class="secondary small" data-copy-from="launch">Copy</button></div>
   </div>
+</section>
+
+<section class="card" id="agent">
+  <h2>Agent team <span class="muted">· Claude Code on your login, from this page</span></h2>
+  {% set running = ai_job and ai_job.status == 'running' %}
+  <ul class="checklist">
+    <li class="{{ 'yes' if agent.auth.logged_in else 'no' }}">
+      {% if not agent.auth.installed %}Claude Code is not installed: <code>claude</code> is not on the PATH
+      {% elif agent.auth.logged_in %}Logged in{% if agent.auth.plan %} · {{ agent.auth.plan }} plan{% endif %}{% if agent.auth.method %} · {{ agent.auth.method }}{% endif %}
+      {% else %}Not logged in: run <code>claude auth login</code> in a terminal, then reload{% endif %}
+    </li>
+    <li class="{{ 'yes' if agent.allowed else 'no' }}">
+      {% if agent.allowed %}Allowed for this client{% else %}Not allowed for this client yet: use Allow on the <code>claude-code</code> row under <a href="#models">Models</a> once the client agrees{% endif %}
+    </li>
+    <li class="{{ 'yes' if ready.masked_ok else 'no' }}">{{ 'Masked copy verified' if ready.masked_ok else 'No verified masked copy' }}</li>
+  </ul>
+  {% if agent.folder_names_client %}<p class="alert">This folder's name contains the client's name, and Claude Code sends its working folder path to Anthropic. Masking does not cover that path.</p>{% endif %}
+  <p class="muted small">Works on masked data only, with the same guardrails as the terminal, and stops if they cannot be confirmed. Don't run a terminal session in this folder at the same time.</p>
+  {% set confirm = "This folder's name contains the client's name and will be sent to Anthropic. Continue?" if agent.folder_names_client else '' %}
+  <div class="stages">
+    <form method="post" action="/e/{{ slug }}/ai/agent/run" class="stage"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="phase" value="analyse">
+      <b>1. {{ agent.phases.analyse.label }}</b>
+      <span class="muted small">Status, error notes and triage, then it stops for your approvals.</span>
+      <button {{ 'disabled' if running or not agent.allowed }} {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>Start</button>
+    </form>
+    <form method="post" action="/e/{{ slug }}/ai/agent/run" class="stage"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="phase" value="draft">
+      <b>2. {{ agent.phases.draft.label }}</b>
+      <span class="muted small">{{ agent.draft_problem or 'Writer and QA work on what you approved.' }}</span>
+      <button {{ 'disabled' if running or not agent.allowed or agent.draft_problem }} {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>Start</button>
+    </form>
+    {% if agent.has_session %}
+    <form method="post" action="/e/{{ slug }}/ai/agent/run" class="stage"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="phase" value="continue">
+      <b>{{ agent.phases.continue.label }}</b>
+      <span class="muted small">After a usage limit or a stop, carry on from the files already written.</span>
+      <button class="secondary" {{ 'disabled' if running or not agent.allowed }} {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>Continue</button>
+    </form>
+    {% endif %}
+  </div>
+  {% if agent.reply %}<details class="res" open><summary>Agent's last reply</summary><pre class="notes">{{ agent.reply }}</pre></details>{% endif %}
+  {% if agent.has_session %}
+  <form method="post" action="/e/{{ slug }}/ai/agent/message" class="approve"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="grow">Reply to the agent <span class="muted small">use masked tokens; real identifiers are refused</span>
+      <textarea name="message" rows="2"></textarea></label>
+    <button class="secondary" {{ 'disabled' if running or not agent.allowed }} {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>Send</button>
+  </form>
+  {% endif %}
 </section>
 
 <section class="card" id="rerun">
@@ -136,8 +183,7 @@
       <td>{% if b.cfg.data_location == 'local' %}<span class="tag good">local</span>{% else %}<span class="tag warn">cloud</span>{% endif %}</td>
       <td>{% if b.key_set is none %}<span class="muted">none needed</span>{% elif b.key_set %}<span class="ok">{{ b.cfg.api_key_env }} set</span>{% else %}<span class="muted">set {{ b.cfg.api_key_env }}</span>{% endif %}</td>
       <td>
-        {% if b.cfg.type == 'claude_code' %}<span class="muted">agentic mode (see Readiness)</span>
-        {% elif b.cfg.data_location == 'local' %}<span class="ok">always allowed</span>
+        {% if b.cfg.data_location == 'local' %}<span class="ok">always allowed</span>
         {% else %}
         <form method="post" action="/e/{{ slug }}/ai/allow" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
           <input type="hidden" name="name" value="{{ b.name }}"><input type="hidden" name="allow" value="{{ '0' if b.allowed else '1' }}">

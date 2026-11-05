@@ -348,3 +348,90 @@ def test_rerun_needs_confirmed_access_and_valid_ids(
     assert "err=" in post(client, "/e/acme/ai/rerun", checks="bad id!").headers["location"]
     assert post(client, "/e/acme/ai/rerun", checks="s3-03, IAM-07 s3-03").status_code == 303
     assert seen == [["IAM-07", "S3-03"]]
+
+
+# --------------------------------------------------------------------- agent team (D-096)
+
+
+def test_agent_card_and_gates(
+    client: TestClient, eng: engagement.Engagement, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from awsccr.agents import claude_session as cs
+
+    monkeypatch.setattr(cs, "auth_status", lambda fresh=False: {
+        "installed": True, "logged_in": True, "plan": "pro", "method": "claude.ai"})  # fmt: skip
+    started: list[Any] = []
+    monkeypatch.setattr(
+        "awsccr.web.app.start_agent_job", lambda s, slug, e, phase, prompt: started.append(phase)
+    )
+    page = client.get("/e/acme/ai").text
+    assert "Logged in · pro plan" in page and "Not allowed for this client" in page
+
+    r = post(client, "/e/acme/ai/agent/run", phase="analyse")  # not allowed for this client yet
+    assert "err=" in r.headers["location"] and not started
+    assert post(client, "/e/acme/ai/agent/run", phase="other").status_code == 400
+    post(client, "/e/acme/ai/allow", name="claude-code", allow="1")
+    assert "Allowed for this client" in client.get("/e/acme/ai").text
+    assert post(client, "/e/acme/ai/agent/run", phase="analyse").status_code == 303
+    assert started == ["analyse"]
+
+    # The approval gate is checked by the server, not only by the disabled button.
+    write_triage(eng)
+    r = post(client, "/e/acme/ai/agent/run", phase="draft")
+    assert "err=" in r.headers["location"] and started == ["analyse"]
+    post(client, "/e/acme/ai/approve-all")
+    assert post(client, "/e/acme/ai/agent/run", phase="draft").status_code == 303
+    assert started == ["analyse", "draft"]
+
+    r = post(client, "/e/acme/ai/agent/message", message=f"look at {REAL_BUCKET}")
+    assert "err=" in r.headers["location"] and "real" in r.headers["location"]
+    assert (
+        post(client, "/e/acme/ai/agent/message", message="S3-BUCKET-1 is fine").status_code == 303
+    )
+    assert started[-1] == "message"
+
+
+def test_agent_job_runs_and_can_be_stopped_from_the_page(
+    client: TestClient, eng: engagement.Engagement, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The real job with a fake session: rendered guardrails, status, Stop, one job at a time."""
+    from awsccr.agents import claude_session as cs
+    from awsccr.web import state as state_mod
+
+    monkeypatch.setattr(cs, "auth_status", lambda fresh=False: {
+        "installed": True, "logged_in": True, "plan": "", "method": ""})  # fmt: skip
+    eng.save_meta(allowed_cloud_backends=["claude-code"])
+
+    class FakeSession:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            self.stopped = False
+
+        def stop(self) -> None:
+            self.stopped = True
+
+        def run(self) -> cs.SessionResult:
+            for _ in range(400):
+                if self.stopped:
+                    return cs.SessionResult(status="stopped", message="Stopped by you.")
+                time.sleep(0.01)
+            return cs.SessionResult(status="done", reply="Finished.")
+
+    monkeypatch.setattr(cs, "ClaudeSession", FakeSession)
+    assert post(client, "/e/acme/ai/agent/run", phase="analyse").status_code == 303
+    job = client.app.state.ccr.ai_jobs["acme"]  # type: ignore[attr-defined]
+    for _ in range(200):
+        if job.cancel is not None:
+            break
+        time.sleep(0.01)
+    assert job.cancel is not None
+    assert (eng.root / ".claude" / "settings.json").is_file()  # guardrails rendered first
+    r = post(client, "/e/acme/ai/agent/run", phase="analyse")
+    assert "already" in r.headers["location"]  # one job per engagement
+    assert post(client, "/e/acme/ai/agent/stop").status_code == 303
+    for _ in range(300):
+        if job.status != "running":
+            break
+        time.sleep(0.01)
+    assert job.status == "stopped" and "Stopped by you." in job.events
+    assert job.cancel is None
+    assert state_mod.Job.cancel is None

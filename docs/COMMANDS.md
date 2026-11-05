@@ -61,6 +61,7 @@ API keys are read only from the environment variable a backend names (for exampl
 |---|---|
 | `awsccr agent --engagement <folder> init` | Set up the agent team (CLAUDE.md, subagents, guardrails, `./ccr`) in the folder. Same as **Set up agent team** in the UI |
 | `cd <folder> && claude` | Start Claude Code on your Pro login with the team and guardrails loaded |
+| UI: **AI review, then Agent team** | Same team from the page, no terminal, with stricter limits. Needs `claude auth login` once and **Allow** on `claude-code` |
 
 Inside the engagement folder, the agents (and you) use `./ccr`. It reads masked data only:
 

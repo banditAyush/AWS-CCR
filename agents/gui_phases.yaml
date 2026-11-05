@@ -1,0 +1,33 @@
+# Prompts for running the agent team from the web UI (D-096). Each phase is one run of
+# `claude -p`, so the approval gates in RUNBOOK.md are enforced by the server starting (or
+# refusing to start) the next phase, not by the agent waiting for an answer.
+
+preamble: >-
+  You are running from the web UI of aws-ccr, without a terminal. Nobody can answer a
+  question during this run: when you need the user, finish with what you need from them and
+  stop. They reply in the UI, or act on its AI review page. `./ccr rerun` is not available
+  here; the user re-runs checks from that page.
+
+phases:
+  analyse:
+    label: Analyse and triage
+    prompt: >-
+      Follow steps 1 to 3 of the runbook in CLAUDE.md (status, errors, triage). For errors,
+      have the operator explain them and propose re-runs in work/operator.md, then carry on
+      with the checks that did not error. Then stop at the approval gate: do not draft any
+      finding. Finish with a short summary, including anything needing the user's judgement.
+  draft:
+    label: Draft findings and QA
+    prompt: >-
+      The user has finished the approvals on the AI review page. Follow steps 5 to 7 of the
+      runbook in CLAUDE.md (findings, QA, hand over). Draft only approved, confirmed items.
+      Finish with a short summary, including anything needing the user's judgement.
+  continue:
+    label: Continue
+    prompt: >-
+      Your last run stopped before it finished. Check what is already in work/ and report/,
+      then carry on with the same phase from there. Do not go past the approval gate: if
+      approvals are still pending, stop and say so.
+
+message: >-
+  The user replied from the web UI:

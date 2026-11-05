@@ -19,7 +19,7 @@ from pydantic import ValidationError
 
 from awsccr import engagement as eng_mod
 from awsccr import evidence
-from awsccr.agents import workfiles
+from awsccr.agents import claude_session, workfiles
 from awsccr.agents.backends import (
     TEMPLATE_PATH,
     BackendConfig,
@@ -419,6 +419,31 @@ def operator_notes(eng: eng_mod.Engagement) -> str:
     return path.read_text(encoding="utf-8") if path.is_file() else ""
 
 
+# --------------------------------------------------------------------- agent team
+
+
+def agent_card(eng: eng_mod.Engagement) -> dict[str, Any]:
+    """What the Agent team card shows. The login state never includes the email."""
+    try:
+        allowed = claude_session.claude_backend(eng).name in allowed_cloud_backends(eng)
+    except (BackendError, claude_session.SessionError):
+        allowed = False
+    try:
+        pending = len(claude_session.pending_approvals(eng))
+    except ValueError:
+        pending = 0
+    return {
+        "auth": claude_session.auth_status(),
+        "allowed": allowed,
+        "pending": pending,
+        "draft_problem": claude_session.phase_problem(eng, "draft"),
+        "has_session": claude_session.saved_session(eng) is not None,
+        "reply": claude_session.last_reply(eng),
+        "folder_names_client": claude_session.folder_names_client(eng),
+        "phases": claude_session.load_phases()["phases"],
+    }
+
+
 def exports(eng: eng_mod.Engagement) -> list[str]:
     """Exported report files, newest first."""
     names = [p.name for p in eng.path("exports").glob("findings_*") if p.is_file()]
@@ -479,12 +504,14 @@ def export_report(eng: eng_mod.Engagement) -> Path:
 
 
 __all__ = [
+    "CHECK_ID_RE",
     "STAGE_LABELS",
     "STAGE_ROLE",
     "ExportError",
     "FindingEditError",
     "FindingRow",
     "TriageRow",
+    "agent_card",
     "approve_all_confirms",
     "backends",
     "backends_text",

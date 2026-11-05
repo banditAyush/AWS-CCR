@@ -15,6 +15,7 @@ import time
 import zipfile
 from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import quote, urlencode
@@ -28,6 +29,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
 from awsccr import engagement as eng_mod
+from awsccr.agents import claude_session
 from awsccr.agents.backends import BackendError, load_backends
 from awsccr.agents.runner import RunnerError, backends_path, check_policy
 from awsccr.agents.schemas import IMPACT_ORDER
@@ -45,6 +47,7 @@ from awsccr.web.state import (
     Access,
     AppState,
     Job,
+    start_agent_job,
     start_ai_job,
     start_evidence_job,
     start_rerun_job,
@@ -113,8 +116,14 @@ def create_app(engagements_dir: Path) -> FastAPI:
             if not secrets.compare_digest(str(form.get("csrf", "")), state.csrf_token):
                 raise HTTPException(403, "invalid form token; reload the page")
 
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        yield
+        state.stop_jobs()  # no agent outlives the server
+
     app = FastAPI(
         title="aws-ccr",
+        lifespan=lifespan,
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
@@ -761,7 +770,7 @@ def create_app(engagements_dir: Path) -> FastAPI:
             final=final,
             preview=preview, preview_text=preview_text,
             backends_yaml=ai.backends_text(eng), error_checks=ai.error_checks(eng),
-            operator_notes=ai.operator_notes(eng),
+            operator_notes=ai.operator_notes(eng), agent=ai.agent_card(eng),
             # Evidence commands run with one account's credentials: not for organizations.
             can_capture=bool(access and access.confirmed and access.org is None),
         )  # fmt: skip
@@ -829,6 +838,45 @@ def create_app(engagements_dir: Path) -> FastAPI:
             return go(f"/e/{slug}/ai?err={quote(str(exc))}{back}")
         checks = [check_id] if check_id else None
         start_ai_job(state, slug, eng, stage, backend, checks, bool(include_muted))
+        return go(f"/e/{slug}/ai#job")
+
+    def start_agent(slug: str, eng: eng_mod.Engagement, phase: str, prompt: str) -> Response:
+        job = state.ai_jobs.get(slug)
+        if job and job.status == "running":
+            return go(f"/e/{slug}/ai?err=Another+job+is+already+running#agent")
+        problems = claude_session.preflight(eng)
+        if problems:
+            return go(f"/e/{slug}/ai?err={quote('; '.join(problems))}#agent")
+        start_agent_job(state, slug, eng, phase, prompt)
+        return go(f"/e/{slug}/ai#job")
+
+    @app.post("/e/{slug}/ai/agent/run")
+    def ai_agent_run(slug: str, phase: str = Form(...)) -> Response:
+        eng = load(slug)
+        try:
+            prompt = claude_session.phase_prompt(phase)
+        except claude_session.SessionError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        problem = claude_session.phase_problem(eng, phase)
+        if problem:
+            return go(f"/e/{slug}/ai?err={quote(problem)}#agent")
+        return start_agent(slug, eng, phase, prompt)
+
+    @app.post("/e/{slug}/ai/agent/message")
+    def ai_agent_message(slug: str, message: str = Form("")) -> Response:
+        eng = load(slug)
+        try:
+            prompt = claude_session.message_prompt(eng, message)
+        except claude_session.SessionError as exc:
+            return go(f"/e/{slug}/ai?err={quote(str(exc))}#agent")
+        return start_agent(slug, eng, "message", prompt)
+
+    @app.post("/e/{slug}/ai/agent/stop")
+    def ai_agent_stop(slug: str) -> Response:
+        load(slug)
+        job = state.ai_jobs.get(slug)
+        if job and job.cancel is not None:
+            job.cancel()
         return go(f"/e/{slug}/ai#job")
 
     @app.post("/e/{slug}/ai/rerun")
