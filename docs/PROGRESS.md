@@ -254,9 +254,12 @@
 | DL | Download everything zip, readable IST run labels, faster masking verify (D-094) | done, awaiting user check in the UI |
 | PT | Per-request API call log with exact params, host, request ID, CLI (purple team, D-095) | done; real read-only S3+IAM scan on `ayush-personal` ap-south-1 (2026-11-04): 35 requests, one per resource, all with account, caller ARN and request ID, no credentials |
 | GUI | AI review end to end from the page: per-check redo, finding and backends editors, re-run merged into a full run, Claude Code agent team card (D-096) | done; live guardrail probe passed, full agentic trial waiting on the masking decision |
+| ZW | Download everything zip extracts on Windows: short paths in the zip, check folders named by check ID, `lists/scan_index.csv` (D-097, D-104) | done, committed; ruff, mypy and `tests/web/test_bundle.py` pass, real zip checked; Windows check by the user |
 | F | Secrets checks (Lambda env, CFN params/outputs, Glue args, CodeBuild) | waiting on the user's tracker rows |
 
 ## Next action
+
+2026-11-17: D-097 and D-104 (zip check folders are the check ID only, e.g. `scan/ec2/EC2-01/`) are committed together. Ruff, format, mypy and `tests/web/test_bundle.py` pass; a real bundle has a longest scan path of 172 from a Downloads folder. Next: the user extracts a fresh zip on Windows. The other uncommitted work (D-098 to D-103) is still uncommitted.
 
 2026-11-06: D-096 is committed. Live guardrail probe passed on the copy `~/engagements/eng-gui-probe` (see D-096). **Waiting on the user:** the masking proposal in D-096 (`aws` as a real value fails every finding on `trial-preview`), then the full agentic trial on that copy. Open for review: engagement folder names reach Anthropic unmasked. One full `pytest -n 2` run spun at 100% CPU on both workers for 20 minutes and was killed; the re-run passed in 7 minutes, cause unknown (that run crossed local midnight). If it recurs, use `-o faulthandler_timeout=100`.
 

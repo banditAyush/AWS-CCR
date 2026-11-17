@@ -17,7 +17,14 @@ from awsccr import engagement
 from awsccr.core.catalog import default_catalog
 from awsccr.core.session import AccountSession
 from awsccr.reporting import runlabel
-from awsccr.reporting.bundle import attack_chain_rows, bundle_name, write_bundle
+from awsccr.reporting.bundle import (
+    attack_chain_rows,
+    bundle_name,
+    scan_entry,
+    short_check_folder,
+    top_folder,
+    write_bundle,
+)
 from tests.web.test_app import new_engagement, post
 from tests.web.test_features import ACCT, client, eng_of, synthetic_run
 
@@ -180,3 +187,65 @@ def test_bundle_for_a_chosen_older_scan(
     assert (
         f'<option value="{new.name}" selected>' in page and f'<option value="{old.name}" >' in page
     )
+
+
+def test_longest_paths_fit_windows_limits(
+    client: TestClient, tmp_path: Path, session: AccountSession
+) -> None:
+    """Full path after Windows "Extract All" stays within Excel's 218 and Windows' 260."""
+    slug, run = with_run(client, tmp_path, session)
+    eng = eng_of(tmp_path, slug)
+    eng.meta["client"] = "A very long client name that goes on and on for far too long Pvt Ltd"
+    longest = max(default_catalog().all(), key=lambda e: len(e.module_name))
+    rel = f"{longest.service_slug}/{longest.module_name}/vulnerable_resources.json"
+    rows = {f"{longest.service_slug}/{longest.module_name}": {"check_id": longest.check_id}}
+    base = "C:\\Users\\firstname.lastname\\Downloads\\"  # 38 characters
+    stem = bundle_name(eng, run).removesuffix(".zip")
+    full = f"{base}{stem}\\{top_folder(run)}\\scan\\{scan_entry(rel, rows)}"
+    assert len(stem) <= 65
+    assert len(full) <= 180, full
+    result = write_bundle(eng, run, default_catalog())
+    with zipfile.ZipFile(result.path) as zf:
+        longest_entry = max(zf.namelist(), key=len)
+        assert len(f"{base}{stem}/{longest_entry}") <= 218, longest_entry
+
+
+def test_check_folders_are_check_ids() -> None:
+    entries = default_catalog().all()
+    folders = [short_check_folder(e.module_name, e.check_id) for e in entries]
+    assert folders == [e.check_id for e in entries]
+    assert len(set(folders)) == len(folders)
+    assert all(len(f) <= 13 for f in folders)
+    long_a, long_b = "x" * 60 + "_a", "x" * 60 + "_b"
+    assert short_check_folder(long_a) != short_check_folder(long_b)
+    assert len(short_check_folder(long_a)) == 10
+    assert short_check_folder("short_name") != "short_name"
+
+
+def test_scan_index_maps_short_folders_to_output_paths(
+    client: TestClient, tmp_path: Path, session: AccountSession
+) -> None:
+    slug, run = with_run(client, tmp_path, session)
+    eng = eng_of(tmp_path, slug)
+    disk_before = sorted(p for p in run.rglob("*") if p.is_file() and p.suffix == ".json")
+    with zipfile.ZipFile(write_bundle(eng, run, default_catalog()).path) as zf:
+        m = members(zf)
+        rows = list(csv.DictReader(io.StringIO(zf.read(m["lists/scan_index.csv"]).decode())))
+        assert rows
+        for row in rows:
+            assert (run / row["output_path"]).is_dir()  # on disk keeps full names
+            assert f"{row['folder_in_zip']}/all_resources.json" in m
+            assert row["folder_in_zip"].split("/")[2] == row["check_id"]
+            original = (run / row["output_path"] / "all_resources.json").read_bytes()
+            assert zf.read(m[f"{row['folder_in_zip']}/all_resources.json"]) == original
+    assert disk_before == sorted(p for p in run.rglob("*") if p.is_file() and p.suffix == ".json")
+
+
+def test_top_folder_differs_per_account_and_scan(tmp_path: Path) -> None:
+    folders = set()
+    for acct, ts in ((ACCT, RUN), ("9" * 12, RUN), (ACCT, "20261104T080000Z")):
+        run = tmp_path / acct / ts
+        run.mkdir(parents=True)
+        (run / "summary.json").write_text(json.dumps({"run": {"accounts": [{"account_id": acct}]}}))
+        folders.add(top_folder(run))
+    assert len(folders) == 3

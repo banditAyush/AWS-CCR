@@ -1073,11 +1073,12 @@ def create_app(engagements_dir: Path) -> FastAPI:
         latest = eng.latest_run()
         if latest is None:
             raise HTTPException(400, "run a scan first")
+        from awsccr.reporting.bundle import scan_entries
+
         target = eng.path("exports") / f"{eng.root.name}_{latest.name}.zip"
         with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as zf:
-            for p in sorted(latest.rglob("*")):
-                if p.is_file():
-                    zf.write(p, Path("scan") / p.relative_to(latest))
+            for p, arc in scan_entries(latest).items():
+                zf.write(p, f"scan/{arc}")
             for p in sorted(eng.path("report").rglob("*")):
                 if p.is_file():
                     zf.write(p, Path("report-masked") / p.relative_to(eng.path("report")))
