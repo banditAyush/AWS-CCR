@@ -20,7 +20,7 @@
   <p class="notice"><strong>Are these the client's accounts you are authorised to review?</strong> Untick any account you must not scan.</p>
   <form method="post" action="/e/{{ slug }}/access/confirm">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <h3>To scan <span class="muted">· {{ org.selected|length }} account(s)</span></h3>
+    <h3>To scan <span class="muted">{{ org.selected|length }} account(s)</span></h3>
     {% if org.selected %}
     <div class="table-wrap flat"><table>
       <thead><tr><th><label><input type="checkbox" data-check-all="org-accounts" checked> Scan</label></th><th>Account ID</th><th>Name</th><th>State</th></tr></thead>
@@ -35,11 +35,11 @@
     {% else %}<p class="alert">No account in this organization can be scanned with these settings.</p>{% endif %}
   </form>
   {% else %}
-  <p class="ok">✓ Confirmed: {{ access.org_accounts|length }} account(s) will be scanned. Continue to <a href="/e/{{ slug }}/scope">Scope</a>.</p>
+  <p class="ok">Confirmed: {{ access.org_accounts|length }} account(s) will be scanned. Continue to <a href="/e/{{ slug }}/scope">Scope</a>.</p>
   <p class="muted small">{{ access.org_accounts|join(', ') }}</p>
   {% endif %}
   {% if org.skipped %}
-  <details class="res"><summary><b>Not scanned</b> <span class="muted">· {{ org.skipped|length }} account(s), listed as SKIPPED in the results</span></summary>
+  <details class="res"><summary><b>Not scanned</b> <span class="muted">{{ org.skipped|length }} account(s), listed as SKIPPED in the results</span></summary>
     <div class="table-wrap flat"><table><thead><tr><th>Account ID</th><th>Name</th><th>Reason</th></tr></thead><tbody>
     {% for a in org.skipped %}<tr><td class="num">{{ a.id }}</td><td>{{ a.name }}</td><td>{{ a.reason }}</td></tr>{% endfor %}
     </tbody></table></div>
@@ -62,7 +62,7 @@
   <form method="post" action="/e/{{ slug }}/access/confirm" class="inline">
     <input type="hidden" name="csrf" value="{{ csrf }}"><button>Yes, this is the right account</button>
   </form>
-  {% else %}<p class="ok">✓ Confirmed. Continue to <a href="/e/{{ slug }}/scope">Scope</a>.</p>{% endif %}
+  {% else %}<p class="ok">Confirmed. Continue to <a href="/e/{{ slug }}/scope">Scope</a>.</p>{% endif %}
   <form method="post" action="/e/{{ slug }}/access/reset" class="inline">
     <input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary">Disconnect</button>
   </form>

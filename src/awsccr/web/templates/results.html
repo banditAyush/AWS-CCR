@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import badge %}
+{% from "macros.html" import badge, sev %}
 {% block content %}
 <h1>Results</h1>
 {% if not run %}
@@ -9,7 +9,7 @@
 {% set plain = '?run=' ~ run %}
 {% set base = plain ~ ('&account=' ~ account if account else '') %}
 {% set prov = data.run.get('provenance') or {} %}
-<p class="lede">Scan <span title="{{ run }}">{{ run|run_label(runs) }}</span> in {{ data.run.get('regions', [])|join(', ') or 'global services only' }}{% if accounts|length > 1 %} across {{ scanned_accounts|length }} account(s){% endif %}.</p>
+<p class="lede"><span title="{{ run }}">{{ run|run_label(runs) }}</span> in {{ data.run.get('regions', [])|join(', ') or 'global services only' }}{% if accounts|length > 1 %} across {{ scanned_accounts|length }} account(s){% endif %}.</p>
 <nav class="subnav" aria-label="Result views">
   <a class="on" href="/e/{{ slug }}/results?run={{ run }}" aria-current="page">Checks</a>
   <a href="/e/{{ slug }}/inventory?run={{ run }}">Inventory</a>
@@ -18,7 +18,7 @@
   <a href="/e/{{ slug }}/attack-signals?run={{ run }}">Attack signals{% if data and data.attack_signals %} <span class="muted">({{ data.attack_signals.total }}{% if data.attack_signals.not_collected or data.attack_signals.errors %}, partial{% endif %})</span>{% endif %}</a>
   <a href="/e/{{ slug }}/api-calls?run={{ run }}">API calls{% if data.api_calls %} <span class="muted">({{ data.api_calls.total }}{% if data.api_calls.errors %}, {{ data.api_calls.errors }} failed{% endif %})</span>{% endif %}</a>
   <a href="/e/{{ slug }}/secrets">Secrets sweep</a>
-  {% if can_compare %}<a href="/e/{{ slug }}/compare?head={{ run }}">Compare with an earlier scan</a>{% endif %}
+  {% if can_compare %}<a class="far" href="/e/{{ slug }}/compare?head={{ run }}">Compare with an earlier scan</a>{% endif %}
 </nav>
 {% if failed_accounts %}
 <p class="alert"><strong>{{ failed_accounts|length }} account(s) could not be scanned.</strong> These results do not cover them: {% for a in failed_accounts %}{{ a.name }} ({{ a.account_id or 'unknown' }}){{ ', ' if not loop.last }}{% endfor %}. See Accounts below.</p>
@@ -33,9 +33,24 @@
 </div>
 
 <div class="dash">
+  <section class="card">
+    <div class="map-head">
+      <h2>By service <span class="muted">{{ total }} checks across {{ service_rows|length }} services</span></h2>
+      <span class="map-note">One square per check, most urgent first. Open a square, or click a service to filter.</span>
+    </div>
+    <div class="map" id="control-map">
+      {% for row in service_rows|sort(attribute='counts.VULNERABLE', reverse=True) %}
+      {% set row_i = loop.index0 %}<div class="map-row {{ 'active' if service == row.service }}">
+        <a class="label" href="{{ base }}&service={{ row.service|urlencode }}" title="{{ row.service }}: {% for s in statuses if row.counts[s] %}{{ row.counts[s] }} {{ s|replace('_',' ')|lower }}{{ ', ' if not loop.last }}{% endfor %}">{{ row.service }}</a>
+        <span class="cells">{% for s in statuses %}{% for c in data.checks if c.service == row.service and c.status == s %}{% if service and service != row.service %}<span class="cell dim sw-{{ s|lower }}"></span>{% else %}<a class="cell sw-{{ s|lower }}" style="--i:{{ row_i }}" href="/e/{{ slug }}/check/{{ c.check_id }}?run={{ run }}{{ '&account=' ~ account if account }}" tabindex="-1" aria-label="{{ c.check_id }}: {{ c.check_title }} ({{ s|replace('_',' ')|lower }})" data-tip-id="{{ c.check_id }}" data-tip="{{ c.check_title }}" data-tip-status="{{ s|replace('_',' ')|title }}"></a>{% endif %}{% endfor %}{% endfor %}</span>
+        <span class="count num">{% if row.counts['VULNERABLE'] %}<b>{{ row.counts['VULNERABLE'] }}</b>/{% endif %}{{ row.total }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
   <div class="stack">
   <section class="card">
-    <h2>Check status <span class="muted">· {{ total }} checks</span></h2>
+    <h2>Check status <span class="muted">{{ total }} checks</span></h2>
     <div class="donut-wrap">
       <svg class="donut" viewBox="0 0 190 190" role="img" aria-label="Check status breakdown">
         <g transform="rotate(-90 95 95)">
@@ -65,9 +80,9 @@
       {% if prov %}<dt>Tool</dt><dd>{{ prov.tool_version }} <span class="muted">commit {{ prov.git_commit }}</span></dd>{% endif %}
       {% if prov.get('catalog_sha256') %}<dt>Catalog</dt><dd><code title="{{ prov.catalog_sha256 }}">{{ prov.catalog_sha256[:12] }}</code></dd>{% endif %}
       <dt>Client context</dt><dd>{% if context %}environment {{ context.environment or 'not set' }}, critical data {{ context.critical_data }}
-        <span class="muted">· {{ context.resolved_checks|length }} TBD check(s) resolved, {{ context.unresolved_checks|length }} still TBD</span>{% else %}<span class="muted">off (no context.yaml)</span>{% endif %}</dd>
+        <span class="muted">{{ context.resolved_checks|length }} TBD check(s) resolved, {{ context.unresolved_checks|length }} still TBD</span>{% else %}<span class="muted">off (no context.yaml)</span>{% endif %}</dd>
       <dt>Accepted risks</dt><dd>{% if mutelist %}{{ mutelist.active }} active of {{ mutelist.entries }} entr{{ 'y' if mutelist.entries == 1 else 'ies' }}
-        <span class="muted">· {{ mutelist.resources_muted }} resource(s) muted, {{ fully_muted }} check(s) fully muted</span>
+        <span class="muted">{{ mutelist.resources_muted }} resource(s) muted, {{ fully_muted }} check(s) fully muted</span>
         {% if mutelist.expired %}<span class="tag warn">{{ mutelist.expired|length }} expired</span>{% endif %}{% if mutelist.unused %}<span class="tag">{{ mutelist.unused|length }} unused</span>{% endif %}
         {% else %}<span class="muted">off (no mutelist.yaml)</span>{% endif %}</dd>
       <dt>Exposure</dt><dd>{% if exposure %}<a href="/e/{{ slug }}/exposure?run={{ run }}">{{ exposure.total }} internet-reachable asset(s)</a>
@@ -80,25 +95,11 @@
     </dl>
   </section>
   </div>
-
-  <section class="card">
-    <h2>By service <span class="muted">· click a service to filter</span></h2>
-    <div class="svc scroll">
-      {% for row in service_rows %}
-      <a class="row {{ 'active' if service == row.service }}" href="{{ base }}&service={{ row.service|urlencode }}" title="{{ row.service }}: {% for s in statuses if row.counts[s] %}{{ row.counts[s] }} {{ s|replace('_',' ')|lower }}{{ ', ' if not loop.last }}{% endfor %}">
-        <span class="label">{{ row.service }}</span>
-        <span class="bar">{% for s in statuses if row.counts[s] %}<span class="sw-{{ s|lower }}" style="flex: {{ row.counts[s] }}"></span>{% endfor %}</span>
-        <span class="count num">{% if row.counts['VULNERABLE'] %}<b style="color: var(--text)">{{ row.counts['VULNERABLE'] }}</b>/{% endif %}{{ row.total }}</span>
-      </a>
-      {% endfor %}
-    </div>
-    <p class="muted" style="margin: 10px 0 0; font-size: 12px;">Bar colours follow the status legend; the number is vulnerable checks / checks run.</p>
-  </section>
 </div>
 
 {% if accounts|length > 1 or failed_accounts %}
 <section class="card" style="margin-top: 18px;" id="accounts">
-  <h2>Accounts <span class="muted">· {% for k, v in (data.get('accounts_status') or {}).get('totals', {}).items() %}{{ v }} {{ k|lower }}{{ ', ' if not loop.last }}{% endfor %}</span></h2>
+  <h2>Accounts <span class="muted">{% for k, v in (data.get('accounts_status') or {}).get('totals', {}).items() %}{{ v }} {{ k|lower }}{{ ', ' if not loop.last }}{% endfor %}</span></h2>
   <div class="table-wrap flat"><table>
     <thead><tr><th>Account</th><th>Name</th><th>Status</th><th>Checks by status</th><th></th></tr></thead>
     <tbody>
@@ -113,7 +114,7 @@
 </section>
 {% endif %}
 
-<h2 style="margin-top: 26px;">Checks {% if account %}· account {{ account }}{% endif %}{% if service %}· {{ service }}{% endif %}{% if status %} · {{ status|replace('_',' ')|title }}{% endif %} <span class="muted">({{ checks|length }})</span></h2>
+<h2 id="checks" style="margin-top: 26px;">Checks{% if account %}, account {{ account }}{% endif %}{% if service %}, {{ service }}{% endif %}{% if status %}, {{ status|replace('_',' ')|title }}{% endif %} <span class="muted">({{ checks|length }})</span></h2>
 <div class="svc-tabs">
   <a class="{{ 'on' if not service }}" href="{{ base }}{{ '&status=' ~ status if status }}">All services</a>
   {% for row in service_rows %}
@@ -135,7 +136,7 @@
     <tr><td><a href="/e/{{ slug }}/check/{{ c.check_id }}?run={{ run }}{{ '&account=' ~ account if account }}"><code>{{ c.check_id }}</code></a></td>
         <td>{{ c.check_title }}{% if c.report == 'false' %} <span class="tag">do not report</span>{% endif %}{% if c.fully_muted %} <span class="tag mute" title="Every vulnerable resource is an accepted risk">fully muted</span>{% elif c.resources_muted %} <span class="tag mute">{{ c.resources_muted }} muted</span>{% endif %}</td>
         <td>{{ c.service }}</td><td>{{ badge(c.status) }}</td>
-        <td>{{ c.severity }}{% if c.check and c.check.severity_source == 'context' %} <span class="tag sev" title="Resolved from context.yaml">context</span>{% elif c.context_severity %} <span class="tag sev" title="Resources resolved from context.yaml / still TBD">{{ c.context_severity.resolved_resources }}/{{ c.context_severity.resolved_resources + c.context_severity.unresolved_resources }} resolved</span>{% endif %}</td>
+        <td>{{ sev(c.severity) }}{% if c.check and c.check.severity_source == 'context' %} <span class="tag sev" title="Resolved from context.yaml">context</span>{% elif c.context_severity %} <span class="tag sev" title="Resources resolved from context.yaml / still TBD">{{ c.context_severity.resolved_resources }}/{{ c.context_severity.resolved_resources + c.context_severity.unresolved_resources }} resolved</span>{% endif %}</td>
         <td class="num">{{ c.resources_vulnerable }} / {{ c.resources_evaluated }}</td><td class="num">{{ c.errors or '' }}</td></tr>
   {% else %}
     <tr><td colspan="7" class="muted">No checks match these filters.</td></tr>

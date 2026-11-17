@@ -5,9 +5,9 @@
 {% if not job %}
 <p class="muted">No scan started in this session. Choose regions and services on <a href="/e/{{ slug }}/scope">Scope</a>.</p>
 {% else %}
-<section class="card job" data-events="/e/{{ slug }}/run/events">
+<section class="card job" data-events="/e/{{ slug }}/run/events" data-state="{{ job.status }}">
+  <p class="job-head"><span class="state">{{ job.status }}</span> <span><span class="count">{{ job.done }} / {{ job.total }}</span> tasks</span><span class="pct"></span></p>
   <div class="progress"><div class="bar" style="width:0%"></div></div>
-  <p><span class="state">{{ job.status }}</span> · <span class="count">{{ job.done }} / {{ job.total }}</span> tasks</p>
   <pre class="log"></pre>
   <p class="next {{ '' if job.status != 'running' else 'hidden' }}"><a href="/e/{{ slug }}/results">View results</a></p>
 </section>

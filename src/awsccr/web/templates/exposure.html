@@ -4,7 +4,7 @@
 {% if not run %}
 <p class="lede">No scans yet. Start one from <a href="/e/{{ slug }}/scope">Scope</a>.</p>
 {% else %}
-<p class="lede">Internet-reachable assets found in scan <span title="{{ run }}">{{ run|run_label(runs) }}</span>, built only from data the checks already collected. No extra AWS calls are made.</p>
+<p class="lede">Internet-reachable assets found in <span title="{{ run }}">{{ run|run_label(runs) }}</span>, built only from data the checks already collected. No extra AWS calls are made.</p>
 <nav class="subnav" aria-label="Result views">
   <a href="/e/{{ slug }}/results?run={{ run }}">Checks</a>
   <a href="/e/{{ slug }}/inventory?run={{ run }}">Inventory</a>

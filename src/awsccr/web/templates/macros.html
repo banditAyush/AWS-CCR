@@ -1,4 +1,7 @@
 {% macro badge(status) -%}
-{%- set icons = {'VULNERABLE': '✕', 'ERROR': '!', 'MANUAL_REVIEW': '?', 'NOT_VULNERABLE': '✓', 'NOT_APPLICABLE': '–'} -%}
-<span class="badge s-{{ status|lower }}"><i aria-hidden="true">{{ icons.get(status, '·') }}</i>{{ status|replace('_', ' ')|title }}</span>
+{%- set icons = {'VULNERABLE': 'M6 6l12 12M18 6 6 18', 'ERROR': 'M12 5v9M12 19v.2', 'MANUAL_REVIEW': 'M8.5 9a3.5 3.5 0 1 1 5.4 2.9c-1.2.8-1.9 1.5-1.9 3M12 19v.2', 'NOT_VULNERABLE': 'M5 12.5l4.5 4.5L19 7', 'NOT_APPLICABLE': 'M6 12h12'} -%}
+<span class="badge s-{{ status|lower }}"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="{{ icons.get(status, 'M12 12v.2') }}"/></svg></i>{{ status|replace('_', ' ')|title }}</span>
+{%- endmacro %}
+{% macro sev(level) -%}
+<span class="sev sev-{{ level|lower }}">{{ level }}</span>
 {%- endmacro %}

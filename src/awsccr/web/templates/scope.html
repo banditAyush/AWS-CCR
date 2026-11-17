@@ -23,16 +23,16 @@
       {% for slug_, svc in services %}<label><input type="checkbox" name="services" value="{{ slug_ }}" checked> {{ svc.name }} <span class="muted">({{ svc.count }})</span></label>{% endfor %}
     </div>
   </section>
-  <button class="primary">Start scan</button>
+  <div class="actionbar"><span class="picked" id="scope-picked" aria-live="polite"></span><button class="primary">Start scan</button></div>
 </form>
-<section class="card">
-  <h2>Check configuration <span class="muted">(this engagement only)</span></h2>
+<details class="card fold" {{ 'open' if request.query_params.get('config_error') or request.query_params.get('saved') }}>
+  <summary>Check configuration <span class="muted">(this engagement only)</span></summary>
   <form method="post" action="/e/{{ slug }}/checks-config">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <textarea name="content" rows="16" spellcheck="false">{{ checks_yaml }}</textarea>
     <button class="secondary">Save configuration</button>
   </form>
-</section>
+</details>
 {% set labels = {
   'context': ('Client context', 'context.yaml', 'Optional. Lets checks whose severity is TBD get a severity per vulnerable resource from the environment and critical-data answer. Anything that cannot be decided stays TBD. Allowed: environment production | staging | development | test | other; critical_data true | false | auto; resources: list of {match, critical_data, environment}.'),
   'mutelist': ('Accepted risks', 'mutelist.yaml', 'Optional. Each entry needs check, resource, reason, approved_by and expires (YYYY-MM-DD). A matching vulnerable resource is marked MUTED until the expiry date; statuses never change.'),
@@ -42,7 +42,7 @@
 {% set f = configs[name] %}
 {% set label = labels[name] %}
 <section class="card" id="{{ name }}">
-  <h2>{{ label[0] }} <span class="muted">· {{ label[1] }}</span>
+  <h2>{{ label[0] }} <span class="muted">{{ label[1] }}</span>
     {% if f.active and not f.error %}<span class="tag good">on · {{ f.summary }}</span>{% elif f.active %}<span class="tag bad">invalid</span>{% else %}<span class="tag">off</span>{% endif %}</h2>
   <p class="muted small">{{ label[2] }}</p>
   {% if f.error %}<p class="alert">Not valid, not applied: {{ f.error }}</p>{% endif %}

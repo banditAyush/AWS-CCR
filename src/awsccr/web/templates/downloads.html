@@ -3,7 +3,7 @@
 <h1>Downloads</h1>
 <p class="lede">Deliverables for {{ eng.client }}. This engagement folder is kept for future reference: <code>{{ eng.root }}</code></p>
 <section class="card">
-  <h2>Download everything <span class="muted">· one zip for the handover</span></h2>
+  <h2>Download everything <span class="muted">one zip for the handover</span></h2>
   {% if latest %}
   <p class="small">Pick a scan (the latest by default). The zip has that scan's <strong>logs</strong> (scan log, API call log, command log), <strong>reports</strong> (executive HTML, Excel tracker; the AI final report only for the latest scan), <strong>lists</strong> (inventory, summary, internet exposed resources, attack chain resources, attack paths and signals) and the raw scan output. Missing reports are generated first. It <strong>contains real identifiers</strong>.</p>
   <form method="post" action="/e/{{ slug }}/bundle" class="row"><input type="hidden" name="csrf" value="{{ csrf }}">
@@ -15,14 +15,14 @@
   {% else %}<p class="muted">No scans yet.</p>{% endif %}
 </section>
 <section class="card">
-  <h2>Final report <span class="muted">· findings with real identifiers and evidence</span></h2>
+  <h2>Final report <span class="muted">findings with real identifiers and evidence</span></h2>
   {% if reports %}
   <ul class="files">{% for x in reports %}<li><a href="/e/{{ slug }}/file?path=exports/{{ x }}">{{ x }}</a>
     {% if x.endswith('.md') %} · <a href="/e/{{ slug }}/ai?preview={{ x }}#final">preview</a>{% endif %}{% if loop.first %} <span class="tag good">latest</span>{% endif %}</li>{% endfor %}</ul>
-  {% else %}<p class="muted">Not exported yet. Use <a href="/e/{{ slug }}/ai#final">AI review → Final report → Export final report</a>.</p>{% endif %}
+  {% else %}<p class="muted">Not exported yet. Use <a href="/e/{{ slug }}/ai#final">AI review → Evidence and export → Export final report</a>.</p>{% endif %}
 </section>
 <section class="card">
-  <h2>Executive report <span class="muted">· one self-contained HTML page for the client</span></h2>
+  <h2>Executive report <span class="muted">one self-contained HTML page for the client</span></h2>
   {% if latest %}
   <p class="small">Built from the latest raw scan <span title="{{ latest.name }}">{{ latest.name|run_label(runs) }}</span>: summary, top risks, attack paths, exposure, accepted risks and coverage gaps. It <strong>contains real identifiers</strong> (account IDs, resource names), like the Excel tracker. To make a PDF, open it and use the browser's <strong>Print → Save as PDF</strong>.</p>
   <form method="post" action="/e/{{ slug }}/report-html"><input type="hidden" name="csrf" value="{{ csrf }}"><button>{{ 'Regenerate' if html_latest in html_reports else 'Generate' }} executive report (HTML)</button></form>

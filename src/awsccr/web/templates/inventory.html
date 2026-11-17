@@ -4,7 +4,7 @@
 {% if not run %}
 <p class="lede">No scans yet. Start one from <a href="/e/{{ slug }}/scope">Scope</a>.</p>
 {% else %}
-<p class="lede">Every resource the checks evaluated in scan <span title="{{ run }}">{{ run|run_label(runs) }}</span>, once per service, with the checks that looked at it. Built from the scan output; no extra AWS calls.</p>
+<p class="lede">Every resource the checks evaluated in <span title="{{ run }}">{{ run|run_label(runs) }}</span>, once per service, with the checks that looked at it. Built from the scan output; no extra AWS calls.</p>
 <nav class="subnav" aria-label="Result views">
   <a href="/e/{{ slug }}/results?run={{ run }}">Checks</a>
   <a class="on" href="/e/{{ slug }}/inventory?run={{ run }}" aria-current="page">Inventory</a>
@@ -33,7 +33,7 @@
     <tr{% if s.service == service %} class="active"{% endif %}>
       <td><a href="?run={{ run }}&service={{ s.service|urlencode }}"><code>{{ s.service }}</code></a></td>
       <td class="num">{{ s.resources }}</td>
-      <td class="num">{% if s.vulnerable %}<a href="?run={{ run }}&service={{ s.service|urlencode }}&vulnerable=1"><b class="api-err">{{ s.vulnerable }}</b></a>{% else %}0{% endif %}</td>
+      <td class="num">{% if s.vulnerable %}<a href="?run={{ run }}&service={{ s.service|urlencode }}&vulnerable=1"><b class="hit">{{ s.vulnerable }}</b></a>{% else %}0{% endif %}</td>
       <td class="small">{{ s.types|join(', ') or '-' }}</td>
       <td class="small">{% if s.checks_error %}<span class="tag bad">{{ s.checks_error|length }} of {{ s.checks }} check(s) errored</span>{% else %}<span class="tag good">{{ s.checks }} check(s) ok</span>{% endif %}</td>
     </tr>

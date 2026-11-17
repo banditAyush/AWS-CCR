@@ -3,38 +3,45 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}aws-ccr by banditAyush{% endblock %}</title>
+  <title>{% block title %}{% if eng %}{{ eng.client }} | {% endif %}aws-ccr by banditAyush{% endblock %}</title>
   <script>try { const t = localStorage.getItem('ccr-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-  <link rel="preload" href="/static/fonts/atkinson-hyperlegible-next.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2.5 4.5 7.3v7.9c0 7 4.9 13 11.5 14.6 6.6-1.6 11.5-7.6 11.5-14.6V7.3z' fill='%237fd4ea'/%3E%3C/svg%3E">
+  <link rel="preload" href="/static/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top">
-  <a class="brand" href="/" aria-label="aws-ccr by banditAyush, all engagements">
+<svg class="sprite" aria-hidden="true"><symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol><symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol><symbol id="i-compare" viewBox="0 0 24 24"><path d="M8 3 4 7l4 4M4 7h12M16 21l4-4-4-4m4 4H8"/></symbol></svg>
+{% macro brand() %}<a class="brand" href="/" aria-label="aws-ccr by banditAyush, all engagements">
     <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.5 4.5 7.3v7.9c0 7 4.9 13 11.5 14.6 6.6-1.6 11.5-7.6 11.5-14.6V7.3z" fill="var(--accent)"/><path d="M10.5 15.2h11M10.5 15.2c0 2.4 1.5 3.6 3.4 3.6 1.5 0 2.1-1 2.1-2.1 0 1.1.6 2.1 2.1 2.1 1.9 0 3.4-1.2 3.4-3.6" fill="none" stroke="var(--accent-ink)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <span><span class="name">aws-ccr</span><span class="by">by <b>banditAyush</b></span></span>
-  </a>
-  <div class="where">
-    {% if eng %}
-    <span class="client" title="{{ eng.client }}">{{ eng.client }}</span>
-    <nav class="rail" aria-label="Engagement steps">
-      <ol>
-        {% for key, label in [('access','Access'),('scope','Scope'),('run','Run'),('results','Results'),('ai','AI review'),('downloads','Downloads')] %}
-        <li class="{{ 'done' if progress and progress.get(key) }}">
-          <a href="/e/{{ slug }}/{{ key }}" {% if step == key %}aria-current="page"{% endif %}{% if progress and progress.get(key) %} title="{{ label }}: done"{% endif %}><span class="node"><span>{{ loop.index }}</span></span><span class="label">{{ label }}</span></a>
-        </li>
-        {% endfor %}
-      </ol>
-    </nav>
-    <a class="side-link" href="/e/{{ slug }}/compare" {% if step == 'compare' %}aria-current="page"{% endif %} title="Compare two scans (retest)">Compare</a>
-    {% endif %}
-  </div>
-  <div class="right">
+  </a>{% endmacro %}
+{% macro theme() %}<button class="theme" type="button" id="theme-toggle" aria-label="Switch between dark and light theme"><svg class="icon i-sun" aria-hidden="true"><use href="#i-sun"/></svg><svg class="icon i-moon" aria-hidden="true"><use href="#i-moon"/></svg><span class="theme-label">Theme</span></button>{% endmacro %}
+<div class="shell {{ '' if eng else 'bare' }}">
+{% if eng %}
+<aside class="side">
+  {{ brand() }}
+  <a class="client" href="/" title="{{ eng.client }}: all engagements"><small>Engagement</small><b>{{ eng.client }}</b></a>
+  <nav class="rail" aria-label="Engagement steps">
+    <ol>
+      {% for key, label in [('access','Access'),('scope','Scope'),('run','Run'),('results','Results'),('ai','AI review'),('downloads','Downloads')] %}
+      <li class="{{ 'done' if progress and progress.get(key) }}">
+        <a href="/e/{{ slug }}/{{ key }}" {% if step == key %}aria-current="page"{% endif %}{% if progress and progress.get(key) %} title="{{ label }}: done"{% endif %}><span class="node"><span>{{ loop.index }}</span></span><span class="label">{{ label }}</span></a>
+      </li>
+      {% endfor %}
+    </ol>
+    <hr class="side-sep">
+    <a class="side-link" href="/e/{{ slug }}/compare" {% if step == 'compare' %}aria-current="page"{% endif %} title="Compare two scans (retest)"><svg class="icon" aria-hidden="true"><use href="#i-compare"/></svg>Compare</a>
+  </nav>
+  <div class="side-foot">
     {% if access and access.confirmed %}<span class="acct" title="Connected and confirmed AWS account">{{ access.identity.Account }}{% if access.org %} · org, {{ access.org_accounts|length }} accounts{% endif %}</span>{% endif %}
-    <button class="theme" type="button" id="theme-toggle" aria-label="Switch between dark and light theme">◐</button>
+    {{ theme() }}
   </div>
-</header>
+</aside>
+{% else %}
+<header class="topbar">{{ brand() }}{{ theme() }}</header>
+{% endif %}
+<div class="page">
 <main id="main">
 {% block content %}{% endblock %}
 </main>
@@ -42,6 +49,8 @@
   <span>aws-ccr, read-only AWS configuration review, crafted by <b>banditAyush</b></span>
   <span>Runs on this machine only. Credentials stay in memory.</span>
 </footer>
+</div>
+</div>
 <script src="/static/app.js"></script>
 </body>
 </html>

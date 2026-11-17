@@ -15,7 +15,7 @@
 {% if reversed_order %}<p class="notice">The base scan is newer than the head scan; classes read in reverse.</p>{% endif %}
 {% if diff.warnings %}
 <section class="card gaps">
-  <h2>Scope differences <span class="muted">· read these first</span></h2>
+  <h2>Scope differences <span class="muted">read these first</span></h2>
   <ul>{% for w in diff.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
 </section>
 {% endif %}
@@ -25,7 +25,7 @@
   {% endfor %}
 </div>
 <section class="card">
-  <h2>Downloads <span class="muted">· saved in the engagement's work/diffs folder</span></h2>
+  <h2>Downloads <span class="muted">saved in the engagement's work/diffs folder</span></h2>
   <ul class="files">{% for name, path in files %}<li><a href="/e/{{ slug }}/file?path={{ path|urlencode }}">{{ name }}</a></li>{% endfor %}</ul>
 </section>
 <h2>By check <span class="muted">({{ checks|length }})</span></h2>
