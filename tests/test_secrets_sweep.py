@@ -80,7 +80,11 @@ def make_stacks() -> None:
     cfn.create_stack(
         StackName="app-json",
         TemplateBody=json.dumps(JSON_TEMPLATE),
-        Parameters=[{"ParameterKey": "DbPassword", "ParameterValue": PARAM_SECRET}],
+        Parameters=[
+            {"ParameterKey": "DbPassword", "ParameterValue": PARAM_SECRET},
+            # CloudFormation refuses a stack that leaves a no-default parameter unset.
+            {"ParameterKey": "NoDefault", "ParameterValue": "given-at-create"},
+        ],
     )
     cfn.create_stack(StackName="app-yaml", TemplateBody=YAML_TEMPLATE)
 
@@ -113,6 +117,7 @@ def test_extracts_lambda_env_and_cfn(eng: engagement.Engagement, session: Accoun
     assert cfn_vals["Template.Parameters.Size.Default"] == "3"
     assert cfn_vals["Template.Parameters.ApiKey.Default"] == "yaml-default-not-real"
     assert "Template.Parameters.NoDefault.Default" not in cfn_vals
+    assert cfn_vals["Parameters.NoDefault"] == "given-at-create"
 
     records = [
         json.loads(line) for line in (folder / secrets_sweep.EXTRACT_JSONL).read_text().splitlines()

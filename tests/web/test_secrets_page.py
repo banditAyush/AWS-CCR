@@ -7,6 +7,7 @@ import time
 import zipfile
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 import pytest
 from fastapi.testclient import TestClient
@@ -52,7 +53,7 @@ def test_sweep_from_the_page(client: TestClient, tmp_path: Path, session: Accoun
     assert "No sweeps yet" in page
 
     r = post(client, f"/e/{slug}/secrets/run", regions=REGION)
-    assert "Choose at least one source" in r.headers["location"]
+    assert "Choose at least one source" in unquote(r.headers["location"])
     r = post(client, f"/e/{slug}/secrets/run", sources=["lambda_env", "cfn_template"],
              regions=REGION)  # fmt: skip
     assert r.headers["location"] == f"/e/{slug}/secrets#job"
@@ -80,11 +81,11 @@ def test_sweep_and_scan_never_overlap(client: TestClient, session: AccountSessio
     state = confirm(client, slug, session)
     state.jobs[slug] = Job()  # a scan is running
     r = post(client, f"/e/{slug}/secrets/run", sources="lambda_env", regions=REGION)
-    assert "Wait for the scan" in r.headers["location"]
+    assert "Wait for the scan" in unquote(r.headers["location"])
     state.jobs.pop(slug)
     state.sweep_jobs[slug] = Job()  # a sweep is running
     r = post(client, f"/e/{slug}/run", services="iam", regions=REGION)
-    assert "Wait for the secrets sweep" in r.headers["location"]
+    assert "Wait for the secrets sweep" in unquote(r.headers["location"])
 
 
 def test_organization_access_is_refused(client: TestClient, session: AccountSession) -> None:

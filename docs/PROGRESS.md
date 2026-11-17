@@ -259,6 +259,8 @@
 
 ## Next action
 
+2026-11-17: the 5 failing D-105 secrets sweep tests are fixed (test bugs only, no product code changed): the CloudFormation test stack now passes a value for its no-default parameter, which CloudFormation requires, and the page tests decode the URL-encoded redirect message. All 15 secrets tests pass.
+
 2026-11-17: D-098 (UI redesign) and D-099 to D-103 (AI review per scan, masking and agent-log changes, boto3 CRT) are committed as two commits. Full pytest: 1454 passed, 5 failed, all 5 in the D-105 secrets sweep tests (`tests/test_secrets_sweep.py`, `tests/web/test_secrets_page.py`), which fail the same way on the committed D-105 code alone (moto CreateStack: Missing parameter NoDefault). Next: fix those tests.
 
 2026-11-17: D-105/D-106 secrets sweep (manual raw extract of Lambda env vars and CloudFormation parameters/outputs/templates into the quarantined `secrets/` folder; Results → Secrets sweep and `awsccr secrets-sweep`) is built, uncommitted. Ruff, format and mypy pass. Next: run the new tests (`tests/test_secrets_sweep.py`, `tests/web/test_secrets_page.py`) with the user's OK, then the user tries it on a real account. More sources (CodeBuild, Elastic Beanstalk, SSM, Glue, ...) can be added to `secrets_sweep.SOURCES`.
