@@ -123,6 +123,7 @@ class AppState:
     access: dict[str, Access] = field(default_factory=dict)
     jobs: dict[str, Job] = field(default_factory=dict)
     ai_jobs: dict[str, Job] = field(default_factory=dict)
+    sweep_jobs: dict[str, Job] = field(default_factory=dict)  # secrets sweeps (D-105)
     _registered: list[RegisteredCheck] | None = None
 
     def stop_jobs(self) -> None:
@@ -443,4 +444,51 @@ def start_evidence_job(state: AppState, slug: str, eng: eng_mod.Engagement) -> J
             finish_job(job, eng, "evidence", ["web", "evidence"], started)
 
     threading.Thread(target=work, name=f"evidence-{slug}", daemon=True).start()
+    return job
+
+
+def start_sweep_job(
+    state: AppState,
+    slug: str,
+    eng: eng_mod.Engagement,
+    regions: list[str] | str,
+    sources: list[str],
+) -> Job:
+    """Run a manual secrets sweep with the connected, confirmed session (D-105).
+
+    Raw values go only to ``<engagement>/secrets/``; the job log shows counts, never values.
+    """
+    from awsccr import secrets_sweep
+
+    access = state.access[slug]
+    job = Job()
+    state.sweep_jobs[slug] = job
+    job.log("Secrets sweep: extracting raw values (read-only) into the quarantined folder...")
+    started = time.time()
+
+    def progress(res: secrets_sweep.SourceResult, n: int, total: int) -> None:
+        job.total, job.done = total, n
+        counts = f"{res.resources} resource(s), {res.values} value(s), {res.files} file(s)"
+        job.log(f"[{n}/{total}] {res.source} {res.region}: {res.status}, {counts}")
+
+    def work() -> None:
+        try:
+            result = secrets_sweep.run_sweep(
+                eng, access.session, regions, sources or None, on_progress=progress
+            )
+            m = result.manifest
+            job.log(
+                f"{m['status']}: {m['total_values']} value(s), {m['total_files']} file(s), "
+                f"{len(m['errors'])} error(s). Folder: {result.folder}"
+            )
+            job.status = "done"
+        except Exception as exc:  # the UI must show any failure
+            job.error = f"{type(exc).__name__}: {exc}"
+            job.log("Failed: " + str(exc))
+            job.status = "failed"
+        finally:
+            finish_job(job, eng, "secrets-sweep", ["web", "secrets-sweep", f"regions={regions}",
+                       f"sources={','.join(sources) or 'all'}"], started)  # fmt: skip
+
+    threading.Thread(target=work, name=f"sweep-{slug}", daemon=True).start()
     return job

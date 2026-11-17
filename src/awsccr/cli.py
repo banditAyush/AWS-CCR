@@ -379,6 +379,44 @@ def cmd_evidence(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_secrets_sweep(args: argparse.Namespace) -> int:
+    """Manual raw extract of likely secret locations into <engagement>/secrets/ (D-105)."""
+    from awsccr import secrets_sweep
+
+    eng = engagement.load(Path(args.engagement))
+    try:
+        sources = secrets_sweep.select_sources(_split(args.sources) or None)
+    except secrets_sweep.SweepError as exc:
+        raise UsageError(str(exc)) from exc
+    if not args.regions:
+        raise UsageError("pass --regions a,b or --regions all")
+    regions: list[str] | str = "all" if args.regions.strip() == "all" else _split([args.regions])
+    session = open_session(Target(name=args.profile, profile=args.profile),
+                           home_region=args.home_region)  # fmt: skip
+    if args.account_id and session.account_id != args.account_id:
+        raise UsageError("the profile belongs to a different account than --account-id")
+
+    def progress(res: secrets_sweep.SourceResult, n: int, total: int) -> None:
+        print(f"[{n}/{total}] {res.source} {res.region}: {res.status}, "
+              f"{res.values} value(s), {res.files} file(s)")  # fmt: skip
+
+    try:
+        result = secrets_sweep.run_sweep(
+            eng, session, regions, [s.name for s in sources], on_progress=progress
+        )
+    except secrets_sweep.SweepError as exc:
+        raise UsageError(str(exc)) from exc
+    m = result.manifest
+    for err in m["errors"]:
+        where = f" {err['resource']}" if err.get("resource") else ""
+        print(f"error: {err['source']} {err['region']}{where}: {err['error_type']} "
+              f"{err['message']}", file=sys.stderr)  # fmt: skip
+    print(f"secrets sweep {m['status']}: {m['total_values']} value(s), "
+          f"{m['total_files']} file(s) -> {result.folder}")  # fmt: skip
+    print("raw values: keep this folder local and delete it when the engagement closes")
+    return 0 if m["status"] == "OK" else 2
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     try:
         import uvicorn
@@ -479,6 +517,22 @@ def build_parser() -> argparse.ArgumentParser:
     evd.add_argument("--account-id", required=True, help="expected account ID (safety check)")
     evd.add_argument("--home-region", default="us-east-1")
     evd.set_defaults(func=cmd_evidence)
+
+    swp = sub.add_parser(
+        "secrets-sweep",
+        help="manual raw extract of likely secret locations for offline regex (D-105)",
+    )
+    swp.add_argument("--engagement", required=True)
+    swp.add_argument("--profile", required=True, help="AWS profile for the reviewed account")
+    swp.add_argument("--account-id", help="expected account ID (safety check)")
+    swp.add_argument("--regions", help="comma-separated regions, or 'all'")
+    swp.add_argument("--home-region", default="us-east-1")
+    swp.add_argument(
+        "--sources",
+        action="append",
+        help="comma-separated sources (default: all): lambda_env, cfn_stack_params, cfn_template",
+    )
+    swp.set_defaults(func=cmd_secrets_sweep)
 
     agentcli.register(sub)
     aicli.register(sub)

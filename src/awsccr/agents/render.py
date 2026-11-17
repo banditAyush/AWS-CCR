@@ -31,7 +31,7 @@ CLAUDE_ENV = {
     "DISABLE_FEEDBACK_COMMAND": "1",
     "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": "1",
 }
-PRIVATE = ["/runs/**", "/vault/**", "/exports/**", "/engagement.yaml"]
+PRIVATE = ["/runs/**", "/vault/**", "/exports/**", "/secrets/**", "/engagement.yaml"]
 
 
 @dataclass(frozen=True)
@@ -158,7 +158,7 @@ import sys
 
 ROOT = os.path.realpath(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
 WRITABLE = ("work", "report")
-PRIVATE = ("runs", "vault", "exports", "engagement.yaml")
+PRIVATE = ("runs", "vault", "exports", "secrets", "engagement.yaml")
 READABLE = ("masked", "work", "report", ".claude", "CLAUDE.md")
 CCR = re.compile(r"^\\./ccr(?: [A-Za-z0-9 ._,:=/@+-]*)?$")
 

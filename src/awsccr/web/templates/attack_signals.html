@@ -12,6 +12,7 @@
   <a href="/e/{{ slug }}/attack-paths?run={{ run }}">Attack paths{% if data and data.attack_paths %} <span class="muted">({{ data.attack_paths.total }})</span>{% endif %}</a>
   <a class="on" href="/e/{{ slug }}/attack-signals?run={{ run }}" aria-current="page">Attack signals</a>
   <a href="/e/{{ slug }}/api-calls?run={{ run }}">API calls</a>
+  <a href="/e/{{ slug }}/secrets">Secrets sweep</a>
 </nav>
 <form method="get" class="filters">
   <label>Run <select name="run" onchange="this.form.submit()">{% for r in runs|reverse %}<option value="{{ r }}" {{ 'selected' if r == run }}>{{ r|run_label(runs) }}</option>{% endfor %}</select></label>

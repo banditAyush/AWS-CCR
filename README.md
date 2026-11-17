@@ -49,6 +49,7 @@ listed on one page in [docs/COMMANDS.md](docs/COMMANDS.md).
 .venv/bin/awsccr mask --engagement ~/engagements/acme                    # needed after a CLI scan
 .venv/bin/awsccr report-excel --run <run-dir>                            # filled copy of the tracker
 .venv/bin/awsccr gen-policy                                              # refresh the read-only IAM policy
+.venv/bin/awsccr secrets-sweep --engagement ~/engagements/acme --profile <profile> --regions ap-south-1  # raw extract for regex (D-105)
 ```
 
 Without an engagement, `awsccr run --client acme --profile <profile>` writes to

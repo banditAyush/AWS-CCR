@@ -259,6 +259,8 @@
 
 ## Next action
 
+2026-11-17: D-105/D-106 secrets sweep (manual raw extract of Lambda env vars and CloudFormation parameters/outputs/templates into the quarantined `secrets/` folder; Results → Secrets sweep and `awsccr secrets-sweep`) is built, uncommitted. Ruff, format and mypy pass. Next: run the new tests (`tests/test_secrets_sweep.py`, `tests/web/test_secrets_page.py`) with the user's OK, then the user tries it on a real account. More sources (CodeBuild, Elastic Beanstalk, SSM, Glue, ...) can be added to `secrets_sweep.SOURCES`.
+
 2026-11-17: D-097 and D-104 (zip check folders are the check ID only, e.g. `scan/ec2/EC2-01/`) are committed together. Ruff, format, mypy and `tests/web/test_bundle.py` pass; a real bundle has a longest scan path of 172 from a Downloads folder. Next: the user extracts a fresh zip on Windows. The other uncommitted work (D-098 to D-103) is still uncommitted.
 
 2026-11-06: D-096 is committed. Live guardrail probe passed on the copy `~/engagements/eng-gui-probe` (see D-096). **Waiting on the user:** the masking proposal in D-096 (`aws` as a real value fails every finding on `trial-preview`), then the full agentic trial on that copy. Open for review: engagement folder names reach Anthropic unmasked. One full `pytest -n 2` run spun at 100% CPU on both workers for 20 minutes and was killed; the re-run passed in 7 minutes, cause unknown (that run crossed local midnight). If it recurs, use `-o faulthandler_timeout=100`.

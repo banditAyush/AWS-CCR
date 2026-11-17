@@ -12,6 +12,8 @@ Layout (D-054)::
       report/                draft findings (masked)
       exports/               final, re-identified deliverables
       backends.yaml          model backends for structured mode (no keys; D-062)
+      secrets/               manual secrets sweeps: RAW values (0700, created on first
+                             sweep; never zipped, masked, served or read by agents; D-105)
 
 Closing an engagement means exporting what is needed and deleting the folder.
 """

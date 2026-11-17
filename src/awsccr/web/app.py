@@ -52,6 +52,7 @@ from awsccr.web.state import (
     start_evidence_job,
     start_rerun_job,
     start_scan,
+    start_sweep_job,
 )
 
 HERE = Path(__file__).parent
@@ -192,6 +193,7 @@ def create_app(engagements_dir: Path) -> FastAPI:
             "attack_signals.html": "results",
             "api_calls.html": "results",
             "inventory.html": "results",
+            "secrets_sweep.html": "results",
             "finding_edit.html": "ai",
         }.get(name, name.removesuffix(".html"))
         return templates.TemplateResponse(request, name, {"slug": slug, "step": step, **ctx})
@@ -468,6 +470,9 @@ def create_app(engagements_dir: Path) -> FastAPI:
         job = state.jobs.get(slug)
         if job and job.status == "running":
             return go(f"/e/{slug}/run")
+        if sweep_running(slug):
+            # Both drain the shared API call log; running them together would mix entries.
+            return go(f"/e/{slug}/secrets?err={quote('Wait for the secrets sweep to finish')}")
         form = await request.form()
         services = [str(s) for s in form.getlist("services")]
         regions: list[str] | str = (
@@ -677,6 +682,68 @@ def create_app(engagements_dir: Path) -> FastAPI:
             run=rdir.name, runs=[r.name for r in eng.runs()],
             doc=views.attack_signals(rdir), data=summary(rdir),
         )  # fmt: skip
+
+    # ------------------------------------------------------------- secrets sweep (D-105)
+
+    def sweep_running(slug: str) -> bool:
+        job = state.sweep_jobs.get(slug)
+        return bool(job and job.status == "running")
+
+    @app.get("/e/{slug}/secrets")
+    def secrets_page(request: Request, slug: str, err: str = "") -> Response:
+        from awsccr import secrets_sweep
+
+        eng = load(slug)
+        access = state.access.get(slug)
+        regions: list[str] = []
+        region_error = None
+        if access and access.confirmed and access.org is None:
+            try:
+                regions = access.session.enabled_regions()
+            except AwsCallError as exc:
+                region_error = str(exc)
+        scoped = (eng.meta.get("scope") or {}).get("regions")
+        default_regions = scoped if isinstance(scoped, list) else []
+        latest = eng.latest_run()
+        return page(
+            request, "secrets_sweep.html", slug,
+            sweep_job=state.sweep_jobs.get(slug), sweeps=secrets_sweep.list_sweeps(eng),
+            sources=secrets_sweep.SOURCES, regions=regions, region_error=region_error,
+            default_regions=default_regions, all_scoped=scoped == "all",
+            run=latest.name if latest else None, err=err,
+            sweep_root=eng.root / secrets_sweep.SWEEP_DIR,
+        )  # fmt: skip
+
+    @app.post("/e/{slug}/secrets/run")
+    async def secrets_run(request: Request, slug: str) -> Response:
+        eng = load(slug)
+        access = state.access.get(slug)
+        if not access or not access.confirmed:
+            return go(f"/e/{slug}/access")
+        if access.org is not None:
+            msg = "The sweep runs on one account: connect with that account's profile or role"
+            return go(f"/e/{slug}/secrets?err={quote(msg)}")
+        if sweep_running(slug):
+            return go(f"/e/{slug}/secrets")
+        job = state.jobs.get(slug)
+        if job and job.status == "running":
+            return go(f"/e/{slug}/secrets?err={quote('Wait for the scan to finish')}")
+        form = await request.form()
+        sources = [str(s) for s in form.getlist("sources")]
+        if not sources:
+            return go(f"/e/{slug}/secrets?err={quote('Choose at least one source')}")
+        regions: list[str] | str = (
+            "all" if form.get("all_regions") else [str(r) for r in form.getlist("regions")]
+        )
+        if not regions:
+            regions = [access.session.home_region]
+        start_sweep_job(state, slug, eng, regions, sources)
+        return go(f"/e/{slug}/secrets#job")
+
+    @app.get("/e/{slug}/secrets/events")
+    async def secrets_events(slug: str) -> StreamingResponse:
+        load(slug)
+        return job_stream(state.sweep_jobs, slug)
 
     @app.get("/e/{slug}/compare")
     def compare(request: Request, slug: str, base: str = "", head: str = "") -> Response:

@@ -139,6 +139,14 @@ If the masking check fails, the page says so. Do not use agents on that scan.
   `exports/` (real identifiers). Use the browser's Print → Save as PDF.
 - The Excel tracker is on **Downloads**: **Generate Excel tracker** fills a copy of the
   review tracker. The master is never modified.
+- **Secrets sweep** (only when the engagement asks for it, D-105, D-106): Results →
+  Secrets sweep, or `awsccr secrets-sweep`. Pick sources (Lambda environment variables,
+  CloudFormation stack parameters and outputs, CloudFormation templates and parameter
+  defaults) and regions, then run. It writes **raw values** to
+  `<engagement>/secrets/<timestamp>/extract.tsv` (one value per line) and `templates/`
+  for your own regex. Nothing there is zipped, masked, shown or given to AI agents. An
+  ERROR or PARTIAL status means the extract is incomplete. Organization access is refused:
+  connect with the member account to sweep it.
 
 ## 5. AI review
 
@@ -281,6 +289,7 @@ hand-over).
 
 - The folder stays where it is; the tool never deletes engagement folders. Keep it for
   reference or re-tests.
+- Delete `secrets/` (raw secret values from any sweep) as soon as the regex work is done.
 - `runs/`, `vault/` and `exports/` hold real client data. Keep the laptop disk encrypted
   and archive or remove the folder under your retention agreement with the client.
 - Revoke or delete the client's audit access once you no longer need it.

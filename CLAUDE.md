@@ -22,7 +22,7 @@ Private template repo for automated AWS configuration reviews for clients (owner
 - Never commit client data, credentials, AWS keys, or real account IDs. `output/` and real config files are gitignored. Pre-commit must pass.
 - Checks are read-only. Never call a mutating AWS API (create, delete, put, update, modify, attach, start, stop, terminate).
 - A failed call (AccessDenied, throttling, service not enabled in region) must produce `ERROR` or `NOT_APPLICABLE`. Never return an empty result that reads as "clean".
-- Never write secret values into any output file. Evidence stores finding type, location, and a masked preview only.
+- Never write secret values into any output file. Evidence stores finding type, location, and a masked preview only. The one exception is the manual secrets sweep, which writes raw values only to the quarantined `<engagement>/secrets/` folder (D-105). That folder is never zipped, masked, served, shown in the UI or readable by agents.
 - Check IDs come from `data/checks_catalog.csv`. Never renumber or reuse an ID, even if a check is removed (mark it retired).
 - The master Excel tracker is never modified. Reports are written to a copy.
 
