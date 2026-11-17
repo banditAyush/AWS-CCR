@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -75,6 +75,14 @@ GENERIC = {
     "default", "root", "n/a", "none", "null", "true", "false", "*", "all", "any", "global",
     "unknown", "user", "role", "group", "policy", "catalog", "database",
 }  # fmt: skip
+# AWS's own path words, as in ``/aws/lambda/x`` and ``role/aws-service-role/x``. Taken as client
+# values they turned ``arn:aws:`` and ``aws lambda ...`` into tokens and failed every leak check
+# (D-101). Only the exact word is exempt: ``aws-prod-logs`` is still a client name.
+AWS_WORDS = {
+    "aws", "aws-service-role", "aws-reserved", "service-role", "lambda", "rds", "vpc", "ecs",
+    "eks", "events", "apigateway", "api-gateway", "codebuild", "cloudtrail", "kinesisfirehose",
+    "vendedlogs", "states", "batch", "elasticbeanstalk", "sagemaker", "glue", "transfer",
+}  # fmt: skip
 ENUM_RE = re.compile(r"^[A-Z0-9_]+$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}")
 CIDR_ANY = {"0.0.0.0/0", "::/0"}
@@ -95,9 +103,14 @@ def _is_name_key(key: str) -> bool:
     return key in NAME_KEYS or key.endswith(("_name", "_names"))
 
 
+def _aws_owned(value: str) -> bool:
+    low = value.strip().lower()
+    return low in AWS_WORDS or bool(SERVICE_PRINCIPAL_RE.match(low))
+
+
 def _is_identifier(value: str) -> bool:
     v = value.strip()
-    if len(v) < 3 or v.lower() in GENERIC or v in CIDR_ANY:
+    if len(v) < 3 or v.lower() in GENERIC or v in CIDR_ANY or _aws_owned(v):
         return False
     if ENUM_RE.match(v) or DATE_RE.match(v) or TOKEN_RE.fullmatch(v):
         return False
@@ -191,7 +204,7 @@ def _composite(name: str, others: set[str]) -> bool:
         rest = rx.sub(" ", rest)
     rest = re.sub(r"\*{4}[A-Za-z0-9]{0,8}", " ", rest)
     words = [w for w in re.split(r"[\s/(),:]+", rest) if w]
-    return all(w.lower() in GENERIC for w in words)
+    return all(w.lower() in GENERIC or _aws_owned(w) for w in words)
 
 
 def collect(docs: Iterable[Any]) -> Collected:
@@ -225,7 +238,10 @@ class Masker:
             for real, kind in collected.names.items():
                 tokens.token(real, kind)
         known = sorted(
-            (r for r in tokens.forward if not TOKEN_RE.fullmatch(r)), key=len, reverse=True
+            # An older map may hold AWS words: they stay for unmasking, but are not masked.
+            (r for r in tokens.forward if not TOKEN_RE.fullmatch(r) and not _aws_owned(r)),
+            key=len,
+            reverse=True,
         )
         self._known = (
             re.compile(
@@ -375,13 +391,17 @@ def _real_pattern(tokens: TokenMap) -> re.Pattern[str] | None:
     One pattern per real value recompiled thousands of patterns per file (re cache holds
     512) and took minutes.
     """
-    reals = [r for r in tokens.forward if len(r) >= 3]
+    reals = [
+        real
+        for real, token in tokens.forward.items()
+        if len(real) >= 3 and not _aws_owned(real) and token not in tokens.common
+    ]
     if not reals:
         return None
     return re.compile(r"(?<![A-Za-z0-9_-])" + _trie_pattern(reals) + r"(?![A-Za-z0-9_-])")
 
 
-def _pattern_problems(text: str) -> list[str]:
+def pattern_problems(text: str) -> list[str]:
     """Identifier patterns left in ``text`` (tokens themselves are fine). Never echoes them."""
     scrubbed = TOKEN_RE.sub("", text)
     checks = [
@@ -400,21 +420,35 @@ def _pattern_problems(text: str) -> list[str]:
 REAL_VALUE_PROBLEM = "a real identifier from the token map is still present"
 
 
+def real_values_in(text: str, tokens: TokenMap) -> list[re.Match[str]]:
+    """Each place ``text`` holds a real value from the map. For local display only."""
+    real_re = _real_pattern(tokens)
+    return list(real_re.finditer(text)) if real_re is not None else []
+
+
+def can_be_common_word(value: str) -> bool:
+    """An account ID, ARN, IP, email and the like is an identifier whatever the user says."""
+    return not pattern_problems(value) and not value.startswith("arn:")
+
+
 def text_problems(text: str, tokens: TokenMap) -> list[str]:
     """Problems in one piece of text a person typed, as ``verify`` finds them in a file."""
-    problems = _pattern_problems(text)
+    problems = pattern_problems(text)
     real_re = _real_pattern(tokens)
     if real_re is not None and real_re.search(text):
         problems.append(REAL_VALUE_PROBLEM)
     return problems
 
 
-def verify(masked_dir: Path, tokens: TokenMap) -> list[str]:
-    """Problems found in a masked copy: real values from the map or identifier patterns."""
+def verify(masked_dir: Path, tokens: TokenMap, skip: Collection[str] = ()) -> list[str]:
+    """Problems found in a masked copy: real values from the map or identifier patterns.
+
+    ``skip`` names top-level folders to leave out.
+    """
     problems: list[str] = []
     real_re = _real_pattern(tokens)
     for path in sorted(masked_dir.rglob("*")):
-        if not path.is_file():
+        if not path.is_file() or path.relative_to(masked_dir).parts[0] in skip:
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         rel = path.relative_to(masked_dir)
@@ -423,7 +457,7 @@ def verify(masked_dir: Path, tokens: TokenMap) -> list[str]:
             if _free_text_left(data):
                 problems.append(f"{rel}: accepted-risk free text (reason, approver) left in")
             text = json.dumps(_drop_keys(data, UNMASKED_KEYS))
-        problems += [f"{rel}: {problem}" for problem in _pattern_problems(text)]
+        problems += [f"{rel}: {problem}" for problem in pattern_problems(text)]
         if real_re is not None and real_re.search(text):
             problems.append(f"{rel}: {REAL_VALUE_PROBLEM}")
     return problems

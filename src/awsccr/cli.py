@@ -323,6 +323,7 @@ def cmd_engagement_show(args: argparse.Namespace) -> int:
 
 
 def cmd_mask(args: argparse.Namespace) -> int:
+    from awsccr.agents import workfiles
     from awsccr.privacy.mask import mask_run
 
     eng = engagement.load(Path(args.engagement))
@@ -330,6 +331,7 @@ def cmd_mask(args: argparse.Namespace) -> int:
     if run is None:
         raise UsageError("the engagement has no runs to mask")
     result = mask_run(run, eng.path("masked"), eng.path("vault") / "token_map.json")
+    workfiles.sync_review(eng)
     print(f"masked {result.files} files ({result.tokens_added} new tokens): {result.masked_dir}")
     if result.problems:
         for problem in result.problems:

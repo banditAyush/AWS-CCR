@@ -321,6 +321,7 @@ def run_stage(
     """
     if stage not in STAGE_ROLE:
         raise RunnerError(f"stage must be one of {', '.join(STAGE_ROLE)}")
+    workfiles.sync_review(eng)
     cfg = load_backends(backends_path(eng)).get(backend_name, stage)
     check_policy(eng, cfg)
     backend = make_backend(cfg, transport=transport)

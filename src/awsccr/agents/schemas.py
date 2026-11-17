@@ -81,6 +81,9 @@ class Approval(Strict):
     rating_condition: str | None = None
     potential_impact: Impact | None = None
     note: str = ""
+    triage_sha: str | None = Field(
+        default=None, description="Fingerprint of the triage file this decision applies to"
+    )
 
 
 SCHEMAS: dict[str, type[BaseModel]] = {"triage": Triage, "finding": Finding, "qa": QaReport}

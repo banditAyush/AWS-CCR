@@ -29,7 +29,12 @@ from awsccr.agents.backends import (
     parse_backends,
 )
 from awsccr.agents.report import EvidenceFor, StepOutput, fields, render_markdown
-from awsccr.agents.runner import STAGE_ROLE, allowed_cloud_backends, backends_path
+from awsccr.agents.runner import (
+    STAGE_ROLE,
+    TRIAGE_STATUSES,
+    allowed_cloud_backends,
+    backends_path,
+)
 from awsccr.agents.schemas import (
     IMPACT_ORDER,
     SEVERITY_TO_IMPACT,
@@ -47,12 +52,14 @@ from awsccr.agents.validate import (
     validate_work,
 )
 from awsccr.core.clock import now
-from awsccr.privacy.mask import text_problems, verify
+from awsccr.privacy.mask import (
+    can_be_common_word,
+    pattern_problems,
+    real_values_in,
+    text_problems,
+    verify,
+)
 from awsccr.privacy.tokens import TokenMap
-
-STAGE_LABELS = {"triage": "Triage", "write": "Draft findings", "qa": "QA"}
-STAGE_BUTTONS = {"triage": "Run triage", "write": "Draft findings", "qa": "Run QA"}
-
 
 CHECK_ID_RE = re.compile(r"^[A-Z0-9]+-\d{2}$")
 
@@ -79,6 +86,7 @@ class TriageRow:
     triage: Triage | None
     approval: Approval | None
     problem: str | None = None
+    superseded: bool = False  # a decision exists, but for an earlier version of this triage
 
     @property
     def state(self) -> str:
@@ -131,6 +139,8 @@ def backends(eng: eng_mod.Engagement) -> tuple[list[dict[str, Any]], dict[str, s
             "cfg": cfg,
             "usable": cfg.type != "claude_code"
             and (cfg.data_location == "local" or name in allowed),
+            # What the Run with lists offer: Claude Code too, for the steps it can do.
+            "runnable": cfg.data_location == "local" or name in allowed,
             "allowed": name in allowed,
             "key_set": _key_set(cfg),
         })  # fmt: skip
@@ -164,6 +174,7 @@ def triage_rows(eng: eng_mod.Engagement) -> list[TriageRow]:
         approvals = load_approvals(eng)
     except (ValidationError, ValueError):
         approvals = {}
+    decided = workfiles.decided_ids(eng)
     rows = []
     for path in sorted((eng.path("work") / "triage").glob("*.json")):
         cid = path.stem
@@ -176,6 +187,7 @@ def triage_rows(eng: eng_mod.Engagement) -> list[TriageRow]:
             rating_options=run.rating_options(cid),
             triage=None,
             approval=approvals.get(cid),
+            superseded=cid in decided and cid not in approvals,
         )
         try:
             item.triage = Triage.model_validate_json(path.read_text(encoding="utf-8"))
@@ -210,6 +222,7 @@ def save_approval(
         "rating_condition": rating_condition.strip() or None,
         "potential_impact": potential_impact or None,
         "note": note.strip(),
+        "triage_sha": workfiles.triage_sha(eng, check_id),
     })  # fmt: skip
     path = eng.path("work") / "approvals.json"
     data: dict[str, Any] = {}
@@ -450,8 +463,15 @@ def exports(eng: eng_mod.Engagement) -> list[str]:
     return sorted(names, reverse=True)
 
 
+def _in_this_review(eng: eng_mod.Engagement, name: str) -> bool:
+    """Whether an exported findings_<UTC>.* file was made during the current review."""
+    return name.removeprefix("findings_")[:16] >= workfiles.review_started(eng)
+
+
 def final_report(eng: eng_mod.Engagement, rows: list[FindingRow]) -> dict[str, Any]:
     """Numbers and links for the Final report card."""
+    all_exports = exports(eng)
+    current = [x for x in all_exports if _in_this_review(eng, x)]
     verdicts = [r.qa.verdict if r.qa else "pending" for r in rows if r.finding]
     folder, captured = evidence.latest(eng)
     statuses: dict[str, int] = {}
@@ -465,14 +485,189 @@ def final_report(eng: eng_mod.Engagement, rows: list[FindingRow]) -> dict[str, A
         "evidence_at": folder.name if folder else None,
         "evidence": statuses,
         "with_evidence": sum(1 for r in rows if r.evidence.get("ok") or r.evidence.get("error")),
-        "exports": exports(eng),
+        "exports": current,
+        "earlier_exports": len(all_exports) - len(current),
     }
 
 
-def export_report(eng: eng_mod.Engagement) -> Path:
-    """Validate, then write the findings with real identifiers to exports/ (zip + .md)."""
+def group_problems(problems: list[str]) -> list[dict[str, Any]]:
+    """Validation problems by what is wrong, biggest group first, so they can be read."""
+    groups: dict[str, list[str]] = {}
+    for problem in problems:
+        where, sep, what = problem.partition(": ")
+        if not sep:
+            where, what = "", problem
+        groups.setdefault(what, []).append(where)
+    rows = [{"what": what, "where": [w for w in where if w]} for what, where in groups.items()]
+    return sorted(rows, key=lambda r: -len(r["where"]))
+
+
+def _scan_facts(masked: Path, run: MaskedRun) -> dict[str, Any]:
+    summary = json.loads((masked / "summary.json").read_text(encoding="utf-8"))
+    meta = summary.get("run") or {}
+    statuses = [str(row.get("status")) for row in run.checks.values()]
+    return {
+        "name": masked.name,
+        "services": sorted(
+            {str(r.get("service")) for r in run.checks.values() if r.get("service")}
+        ),
+        "regions": list(meta.get("regions") or []),
+        "vulnerable": statuses.count("VULNERABLE"),
+        "manual": statuses.count("MANUAL_REVIEW"),
+        "errors": statuses.count("ERROR"),
+        "rerun": bool(meta.get("rerun")),
+    }
+
+
+def review_state(
+    eng: eng_mod.Engagement,
+    triage: list[TriageRow],
+    findings: list[FindingRow],
+    final: dict[str, Any],
+    ready: dict[str, Any],
+) -> dict[str, Any]:
+    """Where this scan's review stands: the scan, the four steps and the one next thing."""
+    masked = eng.latest_masked()
+    if masked is None:
+        return {"scan": None, "steps": [], "next": {"key": "scan"}}
+    run = MaskedRun.load(masked)
+    expected = sorted(
+        cid
+        for cid, row in run.checks.items()
+        if row.get("status") in TRIAGE_STATUSES and not row.get("fully_muted")
+    )
+    triaged = {r.check_id for r in triage}
+    untriaged = [c for c in expected if c not in triaged]
+    pending = [r.check_id for r in triage if r.state in ("pending", "invalid")]
+    to_draft = [
+        r.check_id
+        for r in triage
+        if r.state == "approved" and r.triage and r.triage.decision == "confirm"
+    ]
+    drafted = {f.check_id for f in findings if f.finding}
+    undrafted = [c for c in to_draft if c not in drafted]
+    unchecked = final["qa_pending"]
+    blocked = len(ready["problems"])
+
+    if not ready["masked_ok"]:
+        key = "masked"
+    elif pending:  # what only you can do comes first, even if some checks are still untriaged
+        key = "decide"
+    elif untriaged:
+        key = "triage"
+    elif undrafted:
+        key = "draft"
+    elif drafted and (unchecked or final["qa_fail"]):
+        key = "qa"
+    elif blocked:
+        key = "problems"
+    elif drafted and not final["exports"]:
+        key = "export"
+    elif drafted:
+        key = "done"
+    else:
+        key = "nothing"
+    position = {"masked": 0, "triage": 0, "decide": 1, "draft": 2, "qa": 2, "problems": 3,
+                "export": 3}  # fmt: skip
+    finished = [
+        not untriaged,
+        bool(triage) and not pending,
+        bool(drafted) and not undrafted and not unchecked and not final["qa_fail"],
+        bool(final["exports"]),
+    ]
+
+    def state(index: int) -> str:
+        if position.get(key) == index:
+            return "now"
+        return "done" if finished[index] else "todo"
+
+    qa_done = final["qa_pass"] + final["qa_fail"]
+    steps = [
+        {"href": "#step-triage", "title": "Triage", "state": state(0),
+         "detail": f"{len(expected) - len(untriaged)} of {len(expected)} checks"},
+        {"href": "#triage", "title": "Your decisions", "state": state(1),
+         "detail": f"{len(triage) - len(pending)} of {len(triage)} decided"},
+        {"href": "#findings", "title": "Draft and QA", "state": state(2),
+         "detail": f"{len(drafted)} of {len(to_draft)} drafted, {qa_done} QA'd"},
+        {"href": "#final", "title": "Evidence and export", "state": state(3),
+         "detail": f"{len(final['exports'])} exported file(s)" if final["exports"]
+         else "not exported"},
+    ]  # fmt: skip
+    return {
+        "scan": _scan_facts(masked, run),
+        "steps": steps,
+        "next": {"key": key, "untriaged": untriaged, "undrafted": undrafted, "pending": pending,
+                 "unchecked": unchecked, "qa_fail": final["qa_fail"], "blocked": blocked},
+        "expected": len(expected),
+        "untriaged": untriaged,
+        "undrafted": undrafted,
+        "to_draft": len(to_draft),
+        "problem_groups": group_problems(ready["problems"]),
+    }  # fmt: skip
+
+
+def log_warnings(eng: eng_mod.Engagement, real: bool = False) -> dict[str, Any]:
+    """What the leak check finds in the agent logs, which are in no export (D-102).
+
+    A hit is a false alarm or a value that reached the model, so it is shown, not blocking.
+    Real words and their context appear only in the page's real-identifier view.
+    """
+    tm = tokens(eng)
+    words: dict[str, dict[str, Any]] = {}
+    patterns: dict[str, dict[str, list[int]]] = {}
+    for path in sorted((eng.path("work") / "transcripts").glob("*")):
+        if not path.is_file():
+            continue
+        with path.open(encoding="utf-8", errors="replace") as fh:
+            for number, line in enumerate(fh, 1):
+                for match in real_values_in(line, tm):
+                    token = tm.forward[match.group(0)]
+                    row = words.setdefault(token, {
+                        "token": token, "hits": 0, "files": {},
+                        "word": match.group(0) if real else "",
+                        "context": line[max(0, match.start() - 60) : match.end() + 60]
+                        if real else "",
+                        "markable": can_be_common_word(match.group(0)),
+                    })  # fmt: skip
+                    row["hits"] += 1
+                    lines = row["files"].setdefault(path.name, [])
+                    if number not in lines:
+                        lines.append(number)
+                for problem in pattern_problems(line):
+                    patterns.setdefault(problem, {}).setdefault(path.name, []).append(number)
+    common = [
+        {"token": t, "word": tm.reverse.get(t, "") if real else ""} for t in sorted(tm.common)
+    ]
+    return {
+        "words": sorted(words.values(), key=lambda r: -int(r["hits"])),
+        "patterns": [{"what": k, "files": v} for k, v in sorted(patterns.items())],
+        "common": common,
+    }
+
+
+def set_common_word(eng: eng_mod.Engagement, token: str, common: bool) -> None:
+    """Stop or resume flagging one token's value. The value stays masked either way."""
+    path = eng.path("vault") / "token_map.json"
+    tm = TokenMap.load(path)
+    value = tm.reverse.get(token)
+    if value is None:
+        raise ValueError(f"{token} is not a token of this engagement")
+    if common and not can_be_common_word(value):
+        raise ValueError(f"{token} looks like a real identifier, so it cannot be a common word")
+    if common:
+        tm.common.add(token)
+    else:
+        tm.common.discard(token)
+    tm.save(path)
+
+
+def export_report(eng: eng_mod.Engagement, override_reason: str = "") -> Path:
+    """Validate, then write the findings with real identifiers to exports/ (zip + .md).
+
+    With a reason, validation problems no longer stop it; the caller records the override.
+    """
     problems = validate_work(eng)
-    if problems:
+    if problems and not override_reason.strip():
         raise ExportError(f"{len(problems)} validation problem(s): fix them before exporting")
     findings = [r.finding for r in finding_rows(eng) if r.finding is not None]
     if not findings:
@@ -505,7 +700,6 @@ def export_report(eng: eng_mod.Engagement) -> Path:
 
 __all__ = [
     "CHECK_ID_RE",
-    "STAGE_LABELS",
     "STAGE_ROLE",
     "ExportError",
     "FindingEditError",
@@ -524,12 +718,16 @@ __all__ = [
     "finding_rows",
     "impact_options",
     "load_finding",
+    "log_warnings",
     "operator_notes",
     "readiness",
     "remove_finding",
+    "review_state",
     "save_approval",
     "save_backends",
     "save_finding",
     "set_allowed",
+    "set_common_word",
     "triage_rows",
+    "validate_work",
 ]

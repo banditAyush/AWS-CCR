@@ -1288,12 +1288,6 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - **Unchanged:** the run folders on disk (the CLAUDE.md output layout). The zip name format is the same unless the client name is over 20 characters. The older **Export zip** uses the same short check folders. Zips already downloaded are not changed; download again.
 - Affects: `reporting/bundle.py`, `web/app.py`, `tests/web/test_bundle.py`.
 
-### D-104 Check folders in zips are the check ID only (refines D-097)
-- **User report (2026-11-17):** "file path too long" errors still happen when extracting the deliverables zip. The user asked for check folders named by number, such as `EC2-01`.
-- **Change:** inside the zip, a check folder is now only its check ID: `scan/ec2/EC2-01/`, which was `scan/ec2/EC2-01_ebs_snapshot_publicly_accessib/`. IDs are unique and never reused (catalog rule), so they cannot collide. A folder with no known check ID becomes `x-<8 hex hash>`. `MAX_CHECK_FOLDER` is removed. The `scan/<service>/` level stays so the zip can still be browsed by service.
-- **Effect:** on the real finnable scan, the longest scan path from `C:\Users\firstname.lastname\Downloads\` drops from 199 to 172. The longest entry overall is now the Excel tracker at 180 (204 with a 20-character client name, still under 218).
-- **Unchanged:** run folders on disk, `summary.csv`/`summary.json`, and file names inside each check folder. `lists/scan_index.csv` maps each ID folder to its title and on-disk `output_path`. The README.txt in the zip says so. The older Export zip uses the same folders. Zips already downloaded are not changed; download again.
-- Affects: `reporting/bundle.py`, `tests/web/test_bundle.py`.
 
 ### D-098 UI redesign for the team presentation ("cold room", refines D-069)
 - **User request (2026-11-06):** make the frontend look polished and industry grade for a team presentation tomorrow, without affecting functionality.
@@ -1307,6 +1301,59 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - **Verification:** before and after, a headless browser recorded every form, field, default value, button value, confirm text, link, JS hook and ID on 20 pages. Result: 0 lost or changed. Real flows were driven in the browser against moto, including a full scan. QA data was a throwaway engagement built from masked runs only.
 - **Not changed:** the executive HTML report keeps its own styling. Timestamps in Run details and on the engagement list are still UTC as before (see the local-time preference); changing them needs Python and is out of scope for this visual pass.
 - Affects: `web/static/style.css`, `web/static/app.js`, `web/static/fonts/`, `web/templates/*`.
+
+### D-099 AI review page was stale after a job finished
+- **User report (2026-11-06):** the triage phase asked for approvals, but the place to approve showed no decisions waiting.
+- **Cause:** a bug in the page, not the data. The page is rendered when the job starts and only the log updates after that. The agent's reply arrives in the log and says it stopped for approvals, while the Triage section below still shows the empty state from before the run. On `eng-gui-probe` a fresh request returned all 36 decisions with their forms. The only hint was a small "Refresh to see the results" link. It predates D-098.
+- **Fix:** a page that watched a job run reloads itself when the job ends. A page opened after the job ended does not, so there is no loop. If anything in a form was edited the page does not reload, so typing is never lost, and the refresh link shows as a button. A "N triage decision(s) are waiting for you" prompt links to the Triage section, and the job card moved to the top of the page. While a job runs with no decisions yet, Triage says so instead of "No triage yet".
+- **Scan page unchanged:** it shows only the job, so nothing on it goes stale.
+- Affects: `web/templates/ai.html`, `web/static/app.js`, `web/static/style.css`, `tests/web/test_ai.py`.
+
+### D-100 One AI review per scan, and a rebuilt AI review page
+- **User report (2026-11-06):** the page was confusing, showed data from earlier scans, showed "done" at 13/33 items, and its findings came from the previous run.
+- **Cause:** triage files, approvals, findings, QA, the agent session and its reply were not tied to a scan, so they piled up across scans. On `eng-gui-probe` the 33 was every approval from all scans, while that scan owed 13 findings.
+- **Bug found, more serious than the display:** agents write triage files directly, so a new triage kept the approval given to the old one. The draft gate then saw nothing pending, and findings were drafted on approvals nobody gave for that scan. Evidence and exports from earlier scans could also reach the new report.
+- **Fix: a review belongs to one scan** (`workfiles.sync_review`, recorded in `runs/review.json`).
+  - A new full scan moves the whole working set to `runs/reviews/<scan>/`. Nothing is deleted. Agents cannot read `runs/` and validation does not scan it, so a new review is not influenced by the old one. The agent session is dropped too.
+  - A re-run keeps the review (D-096) but sets aside the triage, decision, finding and QA of the re-run checks, because their result may have changed. This is new behaviour, chosen conservatively.
+  - An approval stores a fingerprint of the triage it approved (`triage_sha`). If the triage changes, the decision no longer counts and the page says so. Approvals without a fingerprint stay valid, so a hand-written `approvals.json` keeps working.
+  - Evidence and exports older than the review are not used or listed in it. Old exports stay on Downloads.
+  - **Existing engagements** are sorted the first time they are opened: only work written after the latest scan, for checks in it, stays. An approval stays only if given after its triage. The rest moves to `runs/reviews/before-<scan>/`.
+  - **Effect on real folders:** `eng-gui-probe` keeps its 14 triage files and 13 findings, but its old approvals no longer count, so 14 decisions are pending. `trial-preview` starts clean, because its work predates its latest scan.
+- **Progress counts:** drafting now expects a finding only for an approved `confirm`. The count is the owed files that exist, not raw writes. A job lists what it expected and did not write, and a model job with failed items ends as `failed` rather than a green done.
+- **Page rebuilt:** which scan is under review, four steps with their state, one "next" line, then Triage, Your decisions, Draft and QA, Evidence and export, with tools and settings last. One **Run with** list covers Claude Code and models (`POST /ai/step`). Decision buttons state the consequence ("Approve: write a finding"). Validation problems are grouped by cause. A finished job can be dismissed, and one from an earlier scan is not shown.
+- **New guard:** an AI job cannot start during a scan, or a scan during an AI job, because a scan changes which review the files belong to.
+- **D-096 masking proposal:** decided by the user, see D-101.
+- Affects: `agents/{workfiles,schemas,validate,runner,claude_session}.py`, `evidence.py`, `rerun.py`, `cli.py`, `agentcli.py`, `web/{ai,app,state}.py`, `templates/ai.html`, `static/{app.js,style.css}`, `tests/web/test_ai.py`, `docs/ENGAGEMENT_GUIDE.md`.
+
+### D-101 AWS's own path words are not client values (user decision on the D-096 proposal)
+- **User decision (2026-11-06):** fix it, knowing it narrows a leak rule.
+- **Problem:** each path part of a resource name was collected as a client value, so `/aws/lambda/x` made `aws` and `lambda` "real values". `arn:aws:` became `arn:LOGS-LOG-GROUP-2:`, and every `aws ...` command failed the leak check.
+- **Fix (`privacy/mask.py`):** a fixed list of AWS path and service words (`AWS_WORDS`) and service principals (`lambda.amazonaws.com`) are not collected, not masked and not flagged by `verify` or `text_problems`. The match is on the exact word, case-insensitive: `aws-prod-logs` and `/aws/lambda/acme-payments` still have their client parts masked.
+- **Trade-off:** a client resource named exactly one of these words stays unmasked. These words do not identify a client.
+- **Existing engagements:** old token maps keep their entries, so old tokens still unmask, but the words are no longer masked or flagged. Masked copies made before this keep tokens such as `arn:LOGS-LOG-GROUP-2:` until the next scan or `awsccr mask`.
+- Affects: `privacy/mask.py`, `tests/privacy/test_mask.py`.
+
+### D-102 Agent logs warn instead of blocking, with common words and Export anyway (user decision)
+- **User report and decision (2026-11-06):** a real-identifier flag on two large agent logs blocked export with no way to see what matched or move on. The user chose both options offered.
+- **Logs no longer block.** `validate_work` leaves out `work/transcripts/`, because no export contains them. This narrows a leak rule. Everything else in `work/` and `report/` still blocks. `ccr validate-work` follows the same rule.
+- **Warnings.** The page lists each match by token, file and line. The real word and its context appear only in the "Show real identifiers" view, and the warning says that removing a log does not undo a value being sent.
+- **Mark as common word.** Offered only in the real-identifier view, so nobody decides without seeing the word. The token goes in `common` in the vault's token map, where agents cannot reach it. The value stays masked and is no longer flagged by any check in this engagement, including in findings. Can be undone. Anything that looks like an identifier (account ID, ARN, IP, email and similar) is refused. Each change is in the command log, by token only.
+- **Export anyway.** Needs a reason, is refused by the server without one, and overrides every validation problem. The reason, export name and problems are in the command log. Export is the only thing it skips: the masked working copy and the agents' rules are unchanged.
+- Affects: `privacy/{mask,tokens}.py`, `agents/validate.py`, `web/{ai,app}.py`, `templates/ai.html`, `static/style.css`, `tests/web/test_ai.py`, `docs/ENGAGEMENT_GUIDE.md`.
+
+### D-103 boto3 is installed with the CRT extra, for `aws login` profiles
+- **User report (2026-11-06):** connecting with a profile created by `aws login` failed with `Missing Dependency: Using the login credential provider requires an additional dependency`.
+- **Fix:** `pyproject.toml` now requires `boto3[crt]`, so `awscrt` comes with every install. botocore needs it for any profile with a `login_session` entry.
+- **Restart needed after installing:** botocore checks for `awscrt` once, at import, so a running `awsccr serve` must be restarted to see it.
+- Affects: `pyproject.toml`.
+
+### D-104 Check folders in zips are the check ID only (refines D-097)
+- **User report (2026-11-17):** "file path too long" errors still happen when extracting the deliverables zip. The user asked for check folders named by number, such as `EC2-01`.
+- **Change:** inside the zip, a check folder is now only its check ID: `scan/ec2/EC2-01/`, which was `scan/ec2/EC2-01_ebs_snapshot_publicly_accessib/`. IDs are unique and never reused (catalog rule), so they cannot collide. A folder with no known check ID becomes `x-<8 hex hash>`. `MAX_CHECK_FOLDER` is removed. The `scan/<service>/` level stays so the zip can still be browsed by service.
+- **Effect:** on the real finnable scan, the longest scan path from `C:\Users\firstname.lastname\Downloads\` drops from 199 to 172. The longest entry overall is now the Excel tracker at 180 (204 with a 20-character client name, still under 218).
+- **Unchanged:** run folders on disk, `summary.csv`/`summary.json`, and file names inside each check folder. `lists/scan_index.csv` maps each ID folder to its title and on-disk `output_path`. The README.txt in the zip says so. The older Export zip uses the same folders. Zips already downloaded are not changed; download again.
+- Affects: `reporting/bundle.py`, `tests/web/test_bundle.py`.
 
 ### D-105 Manual secrets sweep writes raw values to a quarantined folder (user decision; exception to a hard rule)
 - **User request (2026-11-17):** for engagements that ask for it, extract every likely hardcoded-secret location into files so the user can run their own regex over them. Start with Lambda environment variables and CloudFormation parameters, then add more services.
@@ -1323,3 +1370,4 @@ Calls: DescribeParameters only. GetParameter(s) is never called, and a test asse
 - **Regions:** pre-selected from the last scan's scope. With none ticked, the home region is used (same as Scope).
 - **One account only (conservative):** with organization access the page and POST refuse, because the connected session is the org reader, not the member account. Connect with the member account's profile or role to sweep it.
 - **No overlap with scans:** a sweep and a scan share the process-wide API call log, so each refuses to start while the other runs.
+

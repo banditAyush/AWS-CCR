@@ -29,7 +29,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
 from awsccr import engagement as eng_mod
-from awsccr.agents import claude_session
+from awsccr.agents import claude_session, workfiles
 from awsccr.agents.backends import BackendError, load_backends
 from awsccr.agents.runner import RunnerError, backends_path, check_policy
 from awsccr.agents.schemas import IMPACT_ORDER
@@ -136,6 +136,7 @@ def create_app(engagements_dir: Path) -> FastAPI:
     templates.env.globals["statuses"] = STATUSES
     templates.env.filters["run_label"] = runlabel.run_label
     templates.env.filters["run_when"] = runlabel.when
+    templates.env.filters["clock"] = lambda t: time.strftime("%H:%M %Z", time.localtime(t))
     app.state.ccr = state
 
     @app.middleware("http")
@@ -470,6 +471,10 @@ def create_app(engagements_dir: Path) -> FastAPI:
         job = state.jobs.get(slug)
         if job and job.status == "running":
             return go(f"/e/{slug}/run")
+        ai_job = state.ai_jobs.get(slug)
+        if ai_job and ai_job.status == "running":
+            msg = quote("Wait for the AI job to finish or stop it: a new scan starts a new review")
+            return go(f"/e/{slug}/ai?err={msg}#job")
         if sweep_running(slug):
             # Both drain the shared API call log; running them together would mix entries.
             return go(f"/e/{slug}/secrets?err={quote('Wait for the secrets sweep to finish')}")
@@ -818,19 +823,35 @@ def create_app(engagements_dir: Path) -> FastAPI:
         preview: str = "",
     ) -> Response:
         eng = load(slug)
+        job = state.ai_jobs.get(slug)
+        job_running = bool(job and job.status == "running")
+        if not job_running:  # a job keeps the files it is working on until it ends
+            workfiles.sync_review(eng)
+        review = workfiles.load_review(eng)
         rows, defaults, config_error = ai.backends(eng)
         triage = ai.triage_rows(eng)
         findings = ai.finding_rows(eng, real=bool(real))
         final = ai.final_report(eng, findings)
         preview_text = None
-        if preview and preview in final["exports"] and preview.endswith(".md"):
+        if preview and preview in ai.exports(eng) and preview.endswith(".md"):
             preview_text = (eng.path("exports") / preview).read_text(encoding="utf-8")
         access = state.access.get(slug)
+        ready = ai.readiness(eng)
+        scan_job = state.jobs.get(slug)
+        latest = eng.latest_masked()
         return page(
             request, "ai.html", slug,
-            ready=ai.readiness(eng), backends=rows, defaults=defaults,
-            config_error=config_error, stages=ai.STAGE_LABELS, buttons=ai.STAGE_BUTTONS,
-            ai_job=state.ai_jobs.get(slug),
+            ready=ready, backends=rows, defaults=defaults,
+            config_error=config_error,
+            # A finished job from an earlier scan says nothing about this one.
+            ai_job=job if job and (job_running or job.scan in ("", review and review["scan"]))
+            else None,
+            scan_running=bool(scan_job and scan_job.status == "running"),
+            newer_scan=bool(job_running and latest and review and review["scan"] != latest.name),
+            review=ai.review_state(eng, triage, findings, final, ready),
+            earlier_reviews=workfiles.earlier_reviews(eng),
+            log_warnings=ai.log_warnings(eng, real=bool(real)),
+            scans=[r.name for r in eng.runs()],
             triage=triage, impact_options=ai.impact_options, impacts=list(IMPACT_ORDER),
             pending=sum(r.state == "pending" for r in triage),
             findings=findings, real=bool(real), msg=msg, err=err, xmsg=xmsg, xerr=xerr,
@@ -880,6 +901,54 @@ def create_app(engagements_dir: Path) -> FastAPI:
             return go(f"/e/{slug}/ai?err={quote('backends.yaml not saved: ' + str(exc))}#models")
         return go(f"/e/{slug}/ai?msg=backends.yaml+saved#models")
 
+    def ai_busy(slug: str) -> str:
+        """Why no AI job can start now; the working files must stay put while one runs."""
+        job = state.ai_jobs.get(slug)
+        if job and job.status == "running":
+            return "Another job is already running"
+        scan = state.jobs.get(slug)
+        if scan and scan.status == "running":
+            return "A scan is running: its results start a new review when it finishes"
+        return ""
+
+    @app.post("/e/{slug}/ai/step")
+    def ai_step(
+        slug: str, step: str = Form(...), backend: str = Form(...), include_muted: str = Form("")
+    ) -> Response:
+        """The Triage and Draft buttons: Claude Code or any model, chosen in the Run with list."""
+        eng = load(slug)
+        phase = {"triage": "analyse", "draft": "draft"}.get(step)
+        if phase is None:
+            raise HTTPException(400, "unknown step")
+        back = "#step-triage" if step == "triage" else "#findings"
+        busy = ai_busy(slug)
+        if busy:
+            return go(f"/e/{slug}/ai?err={quote(busy)}{back}")
+        problem = claude_session.phase_problem(eng, phase)
+        if problem:
+            return go(f"/e/{slug}/ai?err={quote(problem)}{back}")
+        stage = "triage" if step == "triage" else "write"
+        try:
+            cfg = load_backends(backends_path(eng)).get(backend, stage)
+            check_policy(eng, cfg)
+        except (RunnerError, BackendError) as exc:
+            return go(f"/e/{slug}/ai?err={quote(str(exc))}{back}")
+        if cfg.type == "claude_code":
+            return start_agent(slug, eng, phase, claude_session.phase_prompt(phase))
+        start_ai_job(
+            state, slug, eng, stage, backend,
+            include_muted=bool(include_muted), then_qa=step == "draft",
+        )  # fmt: skip
+        return go(f"/e/{slug}/ai#job")
+
+    @app.post("/e/{slug}/ai/job/dismiss")
+    def ai_job_dismiss(slug: str) -> Response:
+        load(slug)
+        job = state.ai_jobs.get(slug)
+        if job and job.status != "running":
+            del state.ai_jobs[slug]
+        return go(f"/e/{slug}/ai")
+
     @app.post("/e/{slug}/ai/run")
     def ai_run(
         slug: str,
@@ -892,9 +961,9 @@ def create_app(engagements_dir: Path) -> FastAPI:
         back = (
             "#findings" if check_id and stage != "triage" else "#triage" if check_id else "#models"
         )
-        job = state.ai_jobs.get(slug)
-        if job and job.status == "running":
-            return go(f"/e/{slug}/ai?err=A+model+run+is+already+in+progress{back}")
+        busy = ai_busy(slug)
+        if busy:
+            return go(f"/e/{slug}/ai?err={quote(busy)}{back}")
         if stage not in ai.STAGE_ROLE:
             raise HTTPException(400, "unknown stage")
         if check_id and not ai.CHECK_ID_RE.match(check_id):
@@ -908,9 +977,9 @@ def create_app(engagements_dir: Path) -> FastAPI:
         return go(f"/e/{slug}/ai#job")
 
     def start_agent(slug: str, eng: eng_mod.Engagement, phase: str, prompt: str) -> Response:
-        job = state.ai_jobs.get(slug)
-        if job and job.status == "running":
-            return go(f"/e/{slug}/ai?err=Another+job+is+already+running#agent")
+        busy = ai_busy(slug)
+        if busy:
+            return go(f"/e/{slug}/ai?err={quote(busy)}#agent")
         problems = claude_session.preflight(eng)
         if problems:
             return go(f"/e/{slug}/ai?err={quote('; '.join(problems))}#agent")
@@ -1061,6 +1130,47 @@ def create_app(engagements_dir: Path) -> FastAPI:
     def ai_approve_all(slug: str) -> Response:
         count = ai.approve_all_confirms(load(slug))
         return go(f"/e/{slug}/ai?msg=Approved+{count}+confirmed+decision(s)#triage")
+
+    @app.post("/e/{slug}/ai/common-word")
+    def ai_common_word(slug: str, token: str = Form(...), common: str = Form("1")) -> Response:
+        """Mark or unmark a token's value as a common word; both are in the command log."""
+        eng = load(slug)
+        back = f"/e/{slug}/ai?real=1"
+        busy = ai_busy(slug)
+        if busy:
+            return go(f"{back}&err={quote(busy)}#log-warnings")
+        started = time.time()
+        try:
+            ai.set_common_word(eng, token, common == "1")
+        except ValueError as exc:
+            return go(f"{back}&err={quote(str(exc))}#log-warnings")
+        action = "mark-common-word" if common == "1" else "unmark-common-word"
+        auditlog.record(
+            eng.path("runs") / auditlog.LOG_NAME,
+            source="web", command=["web", "ai", action, token], started=started, exit_code=0,
+        )  # fmt: skip
+        return go(f"{back}&msg={quote(f'{token}: updated')}#log-warnings")
+
+    @app.post("/e/{slug}/ai/export-anyway")
+    def ai_export_anyway(slug: str, reason: str = Form("")) -> Response:
+        """Export despite validation problems, with a reason kept in the command log."""
+        eng = load(slug)
+        if not reason.strip():
+            return go(f"/e/{slug}/ai?xerr={quote('Give a reason to export anyway')}#final")
+        started = time.time()
+        problems = ai.validate_work(eng)
+        try:
+            path = ai.export_report(eng, override_reason=reason)
+        except ai.ExportError as exc:
+            return go(f"/e/{slug}/ai?xerr={quote(str(exc))}#final")
+        auditlog.record(
+            eng.path("runs") / auditlog.LOG_NAME,
+            source="web", command=["web", "ai", "export-anyway"], started=started, exit_code=0,
+            extra={"override_reason": reason.strip(), "export": path.name,
+                   "problems_overridden": problems},
+        )  # fmt: skip
+        msg = quote(f"Exported {path.name} with {len(problems)} problem(s) overridden")
+        return go(f"/e/{slug}/ai?xmsg={msg}&preview={path.name}#final")
 
     @app.post("/e/{slug}/ai/export")
     def ai_export(slug: str) -> Response:

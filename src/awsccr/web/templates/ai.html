@@ -11,221 +11,133 @@
   <button class="secondary small" {{ 'disabled' if ai_job and ai_job.status == 'running' }} {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>{{ label }}</button>
 </form>
 {%- endmacro %}
+{% macro run_with(stage) -%}
+{%- set claude = backends|selectattr('cfg.type', 'equalto', 'claude_code')|selectattr('runnable')|list -%}
+<label class="run-with">Run with
+  <select name="backend">
+    {% for b in backends %}
+    <option value="{{ b.name }}" {{ 'selected' if b.name == (claude[0].name if claude else defaults.get(stage)) }} {{ 'disabled' if not b.runnable }}>{{ b.name }}{{ ' (not allowed)' if not b.runnable }}</option>
+    {% endfor %}
+  </select></label>
+{%- endmacro %}
 {% block content %}
+{% set job_running = ai_job and ai_job.status == 'running' %}
+{% set folder_confirm = "This folder's name contains the client's name and will be sent to Anthropic if you run Claude Code. Continue?" if agent.folder_names_client else '' %}
 <h1>AI review</h1>
-<p class="lede">Agents and models work on pseudonymised data only. You approve every triage decision and review every finding before export.</p>
-<nav class="svc-tabs" aria-label="Sections">
-  <a href="#final">Final report</a><a href="#ready">Readiness</a><a href="#agent">Agent team</a><a href="#rerun">Re-run</a><a href="#models">Models</a>
-  <a href="#triage">Triage{% if pending %}<span class="v">{{ pending }}</span>{% endif %}</a>
-  <a href="#findings">Findings <span class="muted">{{ findings|length }}</span></a>
+{% if review.scan %}
+<section class="review-scan" aria-label="The scan under review">
+  <div>
+    <span class="eyebrow">Reviewing</span>
+    <b title="{{ review.scan.name }}">{{ review.scan.name|run_label(scans) }}</b>
+    <span class="muted small">{{ review.scan.services|join(', ') or 'no services' }} · {{ review.scan.regions|join(', ') or 'global services only' }}{% if review.scan.rerun %} · includes re-run checks{% endif %}</span>
+  </div>
+  <div class="scan-counts small">
+    <span><b>{{ review.scan.vulnerable }}</b> vulnerable</span>
+    <span><b>{{ review.scan.manual }}</b> manual review</span>
+    <span><b>{{ review.scan.errors }}</b> in error</span>
+    <a href="/e/{{ slug }}/results?run={{ review.scan.name }}">Open results</a>
+  </div>
+  <p class="small scan-note {{ 'ok-line' if ready.masked_ok }}">
+    {% if ready.masked_ok %}Masked copy verified: no real identifiers. Everything below belongs to this scan only.
+    {% else %}<b>Masked copy failed verification ({{ ready.leaks }} problem(s)): do not use agents.</b>{% endif %}
+  </p>
+  {% if earlier_reviews %}
+  <details class="earlier small"><summary>{{ earlier_reviews|length }} earlier review(s), kept separately</summary>
+    <ul class="files">{% for x in earlier_reviews %}<li><span title="{{ x.scan }}">{{ x.scan.removeprefix('before-')|run_when }}{{ ' (mixed work from before reviews were tied to a scan)' if x.scan.startswith('before-') }}</span>: {{ x.triage }} triage, {{ x.findings }} finding(s){% if x.findings_md %} · <a href="/e/{{ slug }}/file?path={{ x.findings_md }}">findings.md</a>{% endif %} · <code>{{ x.folder }}</code></li>{% endfor %}</ul>
+    {% if final.earlier_exports %}<p class="muted">{{ final.earlier_exports }} earlier export file(s) are on <a href="/e/{{ slug }}/downloads">Downloads</a>.</p>{% endif %}
+  </details>
+  {% endif %}
+</section>
+{% if scan_running %}<p class="notice">A scan is running. When it finishes, this review moves to the earlier reviews and a new one starts for that scan.</p>{% endif %}
+{% if newer_scan %}<p class="notice">A newer scan has finished. Its review starts when this job ends.</p>{% endif %}
+<nav class="svc-tabs index review-nav" aria-label="Review steps">
+  {% for s in review.steps %}
+  <a href="{{ s.href }}" class="step-{{ s.state }}"{% if s.state == 'now' %} aria-current="step"{% endif %}><i>{{ '✓' if s.state == 'done' else loop.index }}</i><span><b>{{ s.title }}</b><small>{{ s.detail }}</small></span></a>
+  {% endfor %}
+  <a href="#agent" class="step-tools"><span><b>Tools</b><small>agents, re-run, models</small></span></a>
 </nav>
+{% else %}
+<p class="lede">Agents and models work on pseudonymised data only. You approve every triage decision and review every finding before export.</p>
+{% endif %}
 {% if msg %}<p class="notice">{{ msg }}</p>{% endif %}
 {% if err %}<p class="alert">{{ err }}</p>{% endif %}
 
-<section class="card final" id="final">
-  <h2>Final report</h2>
-  {% if xerr %}<p class="alert">{{ xerr }}{% if ready.problems %} · <a href="#ready">see the problems</a>{% endif %}</p>{% endif %}
-  {% if xmsg %}<p class="notice">{{ xmsg }}</p>{% endif %}
-  {% if not final.findings %}<p class="muted">No findings yet. When findings are drafted, capture evidence and export the report here.</p>{% else %}
-  <div class="kpis compact">
-    <div class="kpi"><b class="num">{{ final.findings }}</b><span>Findings</span></div>
-    <div class="kpi"><b class="num">{{ final.qa_pass }}</b><span>QA passed</span></div>
-    <div class="kpi {{ 'sw-vulnerable' if final.qa_fail }}"><b class="num">{{ final.qa_fail }}</b><span>QA failed</span></div>
-    <div class="kpi"><b class="num">{{ final.with_evidence }}</b><span>With evidence</span></div>
-  </div>
-  <ol class="final-steps">
-    <li>
-      <b>Capture evidence</b>
-      <span class="muted small">Runs every step's read-only AWS CLI command with your confirmed access and attaches the output (secrets masked). Agents never see it.</span>
-      {% if final.evidence_at %}<span class="small">Last capture <code>{{ final.evidence_at }}</code>: {% for k, v in final.evidence|dictsort %}{{ v }} {{ k }}{{ ', ' if not loop.last }}{% endfor %}</span>{% endif %}
-      {% if can_capture %}
-      <form method="post" action="/e/{{ slug }}/ai/evidence" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
-        <button class="secondary" {{ 'disabled' if ai_job and ai_job.status == 'running' }} data-confirm="Run the read-only reproduction commands against account {{ access.identity.Account }}?">{{ 'Capture again' if final.evidence_at else 'Capture evidence' }}</button></form>
-      {% else %}<span class="small"><a href="/e/{{ slug }}/access">Connect and confirm AWS access</a> in this session to capture evidence.</span>{% endif %}
-    </li>
-    <li>
-      <b>Export</b>
-      <span class="muted small">Validates everything, then writes <code>findings_&lt;time&gt;.md</code> and a <code>.zip</code> (findings, evidence files, approvals) with real identifiers to <code>exports/</code>.</span>
-      <form method="post" action="/e/{{ slug }}/ai/export" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
-        {% set unchecked = final.qa_fail + final.qa_pending %}
-        <button {% if unchecked %}data-confirm="{{ final.qa_fail }} finding(s) failed QA and {{ final.qa_pending }} have no QA verdict. Export anyway?"{% endif %}>{{ 'Export anyway (' ~ unchecked ~ ' not QA-passed)' if unchecked else 'Export final report' }}</button></form>
-    </li>
-    <li>
-      <b>Use it</b>
-      <span class="muted small">Download the Markdown, or copy field by field below with "Show real identifiers" on.</span>
-      {% if final.exports %}
-      <ul class="files">{% for x in final.exports[:4] %}<li><a href="/e/{{ slug }}/file?path=exports/{{ x }}">{{ x }}</a>{% if x.endswith('.md') %} · <a href="/e/{{ slug }}/ai?preview={{ x }}#final">preview</a>{% endif %}</li>{% endfor %}</ul>
-      {% else %}<span class="muted small">Nothing exported yet.</span>{% endif %}
-    </li>
-  </ol>
-  {% if preview_text %}
-  <div class="preview">
-    <div class="copyline"><b>{{ preview }}</b><button type="button" class="secondary small" data-copy-from="preview-text">Copy all</button>
-      <a class="small" href="/e/{{ slug }}/ai#final">Close preview</a></div>
-    <pre id="preview-text">{{ preview_text }}</pre>
-  </div>
-  {% endif %}
-  {% endif %}
-</section>
-
 {% if ai_job %}
+{% set pct = (100 * ai_job.done / ai_job.total)|round|int if ai_job.total else 0 %}
 <section class="card" id="job">
-  <h2>Background job</h2>
-  <div data-events="/e/{{ slug }}/ai/events" class="job">
-    <div class="progress"><div class="bar" style="width:0%"></div></div>
-    <p class="small"><span class="state">{{ ai_job.status }}</span> · <span class="count">{{ ai_job.done }} / {{ ai_job.total }}</span> items</p>
-    <pre class="log"></pre>
+  <div class="job-title">
+    <h2>{{ ai_job.label or 'Background job' }}</h2>
+    <span class="muted small">Started {{ ai_job.started_at|clock }}{% if ai_job.finished_at %}, finished {{ ai_job.finished_at|clock }}{% endif %}</span>
+  </div>
+  <div data-events="/e/{{ slug }}/ai/events" class="job" data-state="{{ ai_job.status }}" data-refresh-on-finish data-total="{{ ai_job.total }}">
+    <p class="job-head small"><span class="state">{{ ai_job.status }}</span> <span class="count">{{ ai_job.done }} of {{ ai_job.total }}</span><span class="pct">{{ pct ~ '%' if ai_job.total }}</span></p>
+    <div class="progress"><div class="bar" style="width:{{ pct }}%"></div></div>
+    {% if ai_job.outcome %}<p class="job-outcome">{{ ai_job.outcome }}</p>{% endif %}
+    {% if ai_job.status == 'failed' and ai_job.error %}<p class="alert">{{ ai_job.error }}</p>{% endif %}
+    {% if ai_job.missing %}<p class="alert">Expected but not written: {% for c in ai_job.missing %}<code>{{ c }}</code> {% endfor %}</p>{% endif %}
+    <details class="res job-log" {{ 'open' if job_running or ai_job.status == 'failed' or ai_job.missing }}><summary>Log</summary><pre class="log"></pre></details>
     {% if ai_job.cancel %}<form method="post" action="/e/{{ slug }}/ai/agent/stop" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary small" data-confirm="Stop Claude Code now? Files already written are kept.">Stop</button></form>{% endif %}
-    <p class="next {{ '' if ai_job.status != 'running' else 'hidden' }}"><a href="/e/{{ slug }}/ai">Refresh to see the results</a></p>
+    {% if not job_running %}<form method="post" action="/e/{{ slug }}/ai/job/dismiss" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary small">Dismiss</button></form>{% endif %}
+    <p class="next hidden"><a href="/e/{{ slug }}/ai">Refresh to see the results</a></p>
   </div>
 </section>
 {% endif %}
 
-<section class="card" id="ready">
-  <h2>Readiness</h2>
-  <ul class="checklist">
-    <li class="{{ 'yes' if ready.masked_ok else 'no' }}">
-      {% if ready.masked %}Masked copy <code>{{ ready.masked }}</code>
-        {% if ready.masked_ok %}verified: no real identifiers{% else %}<b>failed verification ({{ ready.leaks }} problem(s)): do not use agents</b>{% endif %}
-      {% else %}No masked copy yet: scans are masked automatically when they finish{% endif %}
-    </li>
-    <li class="{{ 'yes' if ready.agents else 'no' }}">
-      {% if ready.agents %}Claude Code agent team is set up in this folder
-      {% else %}Claude Code agent team not set up yet{% endif %}
-      <form method="post" action="/e/{{ slug }}/ai/init" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
-        <button class="secondary small">{{ 'Re-render' if ready.agents else 'Set up agent team' }}</button></form>
-    </li>
-    <li class="{{ 'yes' if ready.masked and not ready.problems else ('no' if ready.problems else 'idle') }}">
-      {% if ready.problems %}{{ ready.problems|length }} validation problem(s) in agent outputs
-      {% elif ready.masked %}Agent outputs pass validation{% else %}Nothing to validate yet{% endif %}
-    </li>
-  </ul>
-  {% if ready.problems %}
-  <details class="res"><summary>Show validation problems</summary>
-    <ul class="problems">{% for p in ready.problems %}<li>{{ p }}</li>{% endfor %}</ul></details>
+{% set n = review.next %}
+<section class="next-step" id="next" aria-label="Next step">
+  {% if job_running %}<p><b>A job is running.</b> The steps below update when it ends.</p>
+  {% elif n.key == 'scan' %}<p><b>No masked scan yet.</b> <a href="/e/{{ slug }}/run">Run a scan</a>; it is masked automatically when it finishes.</p>
+  {% elif n.key == 'masked' %}<p><b>Fix masking first.</b> This masked copy failed verification, so agents must not use it.</p>
+  {% elif n.key == 'triage' %}<p><b>Next: triage.</b> {{ n.untriaged|length }} check(s) in this scan have no decision yet. <a href="#step-triage">Run triage</a></p>
+  {% elif n.key == 'decide' %}<p><strong>{{ n.pending|length }} triage decision(s) are waiting for you.</strong> <a href="#triage">Review them</a>{% if n.untriaged %} {{ n.untriaged|length }} check(s) still need triage.{% endif %}</p>
+  {% elif n.key == 'draft' %}<p><b>Next: draft.</b> {{ n.undrafted|length }} approved check(s) have no finding yet. <a href="#findings">Draft findings</a></p>
+  {% elif n.key == 'qa' %}<p><b>Next: QA.</b> {% if n.qa_fail %}{{ n.qa_fail }} finding(s) failed QA. {% endif %}{% if n.unchecked %}{{ n.unchecked }} have no QA verdict. {% endif %}<a href="#findings">Open findings</a></p>
+  {% elif n.key == 'problems' %}<p><b>Export is blocked.</b> {{ n.blocked }} validation problem(s) need fixing. <a href="#export-problems">See what is wrong</a></p>
+  {% elif n.key == 'export' %}<p><b>Ready to export.</b> Capture evidence if you want it in the report, then export. <a href="#final">Go to export</a></p>
+  {% elif n.key == 'done' %}<p><b>This review is exported.</b> The files are under <a href="#final">Evidence and export</a> and on <a href="/e/{{ slug }}/downloads">Downloads</a>.</p>
+  {% else %}<p><b>Nothing to report.</b> {% if review.expected %}Your decisions leave no finding to draft.{% else %}This scan has no vulnerable or manual-review checks.{% endif %}</p>
   {% endif %}
-  <div class="launch">
-    <span class="muted">Or run the agent team in a terminal instead of the Agent team card:</span>
-    <div class="copyline"><code id="launch">{{ ready.launch }}</code><button type="button" class="secondary small" data-copy-from="launch">Copy</button></div>
-  </div>
 </section>
 
-<section class="card" id="agent">
-  <h2>Agent team <span class="muted">· Claude Code on your login, from this page</span></h2>
-  {% set running = ai_job and ai_job.status == 'running' %}
-  <ul class="checklist">
-    <li class="{{ 'yes' if agent.auth.logged_in else 'no' }}">
-      {% if not agent.auth.installed %}Claude Code is not installed: <code>claude</code> is not on the PATH
-      {% elif agent.auth.logged_in %}Logged in{% if agent.auth.plan %} · {{ agent.auth.plan }} plan{% endif %}{% if agent.auth.method %} · {{ agent.auth.method }}{% endif %}
-      {% else %}Not logged in: run <code>claude auth login</code> in a terminal, then reload{% endif %}
-    </li>
-    <li class="{{ 'yes' if agent.allowed else 'no' }}">
-      {% if agent.allowed %}Allowed for this client{% else %}Not allowed for this client yet: use Allow on the <code>claude-code</code> row under <a href="#models">Models</a> once the client agrees{% endif %}
-    </li>
-    <li class="{{ 'yes' if ready.masked_ok else 'no' }}">{{ 'Masked copy verified' if ready.masked_ok else 'No verified masked copy' }}</li>
-  </ul>
-  {% if agent.folder_names_client %}<p class="alert">This folder's name contains the client's name, and Claude Code sends its working folder path to Anthropic. Masking does not cover that path.</p>{% endif %}
-  <p class="muted small">Works on masked data only, with the same guardrails as the terminal, and stops if they cannot be confirmed. Don't run a terminal session in this folder at the same time.</p>
-  {% set confirm = "This folder's name contains the client's name and will be sent to Anthropic. Continue?" if agent.folder_names_client else '' %}
-  <div class="stages">
-    <form method="post" action="/e/{{ slug }}/ai/agent/run" class="stage"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="phase" value="analyse">
-      <b>1. {{ agent.phases.analyse.label }}</b>
-      <span class="muted small">Status, error notes and triage, then it stops for your approvals.</span>
-      <button {{ 'disabled' if running or not agent.allowed }} {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>Start</button>
-    </form>
-    <form method="post" action="/e/{{ slug }}/ai/agent/run" class="stage"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="phase" value="draft">
-      <b>2. {{ agent.phases.draft.label }}</b>
-      <span class="muted small">{{ agent.draft_problem or 'Writer and QA work on what you approved.' }}</span>
-      <button {{ 'disabled' if running or not agent.allowed or agent.draft_problem }} {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>Start</button>
-    </form>
-    {% if agent.has_session %}
-    <form method="post" action="/e/{{ slug }}/ai/agent/run" class="stage"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="phase" value="continue">
-      <b>{{ agent.phases.continue.label }}</b>
-      <span class="muted small">After a usage limit or a stop, carry on from the files already written.</span>
-      <button class="secondary" {{ 'disabled' if running or not agent.allowed }} {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>Continue</button>
-    </form>
-    {% endif %}
-  </div>
-  {% if agent.reply %}<details class="res" open><summary>Agent's last reply</summary><pre class="notes">{{ agent.reply }}</pre></details>{% endif %}
+{% if agent.reply or agent.has_session %}
+<section class="card" id="agent-reply">
+  <h2>Claude Code <span class="muted">last message on this scan</span></h2>
+  {% if agent.reply %}<pre class="notes agent-reply">{{ agent.reply }}</pre>{% endif %}
   {% if agent.has_session %}
   <form method="post" action="/e/{{ slug }}/ai/agent/message" class="approve"><input type="hidden" name="csrf" value="{{ csrf }}">
     <label class="grow">Reply to the agent <span class="muted small">use masked tokens; real identifiers are refused</span>
       <textarea name="message" rows="2"></textarea></label>
-    <button class="secondary" {{ 'disabled' if running or not agent.allowed }} {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>Send</button>
+    <button class="secondary" {{ 'disabled' if job_running or not agent.allowed }} {% if folder_confirm %}data-confirm="{{ folder_confirm }}"{% endif %}>Send</button>
+  </form>
+  <form method="post" action="/e/{{ slug }}/ai/agent/run" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="phase" value="continue">
+    <button class="secondary small" {{ 'disabled' if job_running or not agent.allowed }} {% if folder_confirm %}data-confirm="{{ folder_confirm }}"{% endif %}>{{ agent.phases.continue.label }} after a stop or usage limit</button>
   </form>
   {% endif %}
 </section>
+{% endif %}
 
-<section class="card" id="rerun">
-  <h2>Re-run checks <span class="muted">· your decision, no model involved</span></h2>
-  {% if error_checks %}<p>{{ error_checks|length }} check(s) ended in error in the latest scan.</p>{% else %}<p class="muted">No checks ended in error in the latest scan.</p>{% endif %}
-  {% if operator_notes %}<details class="res" open><summary>The operator's notes (<code>work/operator.md</code>)</summary><pre class="notes">{{ operator_notes }}</pre></details>{% endif %}
-  {% if can_capture %}
-  <form method="post" action="/e/{{ slug }}/ai/rerun" class="approve">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <label class="grow">Check IDs <input name="checks" value="{{ error_checks|join(', ') }}" placeholder="IAM-04, S3-03" spellcheck="false"></label>
-    <button class="secondary" {{ 'disabled' if ai_job and ai_job.status == 'running' }} data-confirm="Run these checks against account {{ access.identity.Account }}? The result is merged into a new full run.">Re-run</button>
-  </form>
-  {% else %}<p class="small"><a href="/e/{{ slug }}/access">Connect and confirm AWS access</a> in this session to re-run checks. Organization connections re-run from the Run page.</p>{% endif %}
-</section>
-
-<section class="card" id="models">
-  <h2>Models <span class="muted">· structured mode, any backend</span></h2>
+<section class="card" id="step-triage">
+  <h2><span class="step-n">1</span>Triage <span class="muted">{{ review.expected or 0 }} vulnerable or manual-review check(s) in this scan</span></h2>
+  {% if review.scan %}
+  {% if review.untriaged %}<p class="small">Not triaged yet: {% for c in review.untriaged %}<code>{{ c }}</code> {% endfor %}</p>
+  {% elif review.expected %}<p class="small ok-line">Every check has a triage decision.</p>
+  {% else %}<p class="muted small">No vulnerable or manual-review checks in this scan.</p>{% endif %}
   {% if config_error %}<p class="alert">backends.yaml: {{ config_error }}</p>{% else %}
-  <div class="table-wrap flat">
-  <table>
-    <thead><tr><th>Backend</th><th>Model</th><th>Where data goes</th><th>Key</th><th>For this client</th></tr></thead>
-    <tbody>
-    {% for b in backends %}
-    <tr>
-      <td><b>{{ b.name }}</b><div class="muted small">{{ b.cfg.description }}</div></td>
-      <td><code>{{ b.cfg.model or '—' }}</code></td>
-      <td>{% if b.cfg.data_location == 'local' %}<span class="tag good">local</span>{% else %}<span class="tag warn">cloud</span>{% endif %}</td>
-      <td>{% if b.key_set is none %}<span class="muted">none needed</span>{% elif b.key_set %}<span class="ok">{{ b.cfg.api_key_env }} set</span>{% else %}<span class="muted">set {{ b.cfg.api_key_env }}</span>{% endif %}</td>
-      <td>
-        {% if b.cfg.data_location == 'local' %}<span class="ok">always allowed</span>
-        {% else %}
-        <form method="post" action="/e/{{ slug }}/ai/allow" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
-          <input type="hidden" name="name" value="{{ b.name }}"><input type="hidden" name="allow" value="{{ '0' if b.allowed else '1' }}">
-          {% if b.allowed %}<span class="ok">allowed</span> <button class="secondary small">Revoke</button>
-          {% else %}<span class="muted">not allowed</span> <button class="secondary small" data-confirm="Only allow {{ b.name }} if the client agreed that masked data may be sent to this provider.">Allow</button>{% endif %}
-        </form>
-        {% endif %}
-      </td>
-    </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  <div class="stages">
-    {% for stage, label in stages.items() %}
-    <form method="post" action="/e/{{ slug }}/ai/run" class="stage">
-      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="stage" value="{{ stage }}">
-      <b>{{ loop.index }}. {{ label }}</b>
-      <span class="muted small">{{ {'triage': 'Vulnerable and manual-review checks not yet triaged', 'write': 'Approved, confirmed items without a finding', 'qa': 'Every drafted finding'}[stage] }}</span>
-      <select name="backend" aria-label="Backend for {{ label }}">
-        {% for b in backends if b.cfg.type != 'claude_code' %}
-        <option value="{{ b.name }}" {{ 'selected' if defaults.get(stage) == b.name }} {{ 'disabled' if not b.usable }}>{{ b.name }}{{ ' (not allowed)' if not b.usable }}</option>
-        {% endfor %}
-      </select>
-      {% if stage == 'triage' %}<label class="small"><input type="checkbox" name="include_muted" value="1"> Include checks that are fully accepted risks</label>{% endif %}
-      <button {{ 'disabled' if ai_job and ai_job.status == 'running' }}>{{ buttons[stage] }}</button>
-    </form>
-    {% endfor %}
-  </div>
+  <form method="post" action="/e/{{ slug }}/ai/step" class="step-run">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="step" value="triage">
+    {{ run_with('triage') }}
+    <label class="small check"><input type="checkbox" name="include_muted" value="1"> Include fully accepted risks <span class="muted">(models only)</span></label>
+    <button {{ 'disabled' if job_running or scan_running }} {% if folder_confirm %}data-confirm="{{ folder_confirm }}"{% endif %}>Run triage</button>
+  </form>
   {% endif %}
-  <details class="res"><summary>Edit model settings (<code>backends.yaml</code>)</summary>
-    <p class="muted small">Change model names, URLs and stage defaults for this client. API keys never go here: name a variable in <code>api_key_env</code> and export it before starting the UI. An invalid file is not saved.</p>
-    <form method="post" action="/e/{{ slug }}/ai/backends"><input type="hidden" name="csrf" value="{{ csrf }}">
-      <textarea name="text" rows="24" spellcheck="false" aria-label="backends.yaml">{{ backends_yaml }}</textarea>
-      <div class="row"><button class="secondary">Save settings</button></div>
-    </form>
-  </details>
+  {% if review.scan.errors %}<p class="muted small">{{ review.scan.errors }} check(s) ended in error and cannot be triaged until they run cleanly: see <a href="#rerun">Re-run checks</a>.</p>{% endif %}
+  {% endif %}
 </section>
 
 <section class="card" id="triage">
-  <h2>Triage <span class="muted">· {{ triage|length }} decision(s), {{ pending }} waiting for you</span></h2>
-  {% if not triage %}<p class="muted">No triage yet. Run the triage stage above, or let the Claude Code analysts do it.</p>{% else %}
+  <h2><span class="step-n">2</span>Your decisions <span class="muted">{{ triage|length }} decision(s), {{ pending }} waiting for you</span></h2>
+  {% if not triage and job_running %}<p class="muted">A job is running. Its decisions appear here when it finishes; this page refreshes itself.</p>
+  {% elif not triage %}<p class="muted">No triage yet. Run triage in step 1.</p>{% else %}
   {% if pending %}
   <form method="post" action="/e/{{ slug }}/ai/approve-all" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
     <button class="secondary small" data-confirm="Approve every pending 'confirm' decision exactly as proposed?">Approve all pending confirms as proposed</button></form>
@@ -235,11 +147,14 @@
     <summary>
       <code>{{ r.check_id }}</code> <span>{{ r.title }}</span>
       {% if r.triage %}<span class="tag dec-{{ r.triage.decision }}">{{ r.triage.decision|replace('_', ' ') }}</span>{{ impact(r.triage.potential_impact) }}<span class="muted small">confidence {{ r.triage.confidence }}</span>{% endif %}
-      <span class="state-pill">{{ r.state }}</span>
+      {% if r.state == 'approved' %}<span class="state-pill">{{ 'Approved · finding' if r.triage and r.triage.decision == 'confirm' else 'Agreed · no finding' }}</span>
+      {% elif r.state == 'rejected' %}<span class="state-pill">Rejected · no finding</span>
+      {% else %}<span class="state-pill">{{ r.state }}</span>{% endif %}
     </summary>
     {% if r.problem %}<p class="alert">{{ r.problem }}</p>
     <div class="row">{{ redo('triage', r.check_id, 'Re-triage') }}</div>
     {% else %}
+    {% if r.superseded %}<p class="notice small">The triage changed after your last decision, so that decision no longer counts. Please decide again.</p>{% endif %}
     <p>{{ r.triage.justification }}</p>
     {% if r.triage.rating_condition %}<p class="small"><span class="muted">Rating row:</span> {{ r.triage.rating_condition }}</p>{% endif %}
     {% if r.triage.evidence_refs %}<p class="small"><span class="muted">Evidence:</span> {% for e in r.triage.evidence_refs %}<code>{{ e }}</code> {% endfor %}</p>{% endif %}
@@ -260,10 +175,21 @@
           {% for i in impacts|reverse %}<option {{ 'selected' if r.approval and r.approval.potential_impact == i }}>{{ i }}</option>{% endfor %}
         </select></label>
       <label class="grow">Note <input name="note" value="{{ r.approval.note if r.approval else '' }}" placeholder="optional"></label>
-      <button name="status" value="approved">Approve</button>
-      <button name="status" value="rejected" class="secondary">Reject</button>
+      {% if r.triage.decision == 'confirm' %}
+      <button name="status" value="approved">Approve: write a finding</button>
+      <button name="status" value="rejected" class="secondary">Reject: no finding</button>
+      {% elif r.triage.decision == 'false_positive' %}
+      <button name="status" value="approved">Agree: false positive</button>
+      <button name="status" value="rejected" class="secondary">Disagree</button>
+      {% else %}
+      <button name="status" value="approved">Accept: no finding for now</button>
+      <button name="status" value="rejected" class="secondary">Disagree</button>
+      {% endif %}
     </form>
-    <div class="row">{{ redo('triage', r.check_id, 'Re-triage', 'Ask the model again? The current decision goes to history' ~ (' and your approval is cleared.' if r.approval else '.')) }}</div>
+    {% if r.triage.decision != 'confirm' %}<p class="muted small">Neither choice writes a finding. If you disagree, re-triage it or tell the agent why.</p>{% endif %}
+    <details class="more small"><summary>Ask a model to triage this again</summary>
+      <div class="row">{{ redo('triage', r.check_id, 'Re-triage', 'Ask the model again? The current decision goes to history' ~ (' and your approval is cleared.' if r.approval else '.')) }}</div>
+    </details>
     {% endif %}
   </details>
   {% endfor %}
@@ -271,11 +197,20 @@
 </section>
 
 <section class="card" id="findings">
-  <h2>Findings <span class="muted">· report format, ordered by impact</span></h2>
-  {% if not findings %}<p class="muted">No findings drafted yet. Approve triage decisions, then run "Draft findings".</p>{% else %}
+  <h2><span class="step-n">3</span>Draft and QA <span class="muted">{{ findings|length }} finding(s) for this scan, ordered by impact</span></h2>
+  {% if review.scan and not config_error %}
+  {% if review.undrafted %}<p class="small">Approved, no finding yet: {% for c in review.undrafted %}<code>{{ c }}</code> {% endfor %}</p>{% endif %}
+  <form method="post" action="/e/{{ slug }}/ai/step" class="step-run">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="step" value="draft">
+    {{ run_with('write') }}
+    <button {{ 'disabled' if job_running or scan_running or agent.draft_problem }} {% if folder_confirm %}data-confirm="{{ folder_confirm }}"{% endif %}>Draft findings and run QA</button>
+    {% if agent.draft_problem %}<span class="muted small">{{ agent.draft_problem }}</span>{% endif %}
+  </form>
+  {% endif %}
+  {% if not findings %}<p class="muted">No findings drafted yet. Approve triage decisions, then draft them here.</p>{% else %}
   <div class="row">
     {% if real %}<a href="/e/{{ slug }}/ai#findings">Show masked tokens</a>{% else %}<a href="/e/{{ slug }}/ai?real=1#findings">Show real identifiers (local only)</a>{% endif %}
-    <span class="muted small">{% if real %}Steps show captured evidence where available.{% else %}Masked view: evidence is shown only with real identifiers.{% endif %} Export from <a href="#final">Final report</a>.</span>
+    <span class="muted small">{% if real %}Steps show captured evidence where available.{% else %}Masked view: evidence is shown only with real identifiers.{% endif %}</span>
   </div>
   {% for f in findings %}
   <article class="finding" id="f-{{ f.check_id }}">
@@ -307,5 +242,179 @@
   </article>
   {% endfor %}
   {% endif %}
+</section>
+
+<section class="card final" id="final">
+  <h2><span class="step-n">4</span>Evidence and export</h2>
+  {% if xerr %}<p class="alert">{{ xerr }}{% if ready.problems %} · <a href="#export-problems">see the problems</a>{% endif %}</p>{% endif %}
+  {% if xmsg %}<p class="notice">{{ xmsg }}</p>{% endif %}
+  {% if not final.findings %}<p class="muted">No findings yet. When findings are drafted, capture evidence and export the report here.</p>{% else %}
+  <div class="kpis compact">
+    <div class="kpi"><b class="num">{{ final.findings }}</b><span>Findings</span></div>
+    <div class="kpi"><b class="num">{{ final.qa_pass }}</b><span>QA passed</span></div>
+    <div class="kpi {{ 'sw-vulnerable' if final.qa_fail }}"><b class="num">{{ final.qa_fail }}</b><span>QA failed</span></div>
+    <div class="kpi"><b class="num">{{ final.with_evidence }}</b><span>With evidence</span></div>
+  </div>
+  <ol class="final-steps">
+    <li>
+      <b>Capture evidence</b>
+      <span class="muted small">Runs every step's read-only AWS CLI command with your confirmed access and attaches the output (secrets masked). Agents never see it.</span>
+      {% if final.evidence_at %}<span class="small">Last capture <span title="{{ final.evidence_at }}">{{ final.evidence_at|run_when }}</span>: {% for k, v in final.evidence|dictsort %}{{ v }} {{ k }}{{ ', ' if not loop.last }}{% endfor %}</span>{% endif %}
+      {% if can_capture %}
+      <form method="post" action="/e/{{ slug }}/ai/evidence" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="secondary" {{ 'disabled' if job_running }} data-confirm="Run the read-only reproduction commands against account {{ access.identity.Account }}?">{{ 'Capture again' if final.evidence_at else 'Capture evidence' }}</button></form>
+      {% else %}<span class="small"><a href="/e/{{ slug }}/access">Connect and confirm AWS access</a> in this session to capture evidence.</span>{% endif %}
+    </li>
+    <li>
+      <b>Export</b>
+      <span class="muted small">Validates everything, then writes <code>findings_&lt;time&gt;.md</code> and a <code>.zip</code> (findings, evidence files, approvals) with real identifiers to <code>exports/</code>.</span>
+      <form method="post" action="/e/{{ slug }}/ai/export" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+        {% set unchecked = final.qa_fail + final.qa_pending %}
+        {% if ready.problems %}<button disabled>Export final report</button> <span class="small">Fix the {{ ready.problems|length }} problem(s) below, or export anyway with a reason.</span>
+        {% else %}<button {% if unchecked %}data-confirm="{{ final.qa_fail }} finding(s) failed QA and {{ final.qa_pending }} have no QA verdict. Export anyway?"{% endif %}>{{ 'Export anyway (' ~ unchecked ~ ' not QA-passed)' if unchecked else 'Export final report' }}</button>{% endif %}</form>
+    </li>
+    <li>
+      <b>Use it</b>
+      <span class="muted small">Download the Markdown, or copy field by field in step 3 with "Show real identifiers" on.</span>
+      {% if final.exports %}
+      <ul class="files">{% for x in final.exports[:4] %}<li><a href="/e/{{ slug }}/file?path=exports/{{ x }}">{{ x }}</a>{% if x.endswith('.md') %} · <a href="/e/{{ slug }}/ai?preview={{ x }}#final">preview</a>{% endif %}</li>{% endfor %}</ul>
+      {% else %}<span class="muted small">Nothing exported for this scan yet.</span>{% endif %}
+    </li>
+  </ol>
+  {% endif %}
+  {% if preview_text %}
+  <div class="preview">
+    <div class="copyline"><b>{{ preview }}</b><button type="button" class="secondary small" data-copy-from="preview-text">Copy all</button>
+      <a class="small" href="/e/{{ slug }}/ai#final">Close preview</a></div>
+    <pre id="preview-text">{{ preview_text }}</pre>
+  </div>
+  {% endif %}
+  {% if review.problem_groups %}
+  <div id="export-problems" class="export-problems">
+    <h3>{{ ready.problems|length }} problem(s) blocking export</h3>
+    {% for g in review.problem_groups %}
+    <details class="res bad"><summary><b>{{ g.where|length or 1 }}×</b> {{ g.what }}</summary>
+      {% if g.where %}<ul class="problems">{% for w in g.where %}<li><code>{{ w }}</code></li>{% endfor %}</ul>{% endif %}
+    </details>
+    {% endfor %}
+    {% if final.findings %}
+    <form method="post" action="/e/{{ slug }}/ai/export-anyway" class="approve">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="grow">Reason for exporting anyway <span class="muted small">kept in the command log with the problems above</span>
+        <input name="reason" required placeholder="Why these problems are acceptable" autocomplete="off"></label>
+      <button class="secondary" data-confirm="Export with {{ ready.problems|length }} unresolved problem(s)? This overrides every problem listed, including any in the findings.">Export anyway</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% set lw = log_warnings %}
+  {% if lw.words or lw.patterns or lw.common %}
+  <div id="log-warnings" class="export-problems">
+    <h3>Check the agent logs <span class="muted small">{{ 'warning, does not block export' if lw.words or lw.patterns else 'nothing flagged' }}</span></h3>
+    {% if lw.words or lw.patterns %}
+    <p class="small">These logs are not in the report, but they record what the agent saw and wrote. Each item is either a false alarm or a value that reached the model. Removing a log does not undo a value being sent.</p>
+    {% if not real %}<p class="small"><a href="/e/{{ slug }}/ai?real=1#log-warnings">Show real identifiers (local only)</a> to see each word and decide.</p>{% endif %}
+    {% endif %}
+    {% for w in lw.words %}
+    <details class="res"><summary><code>{{ w.token }}</code>{% if w.word %} <b>{{ w.word }}</b>{% endif %} <span class="muted small">{{ w.hits }} match(es)</span></summary>
+      <ul class="problems">{% for file, lines in w.files.items() %}<li><code>{{ file }}</code> line{{ 's' if lines|length > 1 }} {{ lines[:8]|join(', ') }}{% if lines|length > 8 %} and {{ lines|length - 8 }} more{% endif %}</li>{% endfor %}</ul>
+      {% if w.context %}<pre class="notes">{{ w.context }}</pre>{% endif %}
+      {% if real and w.markable %}
+      <form method="post" action="/e/{{ slug }}/ai/common-word" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="token" value="{{ w.token }}"><input type="hidden" name="common" value="1">
+        <button class="secondary small" data-confirm="Stop flagging “{{ w.word }}” in this engagement? Only do this if it does not identify the client. It stays masked, and you can undo this.">Mark as common word</button></form>
+      {% elif real %}<p class="muted small">This looks like a real identifier, so it cannot be marked as a common word.</p>{% endif %}
+    </details>
+    {% endfor %}
+    {% for p in lw.patterns %}
+    <details class="res"><summary>{{ p.what }}</summary>
+      <ul class="problems">{% for file, lines in p.files.items() %}<li><code>{{ file }}</code> line{{ 's' if lines|length > 1 }} {{ lines[:8]|join(', ') }}{% if lines|length > 8 %} and {{ lines|length - 8 }} more{% endif %}</li>{% endfor %}</ul>
+    </details>
+    {% endfor %}
+    {% if lw.common %}
+    <div class="small common-words"><span class="muted">Marked as common words:</span>
+      {% for c in lw.common %}<form method="post" action="/e/{{ slug }}/ai/common-word" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="token" value="{{ c.token }}"><input type="hidden" name="common" value="0"><code>{{ c.token }}</code>{% if c.word %} {{ c.word }}{% endif %} <button class="secondary small">Undo</button></form>{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+
+<h2 class="tools-title">Tools and settings</h2>
+
+<section class="card" id="agent">
+  <h2>Claude Code <span class="muted">runs on your login</span></h2>
+  <ul class="checklist">
+    <li class="{{ 'yes' if agent.auth.logged_in else 'no' }}">
+      {% if not agent.auth.installed %}Claude Code is not installed: <code>claude</code> is not on the PATH
+      {% elif agent.auth.logged_in %}Logged in{% if agent.auth.plan %} · {{ agent.auth.plan }} plan{% endif %}{% if agent.auth.method %} · {{ agent.auth.method }}{% endif %}
+      {% else %}Not logged in: run <code>claude auth login</code> in a terminal, then reload{% endif %}
+    </li>
+    <li class="{{ 'yes' if agent.allowed else 'no' }}">
+      {% if agent.allowed %}Allowed for this client{% else %}Not allowed for this client yet: use Allow on the <code>claude-code</code> row under <a href="#models">Models</a> once the client agrees{% endif %}
+    </li>
+    <li class="{{ 'yes' if ready.agents else 'idle' }}">
+      {% if ready.agents %}Agent team files are in this folder{% else %}Agent team files are not in this folder yet; they are added when a run starts{% endif %}
+      <form method="post" action="/e/{{ slug }}/ai/init" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="secondary small">{{ 'Re-render' if ready.agents else 'Set up agent team' }}</button></form>
+    </li>
+  </ul>
+  {% if agent.folder_names_client %}<p class="alert">This folder's name contains the client's name, and Claude Code sends its working folder path to Anthropic. Masking does not cover that path.</p>{% endif %}
+  <p class="muted small">Works on masked data only, with the same guardrails as the terminal, and stops if they cannot be confirmed. Don't run a terminal session in this folder at the same time. Each new scan starts a new agent session.</p>
+  <div class="launch">
+    <span class="muted">To run the team in a terminal instead:</span>
+    <div class="copyline"><code id="launch">{{ ready.launch }}</code><button type="button" class="secondary small" data-copy-from="launch">Copy</button></div>
+  </div>
+</section>
+
+<section class="card" id="rerun">
+  <h2>Re-run checks <span class="muted">your decision, no model involved</span></h2>
+  {% if error_checks %}<p>{{ error_checks|length }} check(s) ended in error in this scan.</p>{% else %}<p class="muted">No checks ended in error in this scan.</p>{% endif %}
+  <p class="muted small">The result is merged into a new full run and this review carries on. Any triage, decision and finding for a re-run check is set aside, because the check's result may have changed.</p>
+  {% if operator_notes %}<details class="res" open><summary>The operator's notes (<code>work/operator.md</code>)</summary><pre class="notes">{{ operator_notes }}</pre></details>{% endif %}
+  {% if can_capture %}
+  <form method="post" action="/e/{{ slug }}/ai/rerun" class="approve">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="grow">Check IDs <input name="checks" value="{{ error_checks|join(', ') }}" placeholder="IAM-04, S3-03" spellcheck="false"></label>
+    <button class="secondary" {{ 'disabled' if job_running }} data-confirm="Run these checks against account {{ access.identity.Account }}? The result is merged into a new full run.">Re-run</button>
+  </form>
+  {% else %}<p class="small"><a href="/e/{{ slug }}/access">Connect and confirm AWS access</a> in this session to re-run checks. Organization connections re-run from the Run page.</p>{% endif %}
+</section>
+
+<section class="card" id="models">
+  <h2>Models <span class="muted">what the Run with lists can use</span></h2>
+  {% if config_error %}<p class="alert">backends.yaml: {{ config_error }}</p>{% else %}
+  <div class="table-wrap flat">
+  <table>
+    <thead><tr><th>Backend</th><th>Model</th><th>Where data goes</th><th>Key</th><th>For this client</th></tr></thead>
+    <tbody>
+    {% for b in backends %}
+    <tr>
+      <td><b>{{ b.name }}</b><div class="muted small">{{ b.cfg.description }}</div></td>
+      <td><code>{{ b.cfg.model or '—' }}</code></td>
+      <td>{% if b.cfg.data_location == 'local' %}<span class="tag good">local</span>{% else %}<span class="tag warn">cloud</span>{% endif %}</td>
+      <td>{% if b.key_set is none %}<span class="muted">none needed</span>{% elif b.key_set %}<span class="ok">{{ b.cfg.api_key_env }} set</span>{% else %}<span class="muted">set {{ b.cfg.api_key_env }}</span>{% endif %}</td>
+      <td>
+        {% if b.cfg.data_location == 'local' %}<span class="ok">always allowed</span>
+        {% else %}
+        <form method="post" action="/e/{{ slug }}/ai/allow" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="name" value="{{ b.name }}"><input type="hidden" name="allow" value="{{ '0' if b.allowed else '1' }}">
+          {% if b.allowed %}<span class="ok">allowed</span> <button class="secondary small">Revoke</button>
+          {% else %}<span class="muted">not allowed</span> <button class="secondary small" data-confirm="Only allow {{ b.name }} if the client agreed that masked data may be sent to this provider.">Allow</button>{% endif %}
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+  <details class="res"><summary>Edit model settings (<code>backends.yaml</code>)</summary>
+    <p class="muted small">Change model names, URLs and stage defaults for this client. API keys never go here: name a variable in <code>api_key_env</code> and export it before starting the UI. An invalid file is not saved.</p>
+    <form method="post" action="/e/{{ slug }}/ai/backends"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <textarea name="text" rows="24" spellcheck="false" aria-label="backends.yaml">{{ backends_yaml }}</textarea>
+      <div class="row"><button class="secondary">Save settings</button></div>
+    </form>
+  </details>
 </section>
 {% endblock %}

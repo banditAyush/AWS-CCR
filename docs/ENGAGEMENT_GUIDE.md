@@ -153,26 +153,32 @@ If the masking check fails, the page says so. Do not use agents on that scan.
 AI review always works on `masked/`. Pick one of the two modes; both write the same
 files and pass the same validation.
 
+**A review belongs to one scan.** The page says which scan it is reviewing. A new full scan
+starts a new review: the previous triage, decisions, findings, QA and agent session move to
+`runs/reviews/<scan>/` (nothing is deleted) and are listed under "earlier reviews". A re-run
+keeps the review but sets aside what it held for the re-run checks. If a triage changes after
+you decided on it, your decision no longer counts and you decide again.
+
 ### Mode A: Claude Code agent team (agentic)
 
 **From the page (no terminal):**
 
-1. Once, in a terminal: `claude auth login`. The **Agent team** card shows the login state.
+1. Once, in a terminal: `claude auth login`. The **Claude Code** card under Tools and settings shows the login state.
 2. Under **Models**, click **Allow** on the `claude-code` row, only if the client agreed.
-3. On **Agent team**, click **Start** under **Analyse and triage**. The lead agent:
+3. In step 1, **Triage**, choose `claude-code` under **Run with** and click **Run triage**. The lead agent:
    - summarises the status;
    - has the operator explain errors in `work/operator.md` and propose re-runs. It cannot
      re-run anything itself: you decide, under **Re-run checks**;
    - has analysts triage the vulnerable and manual-review checks, then stops.
 4. Approve the triage (see "Approve triage" below).
-5. Click **Start** under **Draft findings and QA**. It stays disabled until every item is
+5. In step 3, click **Draft findings and run QA**. It stays disabled until every item is
    decided, and the server checks this again.
 6. Use **Reply to the agent** to answer it, and **Stop** or **Continue** for a long run or
    a usage limit. Files already written are kept.
 
 **From a terminal (same team and files):**
 
-1. On **AI review**, under Readiness, click **Set up agent team** (or run
+1. On **AI review**, under Tools and settings, click **Set up agent team** (or run
    `awsccr agent --engagement <folder> init`).
 2. In a terminal:
    ```sh
@@ -235,7 +241,7 @@ Exposure, attack paths and IAM analysis stay as the last full scan wrote them.
 
 ### Approve triage (both modes)
 
-In **AI review**, under **Triage**, open each pending item and read the justification and
+In **AI review**, under **Your decisions**, open each pending item and read the justification and
 evidence. Then:
 - for checks whose severity depends on context (TBD), pick the rating row;
 - optionally override the impact or add a note;
@@ -257,7 +263,13 @@ one field or the whole finding.
 
 ## 6. Evidence and export
 
-In **AI review**, the **Final report** card has three steps:
+If validation problems remain, **Export anyway** takes a reason and records it in the command
+log. Agent logs in `work/transcripts/` do not block export, because they are not in it. Matches
+in them are listed under **Check the agent logs**: use **Show real identifiers** to see each
+word, then **Mark as common word** if it does not identify the client. A real client value
+there means it reached the model, so tell whoever owns that decision.
+
+In **AI review**, the **Evidence and export** step has three parts:
 
 1. **Capture evidence.** This needs confirmed access in the current UI session.
    - It runs each finding step's read-only AWS CLI command against the confirmed account,
@@ -316,7 +328,7 @@ hand-over).
 
 | Symptom | Cause and fix |
 |---|---|
-| Export does nothing new; the old report is still listed | Export was refused. The reason is shown in the Final report card, and the problems are listed under Readiness. Fix them, or re-draft the item. |
+| Export does nothing new; the old report is still listed | Export was refused. The reason and the grouped problems are shown in the Evidence and export step. Fix them, or re-draft the item. |
 | Evidence step shows a command error such as `invalid choice` | The command was wrong. Repro commands are checked against the AWS CLI (`scripts/check_repro_cli.py`); report it so the catalog can be fixed. |
 | Evidence step is **manual** | It needs a value (trail name, detector ID) from an earlier step's output. Run it by hand with that value. |
 | A step's output proves nothing about the resource (for example your own MFA devices) | The finding was drafted with a generic command. Ask the writer to redraft that finding (`./ccr repro <ID> --resource <token>` now names the resource), then capture again. |

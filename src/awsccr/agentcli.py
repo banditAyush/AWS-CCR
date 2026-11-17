@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from awsccr import engagement as eng_mod
+from awsccr.agents import workfiles
 from awsccr.reporting.summary import STATUSES, by_service
 
 SubParsers = "argparse._SubParsersAction[argparse.ArgumentParser]"
@@ -25,7 +26,9 @@ class AgentCliError(Exception):
 
 
 def _engagement(args: argparse.Namespace) -> eng_mod.Engagement:
-    return eng_mod.load(Path(args.engagement or "."))
+    eng = eng_mod.load(Path(args.engagement or "."))
+    workfiles.sync_review(eng)  # the terminal flow also works on the newest scan only
+    return eng
 
 
 def _masked_run(eng: eng_mod.Engagement) -> Path:

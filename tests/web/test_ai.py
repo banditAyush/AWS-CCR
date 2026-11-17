@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 import zipfile
 from pathlib import Path
@@ -12,12 +13,15 @@ import pytest
 from fastapi.testclient import TestClient
 
 from awsccr import engagement
-from awsccr.agents import runner
+from awsccr.agents import runner, workfiles
+from awsccr.agents.validate import load_approvals, validate_work
+from awsccr.privacy.mask import Masker
 from awsccr.privacy.tokens import TokenMap
 from awsccr.web.app import create_app
+from awsccr.web.state import Job
 from tests.agents.test_runner import S3_CMD, Model
 from tests.agents.test_runner import eng as eng  # fixture re-export
-from tests.agents.test_validate import finding, triage
+from tests.agents.test_validate import check_doc, finding, triage
 
 REAL_BUCKET = "acme-prod-logs"
 
@@ -39,6 +43,7 @@ def test_page_lists_backends_and_readiness(client: TestClient) -> None:
     page = client.get("/e/acme/ai").text
     assert "verified: no real identifiers" in page
     assert "Set up agent team" in page and "cd " in page
+    assert 'id="step-triage"' in page and "Run triage" in page
     assert "ollama" in page and "gemini" in page and "not allowed" in page
     assert "No triage yet" in page and "No findings drafted yet" in page
     assert REAL_BUCKET not in page
@@ -106,6 +111,8 @@ def test_approvals(client: TestClient, eng: engagement.Engagement) -> None:
     (eng.path("work") / "approvals.json").unlink()
     post(client, "/e/acme/ai/approve-all")
     data = json.loads((eng.path("work") / "approvals.json").read_text())
+    sha = data["S3-03"].pop("triage_sha")
+    assert sha == workfiles.triage_sha(eng, "S3-03")
     assert data["S3-03"] == {"status": "approved", "rating_condition": "Bucket is public",
                              "potential_impact": None, "note": ""}  # fmt: skip
 
@@ -142,8 +149,9 @@ def test_export_refuses_invalid_work(client: TestClient, eng: engagement.Engagem
     r = post(client, "/e/acme/ai/export")
     assert "validation" in r.headers["location"]
     page = client.get(r.headers["location"]).text
-    card = page[page.index('id="final"') : page.index('id="ready"')]
+    card = page[page.index('id="final"') : page.index('id="agent"')]
     assert "validation problem(s)" in card and "see the problems" in card  # shown where it lands
+    assert 'id="export-problems"' in card and "problem(s) blocking export" in card
     assert not any(Path(eng.path("exports")).iterdir())
 
 
@@ -435,3 +443,455 @@ def test_agent_job_runs_and_can_be_stopped_from_the_page(
     assert job.status == "stopped" and "Stopped by you." in job.events
     assert job.cancel is None
     assert state_mod.Job.cancel is None
+
+
+def test_page_says_when_triage_decisions_are_waiting(
+    client: TestClient, eng: engagement.Engagement
+) -> None:
+    prompt = "triage decision(s) are waiting for you"
+    assert prompt not in client.get("/e/acme/ai").text
+    write_triage(eng)
+    page = client.get("/e/acme/ai").text
+    assert prompt in page and 'href="#triage">Review them' in page
+    assert post(client, "/e/acme/ai/approve-all").status_code == 303
+    remaining = [p.stem for p in (eng.path("work") / "triage").glob("*.json")]
+    for check_id in remaining:
+        post(client, "/e/acme/ai/approve", check_id=check_id, status="approved")
+    assert prompt not in client.get("/e/acme/ai").text
+
+
+def test_page_open_during_a_job_is_marked_to_refresh(
+    client: TestClient, eng: engagement.Engagement
+) -> None:
+    """The page is rendered before the job's output exists, so it must reload when it ends."""
+    jobs = client.app.state.ccr.ai_jobs  # type: ignore[attr-defined]
+    jobs["acme"] = Job(status="running")
+    page = client.get("/e/acme/ai").text
+    assert 'data-state="running" data-refresh-on-finish' in page
+    assert "this page refreshes itself" in page and "No triage yet" not in page
+
+    write_triage(eng)
+    assert "are waiting for you" not in client.get("/e/acme/ai").text  # not until it has ended
+    jobs["acme"].status = "done"
+    page = client.get("/e/acme/ai").text
+    assert 'data-state="done" data-refresh-on-finish' in page
+    assert "are waiting for you" in page
+
+
+# --------------------------------------------------------------------- one review per scan (D-100)
+
+
+def add_scan(
+    eng: engagement.Engagement,
+    name: str,
+    checks: tuple[str, ...],
+    rerun: dict[str, Any] | None = None,
+) -> None:
+    """A new masked run with these checks, all vulnerable."""
+    run = eng.path("masked") / name
+    rows = []
+    for cid in checks:
+        out = f"{cid.lower()}/check"
+        (run / out).mkdir(parents=True)
+        doc = check_doc(cid, ["S3-BUCKET-1"], [])
+        (run / out / "all_resources.json").write_text(json.dumps(doc))
+        rows.append({"check_id": cid, "check_title": f"{cid} title", "service": cid[:3],
+                     "severity": "Medium", "status": "VULNERABLE", "output_path": out})  # fmt: skip
+    meta = {"rerun": rerun} if rerun else {}
+    (run / "summary.json").write_text(json.dumps({"run": meta, "checks": rows}))
+
+
+def reviewed(client: TestClient, eng: engagement.Engagement) -> None:
+    """A review with a decision, a finding, QA and an agent session on the first scan."""
+    write_finding(eng)
+    client.get("/e/acme/ai")
+    post(client, "/e/acme/ai/approve-all")
+    work = eng.path("work")
+    (work / "qa.json").write_text(json.dumps({"items": [
+        {"check_id": "S3-03", "verdict": "pass", "issues": []}]}))  # fmt: skip
+    (work / "agent_reply.md").write_text("Old scan summary from the agent.")
+    (eng.path("runs") / "agent_session.json").write_text(json.dumps({"session_id": "old"}))
+
+
+def test_new_scan_starts_a_clean_review_and_keeps_the_old_one(
+    client: TestClient, eng: engagement.Engagement
+) -> None:
+    reviewed(client, eng)
+    add_scan(eng, "20990101T000000Z", ("IAM-07",))
+    page = client.get("/e/acme/ai").text
+    assert "Old scan summary" not in page and "No findings drafted yet" in page
+    assert "No triage yet" in page and "1 earlier review(s)" in page
+    assert "Not triaged yet" in page and "IAM-07" in page
+    work, report = eng.path("work"), eng.path("report")
+    assert not list((work / "triage").glob("*")) and not list((report / "findings").glob("*"))
+    assert not (work / "approvals.json").exists() and not (work / "qa.json").exists()
+    assert not (eng.path("runs") / "agent_session.json").exists()
+    old = eng.path("runs") / "reviews" / "20260101T000000Z"
+    assert (old / "work" / "triage" / "S3-03.json").is_file()
+    assert (old / "work" / "approvals.json").is_file()
+    assert (old / "report" / "findings" / "S3-03.json").is_file()
+    assert json.loads((old / "review.json").read_text())["findings"] == 1
+    assert post(client, "/e/acme/ai/approve-all").status_code == 303  # no error on empty
+    assert validate_work(eng) == []
+    assert client.get("/e/acme/ai").status_code == 200  # the second load moves nothing
+    assert len(list((eng.path("runs") / "reviews").iterdir())) == 1
+
+
+def test_rerun_keeps_the_review_but_forgets_the_rerun_checks(
+    client: TestClient, eng: engagement.Engagement
+) -> None:
+    reviewed(client, eng)
+    folder = eng.path("work") / "triage"
+    (folder / "IAM-07.json").write_text(json.dumps(triage(
+        check_id="IAM-07", rating_condition=None, potential_impact="Medium",
+        evidence_refs=["IAM-PASSWORD-POLICY-1"])))  # fmt: skip
+    post(client, "/e/acme/ai/approve", check_id="IAM-07", status="approved")
+    add_scan(
+        eng, "20990101T000000Z", ("S3-03", "IAM-07"),
+        rerun={"of": "20260101T000000Z", "checks": ["IAM-07"]},
+    )  # fmt: skip
+    client.get("/e/acme/ai")
+    assert (folder / "S3-03.json").is_file() and not (folder / "IAM-07.json").exists()
+    assert set(json.loads((eng.path("work") / "approvals.json").read_text())) == {"S3-03"}
+    assert (eng.path("report") / "findings" / "S3-03.json").is_file()
+    assert (eng.path("work") / "agent_reply.md").is_file()
+    assert not (eng.path("runs") / "reviews").exists()
+    assert workfiles.load_review(eng)["scan"] == "20990101T000000Z"  # type: ignore[index]
+
+
+def test_an_approval_does_not_cover_a_rewritten_triage(
+    client: TestClient, eng: engagement.Engagement
+) -> None:
+    """Agents write triage files directly, so the old approval must not carry over."""
+    from awsccr.agents import claude_session as cs
+
+    client.get("/e/acme/ai")
+    write_triage(eng)
+    post(client, "/e/acme/ai/approve-all")
+    assert "S3-03" in load_approvals(eng) and not cs.pending_approvals(eng)
+    (eng.path("work") / "triage" / "S3-03.json").write_text(
+        json.dumps(triage(justification="A different decision from the new scan."))
+    )
+    assert load_approvals(eng) == {} and cs.pending_approvals(eng) == ["S3-03"]
+    assert "still need your approval" in str(cs.phase_problem(eng, "draft"))
+    page = client.get("/e/acme/ai").text
+    assert "triage changed after your last decision" in page and "1 waiting for you" in page
+
+
+def test_work_from_before_reviews_keeps_only_what_is_current(
+    client: TestClient, eng: engagement.Engagement
+) -> None:
+    """An engagement already mixing scans, as the real ones do: only safe work stays."""
+    work, findings = eng.path("work"), eng.path("report") / "findings"
+    (work / "triage").mkdir(exist_ok=True)
+    findings.mkdir(exist_ok=True)
+    scan = eng.path("masked") / "20260101T000000Z"
+    scan_at = 1767225600  # 2026-01-01T00:00:00Z
+    fresh = scan_at + 100
+
+    def at(path: Path, moment: int) -> None:
+        os.utime(path, (moment, moment))
+
+    assert scan.is_dir()
+    for name, moment in (("S3-03", fresh), ("GONE-01", fresh)):
+        (work / "triage" / f"{name}.json").write_text(json.dumps(triage()))
+        at(work / "triage" / f"{name}.json", moment)
+    (work / "triage" / "IAM-07.json").write_text(json.dumps(triage(check_id="IAM-07")))
+    at(work / "triage" / "IAM-07.json", scan_at - 100)
+    (findings / "S3-03.json").write_text(json.dumps(finding()))
+    at(findings / "S3-03.json", fresh)
+    (findings / "IAM-07.json").write_text(json.dumps(finding(check_id="IAM-07")))
+    at(findings / "IAM-07.json", scan_at - 100)
+    (work / "approvals.json").write_text(json.dumps({
+        "S3-03": {"status": "approved"}, "IAM-07": {"status": "approved"}}))  # fmt: skip
+    at(work / "approvals.json", scan_at - 50)  # given before the current S3-03 triage
+    (work / "qa.json").write_text(json.dumps({"items": [
+        {"check_id": "S3-03", "verdict": "pass", "issues": []},
+        {"check_id": "IAM-07", "verdict": "pass", "issues": []}]}))  # fmt: skip
+    at(work / "qa.json", fresh)
+    (work / "agent_reply.md").write_text("mixed")
+
+    page = client.get("/e/acme/ai").text
+    assert sorted(p.stem for p in (work / "triage").glob("*")) == ["S3-03"]
+    assert sorted(p.stem for p in findings.glob("*")) == ["S3-03"]
+    assert not (work / "approvals.json").exists() and not (work / "agent_reply.md").exists()
+    assert [i["check_id"] for i in json.loads((work / "qa.json").read_text())["items"]] == ["S3-03"]
+    assert "1 waiting for you" in page and "mixed work from before reviews" in page
+    old = eng.path("runs") / "reviews" / "before-20260101T000000Z"
+    assert (old / "work" / "approvals.json").is_file()
+    assert (old / "work" / "triage" / "GONE-01.json").is_file()
+    assert (old / "report" / "findings" / "IAM-07.json").is_file()
+
+
+def test_earlier_evidence_and_exports_are_not_this_reviews(
+    client: TestClient, eng: engagement.Engagement
+) -> None:
+    from awsccr import evidence
+
+    reviewed(client, eng)
+    captured = eng.path("runs") / evidence.EVIDENCE_DIR / "20260102T000000Z"
+    captured.mkdir(parents=True)
+    (captured / "evidence.json").write_text(json.dumps({"steps": []}))
+    (eng.path("exports") / "findings_20260102T000000Z.md").write_text("old report")
+    assert evidence.latest(eng)[0] == captured
+    add_scan(eng, "20990101T000000Z", ("S3-03",))
+    workfiles.sync_review(eng)
+    (eng.path("runs") / "review.json").write_text(
+        json.dumps({"scan": "20990101T000000Z", "started_at": "20990101T000000Z"})
+    )
+    assert evidence.latest(eng) == (None, {})
+    page = client.get("/e/acme/ai").text
+    assert "findings_20260102T000000Z" not in page
+    assert "1 earlier export file(s)" in page
+    assert "findings_20260102T000000Z" in client.get("/e/acme/downloads").text
+    assert "old report" in client.get(
+        "/e/acme/ai?preview=findings_20260102T000000Z.md"
+    ).text  # fmt: skip
+
+
+def test_draft_progress_counts_only_the_findings_it_owes(
+    client: TestClient, eng: engagement.Engagement
+) -> None:
+    """The 13/33 report: approved false positives and earlier scans must not inflate the total."""
+    from awsccr.agents import claude_session as cs
+
+    folder = eng.path("work") / "triage"
+    write_triage(eng)
+    (folder / "IAM-07.json").write_text(json.dumps(triage(
+        check_id="IAM-07", decision="false_positive", rating_condition=None,
+        potential_impact="Medium", evidence_refs=["IAM-PASSWORD-POLICY-1"])))  # fmt: skip
+    post(client, "/e/acme/ai/approve", check_id="S3-03", status="approved")
+    post(client, "/e/acme/ai/approve", check_id="IAM-07", status="approved")
+    assert cs.expected_outputs(eng, "draft") == ["report/findings/S3-03.json"]
+    assert cs.expected_outputs(eng, "analyse") == [
+        "work/triage/IAM-07.json", "work/triage/S3-03.json",
+    ]  # fmt: skip
+    assert cs.expected_outputs(eng, "continue") == []
+
+
+def test_agent_job_says_what_was_not_written(
+    client: TestClient, eng: engagement.Engagement, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from awsccr.agents import claude_session as cs
+
+    monkeypatch.setattr(cs, "auth_status", lambda fresh=False: {
+        "installed": True, "logged_in": True, "plan": "", "method": ""})  # fmt: skip
+    eng.save_meta(allowed_cloud_backends=["claude-code"])
+
+    class FakeSession:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        def stop(self) -> None:
+            pass
+
+        def run(self) -> cs.SessionResult:
+            write_triage(eng)
+            return cs.SessionResult(status="done", written={"work/triage/S3-03.json"})
+
+    monkeypatch.setattr(cs, "ClaudeSession", FakeSession)
+    r = post(client, "/e/acme/ai/step", step="triage", backend="claude-code")
+    assert r.headers["location"] == "/e/acme/ai#job"
+    job = client.app.state.ccr.ai_jobs["acme"]  # type: ignore[attr-defined]
+    for _ in range(300):
+        if job.status != "running":
+            break
+        time.sleep(0.01)
+    assert job.status == "done" and (job.done, job.total) == (1, 2)
+    assert job.missing == ["IAM-07"] and job.scan == "20260101T000000Z"
+    page = client.get("/e/acme/ai").text
+    assert "1 of 2 written." in page and "Expected but not written" in page
+    assert "Analyse and triage on Claude Code" in page
+
+
+def test_finished_job_from_an_earlier_scan_is_not_shown(
+    client: TestClient, eng: engagement.Engagement
+) -> None:
+    jobs = client.app.state.ccr.ai_jobs  # type: ignore[attr-defined]
+    client.get("/e/acme/ai")
+    jobs["acme"] = Job(status="done", label="Old draft", scan="20260101T000000Z")
+    assert "Old draft" in client.get("/e/acme/ai").text
+    add_scan(eng, "20990101T000000Z", ("S3-03",))
+    assert "Old draft" not in client.get("/e/acme/ai").text
+
+
+def test_dismiss_clears_a_finished_job_only(client: TestClient) -> None:
+    jobs = client.app.state.ccr.ai_jobs  # type: ignore[attr-defined]
+    jobs["acme"] = Job(status="running", label="Busy job")
+    post(client, "/e/acme/ai/job/dismiss")
+    assert "acme" in jobs
+    jobs["acme"].status = "done"
+    post(client, "/e/acme/ai/job/dismiss")
+    assert "acme" not in jobs
+
+
+def test_a_running_job_keeps_its_files_when_a_scan_lands(
+    client: TestClient, eng: engagement.Engagement
+) -> None:
+    jobs = client.app.state.ccr.ai_jobs  # type: ignore[attr-defined]
+    write_triage(eng)
+    client.get("/e/acme/ai")
+    jobs["acme"] = Job(status="running")
+    add_scan(eng, "20990101T000000Z", ("IAM-07",))
+    page = client.get("/e/acme/ai").text
+    assert "A newer scan has finished" in page
+    assert (eng.path("work") / "triage" / "S3-03.json").is_file()
+    jobs["acme"].status = "done"
+    client.get("/e/acme/ai")
+    assert not (eng.path("work") / "triage" / "S3-03.json").exists()
+
+
+def test_ai_jobs_and_scans_do_not_overlap(client: TestClient) -> None:
+    state = client.app.state.ccr  # type: ignore[attr-defined]
+    state.jobs["acme"] = Job(status="running")
+    r = post(client, "/e/acme/ai/step", step="triage", backend="ollama")
+    assert "scan" in r.headers["location"].lower() and "err=" in r.headers["location"]
+    assert "A scan is running" in client.get("/e/acme/ai").text
+    r = post(client, "/e/acme/ai/run", stage="triage", backend="ollama")
+    assert "err=" in r.headers["location"]
+
+
+def test_step_routes_keep_the_gates(client: TestClient, eng: engagement.Engagement) -> None:
+    assert post(client, "/e/acme/ai/step", step="other", backend="ollama").status_code == 400
+    r = post(client, "/e/acme/ai/step", step="triage", backend="openai")
+    assert "err=" in r.headers["location"] and "allowed" in r.headers["location"]
+    write_triage(eng)
+    r = post(client, "/e/acme/ai/step", step="draft", backend="ollama")
+    assert "err=" in r.headers["location"]  # decisions are still pending
+
+
+def test_structured_draft_then_runs_qa(
+    client: TestClient, eng: engagement.Engagement, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from awsccr.web import state as state_mod
+
+    write_triage(eng)
+    post(client, "/e/acme/ai/approve-all")
+    seen: list[str] = []
+
+    def fake(_eng: Any, stage: str, *_a: Any, **_k: Any) -> list[Any]:
+        seen.append(stage)
+        return []
+
+    monkeypatch.setattr("awsccr.agents.runner.run_stage", fake)
+    assert post(client, "/e/acme/ai/step", step="draft", backend="ollama").status_code == 303
+    job = client.app.state.ccr.ai_jobs["acme"]  # type: ignore[attr-defined]
+    for _ in range(300):
+        if job.status != "running":
+            break
+        time.sleep(0.01)
+    assert seen == ["write", "qa"], job.events
+    assert isinstance(job, state_mod.Job) and "Draft findings and QA" in job.label
+
+
+def test_next_step_follows_the_review(client: TestClient, eng: engagement.Engagement) -> None:
+    assert "Next: triage" in client.get("/e/acme/ai").text
+    write_triage(eng)
+    (eng.path("work") / "triage" / "IAM-07.json").write_text(json.dumps(triage(
+        check_id="IAM-07", rating_condition=None, potential_impact="Medium",
+        evidence_refs=["IAM-PASSWORD-POLICY-1"])))  # fmt: skip
+    assert "are waiting for you" in client.get("/e/acme/ai").text
+    post(client, "/e/acme/ai/approve-all")
+    assert "Next: draft" in client.get("/e/acme/ai").text
+
+
+def test_validation_problems_are_grouped() -> None:
+    from awsccr.web.ai import group_problems
+
+    groups = group_problems(["a.json: same", "b.json: same", "c.json: other", "no location"])
+    assert groups[0] == {"what": "same", "where": ["a.json", "b.json"]}
+    assert {"what": "no location", "where": []} in groups
+
+
+# --------------------------------------------------------------------- logs and override (D-102)
+
+
+def write_log(eng: engagement.Engagement, text: str) -> None:
+    folder = eng.path("work") / "transcripts"
+    folder.mkdir(exist_ok=True)
+    (folder / "agent-draft-1.jsonl").write_text('{"a": "clean"}\n' + text + "\n")
+
+
+def test_log_hit_warns_without_blocking_and_hides_the_word_by_default(
+    client: TestClient, eng: engagement.Engagement
+) -> None:
+    write_log(eng, f'{{"a": "saw {REAL_BUCKET} here"}}')
+    assert validate_work(eng) == []
+    page = client.get("/e/acme/ai").text
+    assert 'id="log-warnings"' in page and "S3-BUCKET-1" in page and "line 2" in page
+    assert REAL_BUCKET not in page and "Mark as common word" not in page
+    real = client.get("/e/acme/ai?real=1").text
+    assert REAL_BUCKET in real and "Mark as common word" in real
+    # Elsewhere in work/ it still blocks.
+    (eng.path("work") / "notes.md").write_text(REAL_BUCKET)
+    assert validate_work(eng)
+
+
+def test_common_word_stops_flagging_stays_masked_and_can_be_undone(
+    client: TestClient, eng: engagement.Engagement
+) -> None:
+    write_log(eng, f'{{"a": "{REAL_BUCKET}"}}')
+    (eng.path("work") / "notes.md").write_text(REAL_BUCKET)
+    assert validate_work(eng)
+    r = post(client, "/e/acme/ai/common-word", token="S3-BUCKET-1")
+    assert r.status_code == 303 and "err=" not in r.headers["location"]
+    tokens = TokenMap.load(eng.path("vault") / "token_map.json")
+    assert tokens.common == {"S3-BUCKET-1"} and tokens.forward[REAL_BUCKET] == "S3-BUCKET-1"
+    assert validate_work(eng) == []
+    assert Masker(tokens).text(REAL_BUCKET) == "S3-BUCKET-1"  # still masked
+    log = (eng.path("runs") / "command_log.jsonl").read_text()
+    assert "mark-common-word" in log and REAL_BUCKET not in log
+    assert "Marked as common words" in client.get("/e/acme/ai").text
+    post(client, "/e/acme/ai/common-word", token="S3-BUCKET-1", common="0")
+    assert validate_work(eng)
+    assert "unmark-common-word" in (eng.path("runs") / "command_log.jsonl").read_text()
+
+
+def test_identifiers_and_unknown_tokens_cannot_be_common_words(
+    client: TestClient, eng: engagement.Engagement
+) -> None:
+    path = eng.path("vault") / "token_map.json"
+    tokens = TokenMap.load(path)
+    account = tokens.token("123456789012", "account")
+    tokens.save(path)
+    r = post(client, "/e/acme/ai/common-word", token=account)
+    assert "err=" in r.headers["location"]
+    assert "err=" in post(client, "/e/acme/ai/common-word", token="NOPE-1").headers["location"]
+    assert TokenMap.load(path).common == set()
+    client.app.state.ccr.ai_jobs["acme"] = Job(status="running")  # type: ignore[attr-defined]
+    assert "err=" in post(client, "/e/acme/ai/common-word", token="S3-BUCKET-1").headers["location"]
+
+
+def test_identifier_patterns_in_logs_are_listed_without_a_button(
+    client: TestClient, eng: engagement.Engagement
+) -> None:
+    write_log(eng, '{"a": "account 123456789012"}')
+    real = client.get("/e/acme/ai?real=1").text
+    assert "account ID left unmasked" in real and "123456789012" not in real
+    assert validate_work(eng) == []
+
+
+def test_export_anyway_needs_a_reason_and_is_recorded(
+    client: TestClient, eng: engagement.Engagement
+) -> None:
+    write_finding(eng)  # no approval, so validation fails
+    problems = validate_work(eng)
+    assert problems
+    page = client.get("/e/acme/ai").text
+    assert "Export anyway" in page and "/ai/export-anyway" in page
+    r = post(client, "/e/acme/ai/export-anyway", reason="   ")
+    assert "xerr=" in r.headers["location"] and not list(eng.path("exports").iterdir())
+    assert "validation" in post(client, "/e/acme/ai/export").headers["location"]
+    r = post(client, "/e/acme/ai/export-anyway", reason="Client accepted this one")
+    assert "overridden" in r.headers["location"]
+    assert any(p.suffix == ".md" for p in eng.path("exports").iterdir())
+    lines = (eng.path("runs") / "command_log.jsonl").read_text().splitlines()
+    entries = [json.loads(line) for line in lines]
+    entry = next(e for e in entries if "export-anyway" in e["command"] and "ai" in e["command"])
+    assert "Client accepted this one" in json.dumps(entry)
+    assert problems[0] in json.dumps(entry)
+
+
+def test_export_anyway_still_needs_findings(client: TestClient) -> None:
+    r = post(client, "/e/acme/ai/export-anyway", reason="nothing to export")
+    assert "xerr=" in r.headers["location"]

@@ -33,6 +33,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from awsccr import engagement as eng_mod
+from awsccr.agents import workfiles
 from awsccr.agents.report import StepOutput
 from awsccr.agents.repro import normalize_cli
 from awsccr.agents.schemas import Finding
@@ -275,10 +276,13 @@ def capture(
 
 
 def latest(eng: eng_mod.Engagement) -> tuple[Path | None, dict[tuple[str, int], StepEvidence]]:
-    """The most recent capture, keyed by (check ID, step number)."""
+    """This review's most recent capture, keyed by (check ID, step number).
+
+    A capture from before the review began shows an earlier scan's state, so it is not used.
+    """
     root = eng.path("runs") / EVIDENCE_DIR
     files = sorted(root.glob("*/evidence.json")) if root.is_dir() else []
-    if not files:
+    if not files or files[-1].parent.name < workfiles.review_started(eng):
         return None, {}
     data = json.loads(files[-1].read_text(encoding="utf-8"))
     steps = {}

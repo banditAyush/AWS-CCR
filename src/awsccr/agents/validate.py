@@ -15,6 +15,7 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from awsccr import engagement as eng_mod
+from awsccr.agents import workfiles
 from awsccr.agents.schemas import (
     SEVERITY_TO_IMPACT,
     Approval,
@@ -98,7 +99,13 @@ def load_approvals(eng: eng_mod.Engagement) -> dict[str, Approval]:
     if not path.is_file():
         return {}
     raw = json.loads(path.read_text(encoding="utf-8"))
-    return {k: Approval.model_validate(v) for k, v in raw.items()}
+    approvals = {k: Approval.model_validate(v) for k, v in raw.items()}
+    # A decision covers the triage it was given on: a rewritten triage needs a new one.
+    return {
+        k: a
+        for k, a in approvals.items()
+        if a.triage_sha is None or a.triage_sha == workfiles.triage_sha(eng, k)
+    }
 
 
 def _parse(model: type[BaseModel], path: Path, problems: list[str], rel: str) -> Any:
@@ -185,7 +192,9 @@ def validate_work(eng: eng_mod.Engagement) -> list[str]:
     if qa.is_file():
         _parse(QaReport, qa, problems, str(qa.relative_to(eng.root)))
     tokens = TokenMap.load(eng.path("vault") / "token_map.json")
-    for folder in ("work", "report"):
-        for leak in verify(eng.path(folder), tokens):
-            problems.append(f"{folder}/{leak}")
+    # Agent logs are not in any export, so they warn on the AI review page instead (D-102).
+    for leak in verify(eng.path("work"), tokens, skip=("transcripts",)):
+        problems.append(f"work/{leak}")
+    for leak in verify(eng.path("report"), tokens):
+        problems.append(f"report/{leak}")
     return problems

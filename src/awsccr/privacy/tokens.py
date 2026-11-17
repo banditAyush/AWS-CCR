@@ -29,6 +29,8 @@ class TokenMap:
     forward: dict[str, str] = field(default_factory=dict)  # real -> token
     reverse: dict[str, str] = field(default_factory=dict)  # token -> real
     counters: dict[str, int] = field(default_factory=dict)
+    # Tokens the user marked as common words: still masked, no longer flagged as leaks (D-102).
+    common: set[str] = field(default_factory=set)
 
     def token(self, real: str, kind: str) -> str:
         if real in self.forward:
@@ -57,6 +59,7 @@ class TokenMap:
             forward=forward,
             reverse={v: k for k, v in forward.items()},
             counters={str(k): int(v) for k, v in data.get("counters", {}).items()},
+            common={str(t) for t in data.get("common", [])},
         )
 
     def save(self, path: Path) -> None:
@@ -64,6 +67,9 @@ class TokenMap:
         tmp = path.with_suffix(".tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump({"forward": self.forward, "counters": self.counters}, fh, indent=1)
+            data: dict[str, object] = {"forward": self.forward, "counters": self.counters}
+            if self.common:
+                data["common"] = sorted(self.common)
+            json.dump(data, fh, indent=1)
         os.replace(tmp, path)
         os.chmod(path, 0o600)

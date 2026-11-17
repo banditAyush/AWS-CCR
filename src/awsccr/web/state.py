@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from awsccr import engagement as eng_mod
+from awsccr.agents import workfiles
 from awsccr.core import auditlog
 from awsccr.core.catalog import default_catalog
 from awsccr.core.config import Target
@@ -80,6 +81,12 @@ class Job:
     error: str | None = None
     lock: threading.Lock = field(default_factory=threading.Lock)
     cancel: Callable[[], None] | None = None  # set by jobs that can be stopped
+    label: str = ""  # what the job is, in words
+    scan: str = ""  # the masked scan it worked on; a job from an earlier scan is not shown
+    started_at: float = field(default_factory=time.time)
+    finished_at: float | None = None
+    outcome: str = ""  # one line for the job card
+    missing: list[str] = field(default_factory=list)  # checks expected but not written
 
     def log(self, line: str) -> None:
         with self.lock:
@@ -100,6 +107,7 @@ def finish_job(
     job: Job, eng: eng_mod.Engagement, kind: str, command: list[str], started: float
 ) -> None:
     """Save the job log next to its run (or in runs/) and add a command-log entry."""
+    job.finished_at = time.time()
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(started))
     log_path = (
         job.run_dir / f"{kind}.log" if job.run_dir else eng.path("runs") / f"{kind}-{stamp}.log"
@@ -114,6 +122,11 @@ def finish_job(
         error=job.error or "",
         extra={"job_log": str(log_path.relative_to(eng.root))},
     )
+
+
+def _scan_name(eng: eng_mod.Engagement) -> str:
+    masked = eng.latest_masked()
+    return masked.name if masked else ""
 
 
 @dataclass
@@ -235,6 +248,9 @@ def start_scan(
                     if not masked.problems
                     else f"Masking verification FAILED ({len(masked.problems)} problem(s))."
                 )
+                ai_job = state.ai_jobs.get(slug)
+                if not (ai_job and ai_job.status == "running"):
+                    workfiles.sync_review(eng)  # else the AI review page does it when that ends
             for failure in expanded.failures:
                 job.log(
                     f"ACCOUNT NOT SCANNED: {failure.name} ({failure.account_id or 'unknown'}): "
@@ -266,13 +282,16 @@ def start_ai_job(
     backend: str,
     checks: list[str] | None = None,
     include_muted: bool = False,
+    then_qa: bool = False,
 ) -> Job:
-    """Run one structured-mode stage in a background thread (D-063)."""
+    """Run one structured-mode stage in a background thread (D-063), optionally then QA."""
     from awsccr.agents.runner import ItemResult, run_stage
 
-    job = Job()
-    state.ai_jobs[slug] = job
     what = f" for {', '.join(checks)}" if checks else ""
+    names = {"triage": "Triage", "write": "Draft findings", "qa": "QA"}
+    label = f"{'Draft findings and QA' if then_qa else names.get(stage, stage)}{what}"
+    job = Job(label=f"{label} on {backend}", scan=_scan_name(eng))
+    state.ai_jobs[slug] = job
     job.log(f"{stage}: starting on backend {backend}{what}...")
 
     def progress(result: ItemResult, n: int, total: int) -> None:
@@ -291,12 +310,23 @@ def start_ai_job(
                 eng, stage, backend, checks=checks, on_item=progress, include_muted=include_muted
             )
             failed = sum(not r.ok for r in results)
-            job.log(
+            job.outcome = (
                 "Nothing to do for this stage."
                 if not results
                 else f"Done: {len(results) - failed} written, {failed} failed."
             )
-            job.status = "done"
+            job.missing = [r.check_id for r in results if not r.ok]
+            job.done = len(results) - failed  # written, not merely attempted
+            job.log(job.outcome)
+            if then_qa:
+                job.log("qa: starting...")
+                reviewed = run_stage(eng, "qa", backend, on_item=progress)
+                failed_qa = sum(not r.ok for r in reviewed)
+                job.outcome += f" QA: {len(reviewed) - failed_qa} checked, {failed_qa} failed."
+                job.missing += [r.check_id for r in reviewed if not r.ok]
+                job.done = len(reviewed) - failed_qa
+                job.log(job.outcome)
+            job.status = "failed" if job.missing else "done"
         except Exception as exc:  # the UI must show any failure
             job.error = f"{type(exc).__name__}: {exc}"
             job.log("Failed: " + str(exc))
@@ -315,13 +345,23 @@ def start_agent_job(
     from awsccr.agents import claude_session as cs
     from awsccr.agents.render import render
 
-    job = Job(total=cs.expected_items(eng, phase))
+    workfiles.sync_review(eng)
+    expected = cs.expected_outputs(eng, phase)
+    phases = cs.load_phases()["phases"]
+    label = phases[phase]["label"] if phase in phases else "Reply to the agent"
+    job = Job(total=len(expected), label=f"{label} on Claude Code", scan=_scan_name(eng))
     state.ai_jobs[slug] = job
     job.log(f"Claude Code: {phase}...")
 
+    def present() -> int:
+        return sum((eng.root / rel).is_file() for rel in expected)
+
     def written(count: int) -> None:
-        job.done = count
-        job.total = max(job.total, count)
+        # Against the files the phase owes, not a raw count of writes (an agent can rewrite a
+        # file). A phase with no fixed list, such as a reply, just counts what it wrote.
+        job.done = present() if expected else count
+
+    job.done = present()
 
     started = time.time()
 
@@ -341,9 +381,17 @@ def start_agent_job(
             if result.reply:
                 job.log("")
                 job.log(result.reply)
+            job.done = present() if expected else len(result.written)
+            job.missing = [Path(rel).stem for rel in expected if not (eng.root / rel).is_file()]
             if result.status == "done":
+                job.outcome = (
+                    f"{job.done} of {job.total} written."
+                    if expected
+                    else f"{job.done} file(s) written."
+                )
                 job.log(f"Done: {len(result.written)} file(s) written.")
             else:
+                job.outcome = result.message
                 job.log(result.message)
             job.status = (
                 "done"
@@ -371,7 +419,7 @@ def start_rerun_job(
     from awsccr.rerun import rerun_checks
 
     access = state.access[slug]
-    job = Job(total=len(check_ids))
+    job = Job(total=len(check_ids), label=f"Re-run {', '.join(check_ids)}", scan=_scan_name(eng))
     state.ai_jobs[slug] = job
     job.log(f"Re-running {', '.join(check_ids)}...")
 
@@ -390,6 +438,10 @@ def start_rerun_job(
             result = rerun_checks(eng, access.session, check_ids, progress=progress)
             job.run_dir = result.run_dir
             job.masked_dir = result.masked_dir
+            job.scan = result.masked_dir.name
+            job.outcome = (
+                "Merged into a new full run. Earlier decisions on these checks no longer apply."
+            )
             for outcome in result.outcomes:
                 job.log(f"{outcome.entry.check_id}: {outcome.status.value}")
             job.log(f"Merged into a new full run: {result.run_dir.name}. Masked and verified.")
@@ -410,7 +462,7 @@ def start_evidence_job(state: AppState, slug: str, eng: eng_mod.Engagement) -> J
     from awsccr import evidence
 
     access = state.access[slug]
-    job = Job()
+    job = Job(label="Capture evidence", scan=_scan_name(eng))
     state.ai_jobs[slug] = job
     job.log("Capturing evidence: running each finding's read-only commands...")
 
@@ -434,7 +486,8 @@ def start_evidence_job(state: AppState, slug: str, eng: eng_mod.Engagement) -> J
                 eng, env, str(access.identity.get("Account", "")), on_step=progress
             )
             counts = ", ".join(f"{v} {k}" for k, v in sorted(result.counts().items()))
-            job.log(f"Done: {counts or 'no commands to run'}.")
+            job.outcome = f"Done: {counts or 'no commands to run'}."
+            job.log(job.outcome)
             job.status = "done"
         except Exception as exc:  # the UI must show any failure
             job.error = f"{type(exc).__name__}: {exc}"

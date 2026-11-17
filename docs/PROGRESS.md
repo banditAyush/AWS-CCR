@@ -259,11 +259,19 @@
 
 ## Next action
 
+2026-11-17: D-098 (UI redesign) and D-099 to D-103 (AI review per scan, masking and agent-log changes, boto3 CRT) are committed as two commits. Full pytest: 1454 passed, 5 failed, all 5 in the D-105 secrets sweep tests (`tests/test_secrets_sweep.py`, `tests/web/test_secrets_page.py`), which fail the same way on the committed D-105 code alone (moto CreateStack: Missing parameter NoDefault). Next: fix those tests.
+
 2026-11-17: D-105/D-106 secrets sweep (manual raw extract of Lambda env vars and CloudFormation parameters/outputs/templates into the quarantined `secrets/` folder; Results → Secrets sweep and `awsccr secrets-sweep`) is built, uncommitted. Ruff, format and mypy pass. Next: run the new tests (`tests/test_secrets_sweep.py`, `tests/web/test_secrets_page.py`) with the user's OK, then the user tries it on a real account. More sources (CodeBuild, Elastic Beanstalk, SSM, Glue, ...) can be added to `secrets_sweep.SOURCES`.
 
 2026-11-17: D-097 and D-104 (zip check folders are the check ID only, e.g. `scan/ec2/EC2-01/`) are committed together. Ruff, format, mypy and `tests/web/test_bundle.py` pass; a real bundle has a longest scan path of 172 from a Downloads folder. Next: the user extracts a fresh zip on Windows. The other uncommitted work (D-098 to D-103) is still uncommitted.
 
+2026-11-06: D-100 (one AI review per scan, page rebuilt) is built, uncommitted. Ruff passes, mypy shows only the 3 older test-file errors, and the page was checked in a browser on a fake engagement. D-101 (AWS path words are not client values) is built on the user's decision. D-102 (logs warn, common words, Export anyway) is built on the user's decision. Next: the user restarts `awsccr serve` and retests.
+
+2026-11-06: D-099 (AI review page stale after a job) is built, uncommitted, browser-checked on a masked copy. Next: the user restarts `awsccr serve` and retests.
+
 2026-11-06: D-098 UI redesign is built, uncommitted (alongside the uncommitted D-097). Functional surface compared on 20 pages and flows driven in a browser against moto. Next: the user reviews the look, approves the test run, then a local commit.
+
+2026-11-06: D-097 built, uncommitted; bundle tests pass, full suite not run. Next: the user tries a fresh zip on Windows, then a local commit.
 
 2026-11-06: D-096 is committed. Live guardrail probe passed on the copy `~/engagements/eng-gui-probe` (see D-096). **Waiting on the user:** the masking proposal in D-096 (`aws` as a real value fails every finding on `trial-preview`), then the full agentic trial on that copy. Open for review: engagement folder names reach Anthropic unmasked. One full `pytest -n 2` run spun at 100% CPU on both workers for 20 minutes and was killed; the re-run passed in 7 minutes, cause unknown (that run crossed local midnight). If it recurs, use `-o faulthandler_timeout=100`.
 

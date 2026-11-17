@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from awsccr import engagement as eng_mod
+from awsccr.agents import workfiles
 from awsccr.core.catalog import default_catalog
 from awsccr.core.models import CheckResult
 from awsccr.core.registry import discover
@@ -151,4 +152,5 @@ def rerun_checks(
     masked = mask_run(run_dir, eng.path("masked"), eng.path("vault") / "token_map.json")
     if masked.problems:
         raise RerunError("masking verification failed: do not use agents on this run")
+    workfiles.sync_review(eng)
     return RerunResult(run_dir, masked.masked_dir, list(result.outcomes))

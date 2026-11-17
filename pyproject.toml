@@ -9,7 +9,7 @@ description = "Automated, read-only AWS configuration review driven by the revie
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "boto3>=1.34",
+    "boto3[crt]>=1.34",
     "PyYAML>=6.0",
     "openpyxl>=3.1",
     "httpx>=0.27",

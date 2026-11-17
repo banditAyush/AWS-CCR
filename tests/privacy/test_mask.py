@@ -152,3 +152,23 @@ def test_cli_mask_and_unmask(tmp_path: Path, capsys: pytest.CaptureFixture[str])
 def test_cli_mask_without_runs(tmp_path: Path) -> None:
     eng = engagement.create(tmp_path / "e", "Acme")
     assert cli.main(["mask", "--engagement", str(eng.root)]) == 2
+
+
+def test_aws_path_words_are_not_client_values() -> None:
+    """D-101: ``aws`` from ``/aws/lambda/x`` must not become a token or a leak."""
+    from awsccr.privacy.mask import Masker, collect, text_problems
+
+    arn = f"arn:aws:logs:eu-west-1:{ACCOUNT}:log-group:/aws/lambda/acme-payments"
+    found = collect([{"resources": [{"resource_type": "log-group", "resource_name": "x",
+                                     "resource_arn": arn, "details": {"arn": arn}}]}])  # fmt: skip
+    assert "acme-payments" in found.names
+    assert not {"aws", "lambda"} & set(found.names)
+
+    tokens = TokenMap()
+    old_token = tokens.token("aws", "logs-log-group")  # a map from before the fix
+    tokens.token("aws-prod-logs", "s3-bucket")
+    masked = Masker(tokens).text("arn:aws:s3:::aws-prod-logs and aws s3api get-bucket-logging")
+    assert masked == "arn:aws:s3:::S3-BUCKET-1 and aws s3api get-bucket-logging"
+    assert text_problems("aws lambda get-function --function-name x", tokens) == []
+    assert text_problems("aws s3 ls aws-prod-logs", tokens) != []
+    assert tokens.unmask(old_token) == "aws"  # old outputs still re-identify

@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from pydantic import ValidationError
 
 from awsccr import engagement as eng_mod
 from awsccr.agents.backends import BackendConfig, BackendError, load_backends
@@ -40,7 +41,9 @@ from awsccr.agents.runner import (
     backends_path,
     check_policy,
 )
+from awsccr.agents.schemas import Triage
 from awsccr.agents.validate import MaskedRun, load_approvals
+from awsccr.agents.workfiles import REPLY_FILE, SESSION_FILE
 from awsccr.core.clock import now
 from awsccr.core.provenance import git_commit, tool_version
 from awsccr.privacy.mask import text_problems, verify
@@ -58,8 +61,6 @@ ENV_SET = {
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
     "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
 }
-SESSION_FILE = "agent_session.json"
-REPLY_FILE = "agent_reply.md"
 STOP_GRACE_SECONDS = 5.0
 AUTH_CACHE_SECONDS = 60.0
 # Identifiers and figures of Claude's own, not client data (see the module docstring).
@@ -218,17 +219,37 @@ def phase_problem(eng: eng_mod.Engagement, phase: str) -> str | None:
     return None
 
 
-def expected_items(eng: eng_mod.Engagement, phase: str) -> int:
-    """How many output files the phase should write, for the progress bar (0 if unknown)."""
+def expected_outputs(eng: eng_mod.Engagement, phase: str) -> list[str]:
+    """The files the phase should leave behind, relative to the folder ([] if unknown).
+
+    Drafting expects a finding only for an approved "confirm": approving a false positive
+    or a needs-info decision means agreeing that no finding is written.
+    """
     masked = eng.latest_masked()
     if masked is None:
-        return 0
+        return []
     if phase == "analyse":
-        rows = MaskedRun.load(masked).checks.values()
-        return sum(r.get("status") in TRIAGE_STATUSES and not r.get("fully_muted") for r in rows)
+        rows = MaskedRun.load(masked).checks
+        return [
+            f"work/triage/{cid}.json"
+            for cid, row in sorted(rows.items())
+            if row.get("status") in TRIAGE_STATUSES and not row.get("fully_muted")
+        ]
     if phase == "draft":
-        return sum(a.status == "approved" for a in load_approvals(eng).values())
-    return 0
+        return [
+            f"report/findings/{cid}.json"
+            for cid, a in sorted(load_approvals(eng).items())
+            if a.status == "approved" and _is_confirm(eng, cid)
+        ]
+    return []
+
+
+def _is_confirm(eng: eng_mod.Engagement, check_id: str) -> bool:
+    path = eng.path("work") / "triage" / f"{check_id}.json"
+    try:
+        return Triage.model_validate_json(path.read_text(encoding="utf-8")).decision == "confirm"
+    except (OSError, ValidationError):
+        return False
 
 
 def load_phases() -> dict[str, Any]:
